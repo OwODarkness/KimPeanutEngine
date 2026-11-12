@@ -23,6 +23,9 @@ namespace kpengine::editor
         void ShowPanel(std::string_view id);
         void Render(ui::UiContext &context);
         EditorWorkspaceModel &Model() noexcept { return model_; }
+        WorkspaceLayoutState CaptureLayoutState() const { return model_.CaptureLayoutState(); }
+        bool ApplyLayoutState(const WorkspaceLayoutState &state)
+        { return model_.ApplyLayoutState(state); }
         ui::UiWorkspaceSnapshot Snapshot() const;
 
     private:
@@ -35,7 +38,7 @@ namespace kpengine::editor
         std::string workspace_id_;
         EditorWorkspaceModel model_;
         std::unordered_map<std::string, std::function<void(ui::UiContext &)>> draw_;
-        bool layout_open_ = false;
+        bool settings_open_ = false;
         std::vector<PendingAction> pending_actions_;
         std::vector<WorkspaceRect> floating_bounds_;
         std::string drag_candidate_;

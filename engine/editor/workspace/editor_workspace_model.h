@@ -19,6 +19,7 @@ namespace kpengine::editor
         bool IsEmpty() const noexcept { return width <= 0.0f || height <= 0.0f; }
         bool Contains(float px, float py) const noexcept
         { return px >= x && px <= x + width && py >= y && py <= y + height; }
+        bool operator==(const WorkspaceRect &) const = default;
         bool Overlaps(const WorkspaceRect &other) const noexcept
         { return !IsEmpty() && !other.IsEmpty() && x < other.x + other.width &&
                  other.x < x + width && y < other.y + other.height && other.y < y + height; }
@@ -84,11 +85,32 @@ namespace kpengine::editor
         WorkspaceRect floating_bounds{};
     };
 
+    struct WorkspacePanelLayoutState
+    {
+        std::string id;
+        std::optional<std::string> region;
+        bool open = true;
+        WorkspaceRect floating_bounds{};
+        bool operator==(const WorkspacePanelLayoutState &) const = default;
+    };
+
+    struct WorkspaceLayoutState
+    {
+        int version = 1;
+        std::vector<std::pair<std::string, float>> split_fractions;
+        // Vector order is the tab order within each region.
+        std::vector<WorkspacePanelLayoutState> panels;
+        std::vector<std::pair<std::string, std::string>> active_tabs;
+        bool operator==(const WorkspaceLayoutState &) const = default;
+    };
+
     class EditorWorkspaceModel final
     {
     public:
         explicit EditorWorkspaceModel(WorkspaceLayoutPreset preset);
         const WorkspaceLayoutPreset &Preset() const noexcept { return preset_; }
+        WorkspaceLayoutState CaptureLayoutState() const;
+        bool ApplyLayoutState(const WorkspaceLayoutState &state);
         const std::vector<WorkspacePanelState> &Panels() const noexcept { return panels_; }
         std::vector<WorkspacePanelState> &Panels() noexcept { return panels_; }
         bool AddPanel(std::string id, std::string title, std::string region);

@@ -53,6 +53,8 @@ namespace kpengine::editor
             {
                 placements[record.panel_id] =
                     nlohmann::json{{"dock", record.dock_key}, {"locked", record.locked}};
+                if (record.open.has_value())
+                    placements[record.panel_id]["open"] = *record.open;
             }
 
             return nlohmann::json{{"version", state.version},
@@ -204,6 +206,9 @@ namespace kpengine::editor
                 // Absent means unlocked, so a file written before the lock existed reads
                 // as every panel unlocked rather than as every panel locked.
                 record.locked = value.value("locked", false);
+                if (const auto open = value.find("open");
+                    open != value.end() && open->is_boolean())
+                    record.open = open->get<bool>();
                 state.placements.push_back(std::move(record));
             }
         }
@@ -313,6 +318,7 @@ namespace kpengine::editor
             // Repeat the effective container lock on each member so older files and the
             // existing tolerant reader remain usable.
             record.locked = model.IsLocked(index);
+            record.open = model.IsOpen(index);
             if (entry->dock.has_value())
             {
                 const char *const dock_key = EditorLayoutModel::RegionKey(*entry->dock);
@@ -372,6 +378,11 @@ namespace kpengine::editor
             {
                 model.SetLocked(*index, record.locked);
             }
+        }
+        for (const EditorPlacementRecord &record : state.placements)
+        {
+            if (record.open.has_value())
+                model.SetOpenById(record.panel_id, *record.open);
         }
     }
 }

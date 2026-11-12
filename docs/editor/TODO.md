@@ -122,9 +122,27 @@ and independent ED5/SET3 acceptance.
   use effective subtree minimums, scope native window identities, and make SceneEditor
   splitter/dock hit tests respect floating and tool windows with cancel-safe pointer
   ownership. SceneEditor save failures keep a retryable dirty latch. Audio's Workspace
-  utility window now stops being submitted when closed. Audio layout
-  persistence, float recovery bounds, headless interaction reruns and visible Vulkan/
-  OpenGL acceptance remain open. Migrate SceneEditor before accepting the stage.
+  utility window now stops being submitted when closed. Versioned workspace layout
+  capture/restore now covers split ratios, panel order/visibility/placement, active tabs,
+  and floating geometry; Audio and Terrain persist separate files below `save/workspaces/`.
+  Audio and Terrain open workspace controls from the host toolbar's Settings entry. The
+  regular Engine's legacy SceneEditor now exposes `Settings > Workspace Layout` through
+  the same general UI controls and its existing layout persistence path.
+  The regular Editor Workspace Settings window can also be opened and controlled by
+  `editor.workspace.*` commands; it shows the persisted layout path and can save or
+  restore defaults. Hovering a split or panel entry outlines the affected workspace
+  registered dock in amber, drawn by dock/panel identity so adjacent geometry cannot match
+  accidentally and the settings window stays above it.
+  SceneEditor placement records now persist panel visibility alongside dock and lock state.
+  Terrain now uses `EditorWorkspaceLib` as the second feature consumer. Float bounds are
+  clamped into the current viewport. SceneEditor still uses its legacy tool-row host;
+  a visible Vulkan Terrain capture confirms toolbar placement and readable Canvas tabs.
+  Debug builds passed for Editor, Audio, Terrain, workspace tests, and the full Engine;
+  60 ED6.3 CTest cases and 9 editor lifecycle cases passed. Headless ImGui verifies
+  splitter occlusion by two overlapping floaters, and the versioned codec restores state
+  after repeated writes. ED6.3 remains open for the SceneEditor legacy-layout adapter,
+  live splitter/tab drag acceptance, hover-outline verification after identity matching,
+  Audio/Terrain process-restart checks, and OpenGL host acceptance.
   See the [ED6.3 interaction review](.review/ED6.3.md).
 - [ ] **ED6.4 — Log and Settings.** Move complete model/view/action ownership to
   feature editor targets; generic UI/workspace contains no concrete Log/Settings
@@ -135,9 +153,9 @@ and independent ED5/SET3 acceptance.
   Route all feature/workspace drawing through Editor's general UI API, including
   focused custom-canvas/image/input contracts; retire direct ImGui usage there.
   The production `EditorUiHostLib` now serves Audio, TTS, Signal Lab, Terrain,
-  Live2D and the UI smoke; Audio still links the SceneEditor aggregate through
-  a legacy docked component workspace. Audio now uses `EditorWorkspaceLib`;
-  Canvas image submission no longer creates a second ImGui item. Visible Canvas
+  Live2D and the UI smoke. Audio and Terrain use `EditorWorkspaceLib`; SceneEditor
+  still uses its legacy docked component workspace. Canvas image submission no
+  longer creates a second ImGui item. Visible Canvas
   input behavior, SceneEditor workspace migration, Console/Asset/Gameplay
   ownership, Viewport/Gizmo migration and final visual acceptance remain open.
   [Component migration review](.review/ED6.5.md)
@@ -161,8 +179,8 @@ and independent ED5/SET3 acceptance.
   element and style queries. The ImGui backend now captures actual logical
   bounds, active clip intersections and visible state; Audio Player's full
   snapshot includes coordinate conversion and role-specific state definitions.
-  Its serializer still lives in `AudioPlayerHost` and must move to generic
-  application composition before the transport is host-agnostic. Higher-window
+  Snapshot serialization and query commands live in `EditorUISessionLib`; the
+  endpoint is not yet a generic application composition service. Higher-window
   occlusion and resolved backend styles remain unavailable. Generic command
   composition, headless/multiple-session behavior, paging, cancellation and
   failure-path acceptance remain open.

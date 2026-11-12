@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <string_view>
 #include <tuple>
@@ -19,10 +20,12 @@
 #include "editor/ui/editor_ui_session_commands.h"
 #include "editor/ui/host/editor_ui_host.h"
 #include "editor/workspace/editor_workspace.h"
+#include "editor/workspace/editor_workspace_settings.h"
 #include "asset/shader.h"
 #include "asset/shader_program.h"
 #include "render/prepared_render_asset_catalog.h"
 #include "runtime/audio/miniaudio_audio_system.h"
+#include "runtime/core/config/path.h"
 #include "runtime/core/log/log_system.h"
 #include "runtime/runtime_global_context.h"
 #include "runtime/window/window_system.h"
@@ -203,6 +206,14 @@ namespace kpengine::audio_player
             panel("audio_log", "Output Log", "audio.queue", &AudioPlayerEditor::RenderOutputLog);
             panel("audio_info", "Info", "audio.info", &AudioPlayerEditor::RenderInfo);
             panel("audio_spectrum", "Spectrum", "audio.spectrum", &AudioPlayerEditor::RenderSpectrum);
+            workspace_layout_path_ = (std::filesystem::path{GetSaveDirectory()} / "workspaces" /
+                                      "audio.player.json").string();
+            std::string layout_diagnostic;
+            const editor::WorkspaceLayoutState saved = editor::ReadWorkspaceLayoutState(
+                workspace_layout_path_, "audio.player", &layout_diagnostic);
+            (void)workspace_->ApplyLayoutState(saved);
+            saved_workspace_layout_ = workspace_->CaptureLayoutState();
+            if (!layout_diagnostic.empty()) ui_status_ = std::move(layout_diagnostic);
             ui_ = std::make_unique<editor::EditorUiHost>();
             ui_->Initialize({
                 .window = context.window_system_->GetNativeHandle(),
@@ -241,6 +252,7 @@ namespace kpengine::audio_player
             diagnostic = "Audio Player presentation failed";
             return false;
         }
+        PersistWorkspaceLayout();
         return true;
     }
 
@@ -251,6 +263,7 @@ namespace kpengine::audio_player
 
     void AudioPlayerEditor::Shutdown() noexcept
     {
+        PersistWorkspaceLayout();
         ui_session_registration_ = {};
         ui_snapshot_store_.Clear(SessionId());
         if (ui_ != nullptr)
@@ -259,6 +272,7 @@ namespace kpengine::audio_player
             ui_.reset();
         }
         workspace_.reset();
+        workspace_layout_path_.clear();
         controller_ = nullptr;
         audio_system_ = nullptr;
         log_system_ = nullptr;
@@ -267,6 +281,22 @@ namespace kpengine::audio_player
     void AudioPlayerEditor::RenderWorkspace(UiContext &ui)
     {
         if (workspace_) workspace_->Render(ui);
+    }
+
+    void AudioPlayerEditor::PersistWorkspaceLayout() noexcept
+    {
+        if (!workspace_ || workspace_layout_path_.empty()) return;
+        const editor::WorkspaceLayoutState state = workspace_->CaptureLayoutState();
+        if (state == saved_workspace_layout_) return;
+        try
+        {
+            editor::WriteWorkspaceLayoutState(workspace_layout_path_, "audio.player", state);
+            saved_workspace_layout_ = state;
+        }
+        catch (const std::exception &exception)
+        {
+            ui_error_ = std::string("Workspace layout save failed: ") + exception.what();
+        }
     }
 
     void AudioPlayerEditor::ReportImport(std::string path, std::string subtitle)

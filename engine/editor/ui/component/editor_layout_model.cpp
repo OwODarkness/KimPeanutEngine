@@ -484,6 +484,34 @@ namespace kpengine::editor
         return node_rects_[index];
     }
 
+    std::vector<EditorLayoutSlot> EditorLayoutModel::SplitterChildDocks(
+        const EditorSplitterId id, const bool first_child) const
+    {
+        std::vector<EditorLayoutSlot> docks;
+        const int index = FindSplitterNode(id);
+        if (index >= 0)
+            CollectDocks(first_child ? nodes_[index].first : nodes_[index].second, docks);
+        return docks;
+    }
+
+    void EditorLayoutModel::CollectDocks(
+        const int child_node, std::vector<EditorLayoutSlot> &docks) const
+    {
+        if (child_node < 0)
+        {
+            const int slot_index = -child_node - 1;
+            if (slot_index < static_cast<int>(kEditorLayoutSlotCount))
+            {
+                const auto slot = static_cast<EditorLayoutSlot>(slot_index);
+                if (IsDock(slot)) docks.push_back(slot);
+            }
+            return;
+        }
+        if (child_node >= node_count_) return;
+        CollectDocks(nodes_[child_node].first, docks);
+        CollectDocks(nodes_[child_node].second, docks);
+    }
+
     EditorLayoutAxis EditorLayoutModel::SplitterAxis(EditorSplitterId id) const noexcept
     {
         const int index = FindSplitterNode(id);

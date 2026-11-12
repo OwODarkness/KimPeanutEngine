@@ -19,6 +19,7 @@
 #include "editor/ui/component/editor_splitter_handles.h"
 #include "editor/ui/component/editor_tool_row_model.h"
 #include "editor/ui/editor_panel_command_provider.h"
+#include "editor/ui/editor_workspace_command_provider.h"
 #include "graphics/backend/common/editor_presentation_bridge.h"
 #include "graphics/backend/common/render_target.h"
 #include "editor/ui/api/editor_ui/ui_session.h"
@@ -178,6 +179,7 @@ namespace kpengine::editor
         // that assemble the tool tree. Each panel is one helper — Initialize stays an
         // orchestration list instead of one long build routine.
         void BuildMenuBar(render::RenderSystem *render_system);
+        void RenderWorkspaceSettings(ui::UiContext &context);
         void BuildRegisteredWorkspaceExtensions();
         // Panel factories: these return a component that EditorUI does not own, so the
         // dock host can take it. No build step holds a pointer into the component tree.
@@ -225,6 +227,11 @@ namespace kpengine::editor
         bool EnqueuePanelCommand(EditorPanelCommandRequest request);
         void DrainPanelCommands();
         void FailQueuedPanelCommands(std::string_view diagnostic);
+        void RegisterWorkspaceCommands();
+        bool EnqueueWorkspaceCommand(EditorWorkspaceCommandRequest request);
+        void DrainWorkspaceCommands();
+        void FailQueuedWorkspaceCommands(std::string_view diagnostic);
+        void ResetWorkspaceToDefaults();
 
         // The UI is decoupled from any graphics API: the WSI feeds ImGui window
         // events, the renderer draws ImGui with the active backend (GL/Vulkan).
@@ -234,6 +241,9 @@ namespace kpengine::editor
         bool closing_ = false;
         bool viewer_mode_ = false;
         bool glow_enabled_ = true;
+        bool workspace_settings_open_ = false;
+        std::vector<EditorLayoutSlot> workspace_hover_highlight_docks_;
+        std::vector<std::string> workspace_hover_highlight_floating_panels_;
         EditorUIInitInfo init_info_{};
         std::function<void()> viewer_content_;
         std::function<void(ui::UiContext &)> ui_viewer_content_;
@@ -251,6 +261,9 @@ namespace kpengine::editor
         std::vector<runtime::command::CommandRegistration> panel_command_registrations_;
         std::mutex panel_command_mutex_;
         std::deque<EditorPanelCommandRequest> panel_command_requests_;
+        std::vector<runtime::command::CommandRegistration> workspace_command_registrations_;
+        std::mutex workspace_command_mutex_;
+        std::deque<EditorWorkspaceCommandRequest> workspace_command_requests_;
 
         // Declared before the component tree so components are destroyed first;
         // all of them borrow this model and the injected Runtime interfaces.
@@ -279,6 +292,7 @@ namespace kpengine::editor
         // panels that do not exist until BuildToolRow runs, so they are applied after it
         // rather than inside LoadLayoutState.
         EditorLayoutState loaded_layout_state_;
+        EditorLayoutState default_workspace_state_;
         // The placement revision already persisted, so a placement change writes the file
         // once instead of every frame. Seeded after promotion, when the loaded file has
         // been applied and must not be written straight back.

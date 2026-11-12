@@ -72,6 +72,80 @@ namespace kpengine::editor
             throw std::invalid_argument("workspace layout must place every split and region");
     }
 
+    WorkspaceLayoutState EditorWorkspaceModel::CaptureLayoutState() const
+    {
+        WorkspaceLayoutState state;
+        state.split_fractions.reserve(preset_.splits.size());
+        for (const WorkspaceSplit &split : preset_.splits)
+            state.split_fractions.emplace_back(split.id, split.fraction);
+
+        state.panels.reserve(panels_.size());
+        for (const WorkspacePanelState &panel : panels_)
+            state.panels.push_back({panel.id, panel.region, panel.open, panel.floating_bounds});
+
+        state.active_tabs.reserve(active_by_region_.size());
+        for (const auto &[region, panel] : active_by_region_)
+            state.active_tabs.emplace_back(region, panel);
+        return state;
+    }
+
+    bool EditorWorkspaceModel::ApplyLayoutState(const WorkspaceLayoutState &state)
+    {
+        if (state.version != 1) return false;
+        for (const auto &[id, fraction] : state.split_fractions)
+        {
+            const auto split = std::find_if(preset_.splits.begin(), preset_.splits.end(),
+                [&id](const WorkspaceSplit &candidate) { return candidate.id == id; });
+            if (split != preset_.splits.end() && std::isfinite(fraction))
+                split->fraction = std::clamp(fraction, 0.0f, 1.0f);
+        }
+
+        const auto known_region = [this](const std::string_view id)
+        {
+            return std::any_of(preset_.regions.begin(), preset_.regions.end(),
+                [id](const WorkspaceRegion &region) { return region.id == id; });
+        };
+        std::vector<std::string> saved_order;
+        saved_order.reserve(state.panels.size());
+        for (const WorkspacePanelLayoutState &saved : state.panels)
+        {
+            WorkspacePanelState *const panel = FindPanel(saved.id);
+            if (panel == nullptr) continue;
+            if (saved.region && !known_region(*saved.region)) continue;
+            panel->region = saved.region;
+            panel->open = saved.open;
+            if (!saved.floating_bounds.IsEmpty() &&
+                std::isfinite(saved.floating_bounds.x) && std::isfinite(saved.floating_bounds.y) &&
+                std::isfinite(saved.floating_bounds.width) &&
+                std::isfinite(saved.floating_bounds.height))
+                panel->floating_bounds = saved.floating_bounds;
+            saved_order.push_back(panel->id);
+        }
+
+        std::unordered_map<std::string, std::size_t> order;
+        for (std::size_t index = 0; index < saved_order.size(); ++index)
+            order.try_emplace(saved_order[index], index);
+        std::stable_sort(panels_.begin(), panels_.end(), [&order](const auto &left, const auto &right)
+        {
+            const auto left_order = order.find(left.id), right_order = order.find(right.id);
+            if (left_order == order.end()) return false;
+            if (right_order == order.end()) return true;
+            return left_order->second < right_order->second;
+        });
+
+        active_by_region_.clear();
+        for (const WorkspacePanelState &panel : panels_)
+            if (panel.open && panel.region)
+                active_by_region_.try_emplace(*panel.region, panel.id);
+        for (const auto &[region, panel_id] : state.active_tabs)
+        {
+            const WorkspacePanelState *const panel = FindPanel(panel_id);
+            if (known_region(region) && panel != nullptr && panel->open && panel->region == region)
+                active_by_region_[region] = panel_id;
+        }
+        return true;
+    }
+
     bool EditorWorkspaceModel::AddPanel(std::string id, std::string title, std::string region)
     {
         const bool known = std::any_of(preset_.regions.begin(), preset_.regions.end(),
@@ -159,6 +233,10 @@ namespace kpengine::editor
         panel->region = std::move(region);
         panel->open = true;
         active_by_region_[*panel->region] = panel->id;
+        const auto panel_position = std::find_if(panels_.begin(), panels_.end(),
+            [panel](const WorkspacePanelState &candidate) { return &candidate == panel; });
+        if (panel_position != panels_.end() && std::next(panel_position) != panels_.end())
+            std::rotate(panel_position, std::next(panel_position), panels_.end());
         return true;
     }
 

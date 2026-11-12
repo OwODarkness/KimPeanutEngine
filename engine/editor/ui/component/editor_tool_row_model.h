@@ -162,6 +162,7 @@ namespace kpengine::editor
 
         std::optional<EditorLayoutSlot> GetDock(std::size_t index) const noexcept;
         std::optional<EditorLayoutSlot> GetDockById(std::string_view id) const noexcept;
+        bool HasRegisteredDock(EditorLayoutSlot dock) const noexcept;
 
         // The panels drawn in this dock, in entry order: every OPEN entry whose dock is
         // that slot. Two or more of them are drawn as tabs.

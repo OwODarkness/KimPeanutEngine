@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <limits>
 #include <string>
 #include <utility>
@@ -12,9 +13,12 @@
 #include "editor/ui/api/editor_ui/ui_backend.h"
 #include "editor/ui/api/editor_ui/ui_theme.h"
 #include "editor/ui/host/editor_ui_host.h"
+#include "editor/workspace/editor_workspace.h"
+#include "editor/workspace/editor_workspace_settings.h"
 #include "product/terrain_core.h"
 #include "render/render_system.h"
 #include "runtime/engine.h"
+#include "runtime/core/config/path.h"
 #include "runtime/platform/memory_stats_sampler.h"
 #include "runtime/runtime_global_context.h"
 #include "runtime/window/window_system.h"
@@ -65,6 +69,19 @@ namespace kpengine::terrain
             theme.selected_hovered = {0.34F, 0.34F, 0.20F, 1.0F};
             return theme;
         }
+
+        editor::WorkspaceLayoutPreset TerrainWorkspaceLayout()
+        {
+            using editor::WorkspaceAxis;
+            return {
+                .regions = {{"terrain.main", "Terrain View"}, {"terrain.controls", "Controls"},
+                            {"terrain.heightmap", "Heightmap Debug"}, {"terrain.log", "Log"}},
+                .splits = {
+                    {"terrain.columns", WorkspaceAxis::Horizontal, 0.70F, 360.0F, 260.0F, 1, 2},
+                    {"terrain.main_rows", WorkspaceAxis::Vertical, 0.76F, 300.0F, 100.0F, -1, -4},
+                    {"terrain.tool_rows", WorkspaceAxis::Vertical, 0.54F, 220.0F, 170.0F, -2, -3}},
+                .root = 0};
+        }
     }
 
     TerrainEditor::TerrainEditor() = default;
@@ -105,6 +122,29 @@ namespace kpengine::terrain
         {
             ui_ = std::make_unique<editor::EditorUiHost>();
             log_panel_ = std::make_unique<editor::LogEditorView>();
+            workspace_ = std::make_unique<editor::EditorWorkspace>(
+                TerrainWorkspaceLayout(), "terrain.editor");
+            using editor::ui::UiContext;
+            workspace_->AddPanel("terrain_view", "Terrain View", "terrain.main",
+                [this](UiContext &ui) { RenderTerrainView(ui); });
+            workspace_->AddPanel("terrain_controls", "Controls", "terrain.controls",
+                [this](UiContext &ui) { RenderControlPanel(ui); });
+            workspace_->AddPanel("terrain_heightmap", "Heightmap Debug", "terrain.heightmap",
+                [this](UiContext &ui)
+                {
+                    std::lock_guard lock(snapshot_mutex_);
+                    heightmap_view_.RenderContent(ui, heightfield_.get(),
+                                                  pre_erosion_heightfield_.get());
+                });
+            workspace_->AddPanel("terrain_log", "Log", "terrain.log",
+                [this](UiContext &ui) { RenderLog(ui); });
+            workspace_layout_path_ = (std::filesystem::path{GetSaveDirectory()} / "workspaces" /
+                                      "terrain.editor.json").string();
+            std::string layout_diagnostic;
+            const editor::WorkspaceLayoutState saved = editor::ReadWorkspaceLayoutState(
+                workspace_layout_path_, "terrain.editor", &layout_diagnostic);
+            (void)workspace_->ApplyLayoutState(saved);
+            saved_workspace_layout_ = workspace_->CaptureLayoutState();
             ui_->Initialize({
                 .window = runtime_context.window_system_->GetNativeHandle(),
                 .presentation_bridge = runtime_context.render_system_->GetEditorPresentationBridge()});
@@ -184,17 +224,21 @@ namespace kpengine::terrain
             diagnostic = "Terrain editor UI presentation failed";
             return false;
         }
+        PersistWorkspaceLayout();
         return true;
     }
 
     void TerrainEditor::Shutdown() noexcept
     {
+        PersistWorkspaceLayout();
         if (ui_)
         {
             ui_->Close();
             ui_.reset();
         }
         log_panel_.reset();
+        workspace_.reset();
+        workspace_layout_path_.clear();
         heightfield_.reset();
         pre_erosion_heightfield_.reset();
         regenerate_ = {};
@@ -206,41 +250,24 @@ namespace kpengine::terrain
 
     void TerrainEditor::RenderWorkspace(editor::ui::UiContext &ui)
     {
-        using namespace editor::ui;
-        const UiViewportInfo &viewport = ui.Viewport();
-        UiTheme theme = TerrainTheme();
+        editor::ui::UiTheme theme = TerrainTheme();
         [[maybe_unused]] const auto theme_scope = ui.Theme(theme);
-        const UiVec2 origin = viewport.logical_origin;
-        const UiVec2 extent = viewport.logical_extent;
+        if (workspace_) workspace_->Render(ui);
+    }
 
+    void TerrainEditor::PersistWorkspaceLayout() noexcept
+    {
+        if (!workspace_ || workspace_layout_path_.empty()) return;
+        const editor::WorkspaceLayoutState state = workspace_->CaptureLayoutState();
+        if (state == saved_workspace_layout_) return;
+        try
         {
-            const auto window = ui.Window({.id = "terrain.view.window", .label = "Terrain View"},
-                origin, {extent.x * 0.70F, extent.y * 0.75F});
-            if (window.ContentVisible()) RenderTerrainView(ui);
+            editor::WriteWorkspaceLayoutState(workspace_layout_path_, "terrain.editor", state);
+            saved_workspace_layout_ = state;
         }
+        catch (...)
         {
-            const UiVec2 position{origin.x + extent.x * 0.70F, origin.y};
-            const auto window = ui.Window({.id = "terrain.controls.window", .label = "Terrain Controls"},
-                position, {extent.x * 0.30F, extent.y * 0.43F});
-            if (window.ContentVisible()) RenderControlPanel(ui);
-        }
-        {
-            const UiVec2 position{origin.x + extent.x * 0.70F,
-                                  origin.y + extent.y * 0.43F};
-            const auto window = ui.Window({.id = "terrain.heightmap.window", .label = "Heightmap Debug"},
-                position, {extent.x * 0.30F, extent.y * 0.32F});
-            if (window.ContentVisible())
-            {
-                std::lock_guard lock(snapshot_mutex_);
-                heightmap_view_.RenderContent(ui, heightfield_.get(),
-                                              pre_erosion_heightfield_.get());
-            }
-        }
-        {
-            const UiVec2 position{origin.x, origin.y + extent.y * 0.75F};
-            const auto window = ui.Window({.id = "terrain.log.window", .label = "Log"},
-                position, {extent.x, extent.y * 0.25F});
-            if (window.ContentVisible()) RenderLog(ui);
+            // Failed preference writes are retried on a later frame.
         }
     }
 

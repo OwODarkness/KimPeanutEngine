@@ -190,6 +190,39 @@ target_link_libraries(EditorLayoutModelUnitTest PRIVATE
 include(GoogleTest)
 gtest_discover_tests(EditorLayoutModelUnitTest PROPERTIES LABELS "editor")
 
+add_executable(EditorWorkspaceUnitTest
+    editor_workspace_test.cpp
+    editor_workspace_imgui_interaction_test.cpp
+)
+target_include_directories(EditorWorkspaceUnitTest PRIVATE
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(EditorWorkspaceUnitTest PRIVATE
+    EditorWorkspaceLib
+    EditorWorkspaceSettingsLib
+    UIRecordingBackend
+    UIBackendImGui
+    UIPresentation
+    KP::ImGui
+    KP::GoogleTest
+)
+include(GoogleTest)
+gtest_discover_tests(EditorWorkspaceUnitTest PROPERTIES LABELS "editor;workspace")
+
+add_executable(EditorWorkspaceCommandProviderUnitTest
+    editor_workspace_command_provider_test.cpp
+)
+target_include_directories(EditorWorkspaceCommandProviderUnitTest PRIVATE
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(EditorWorkspaceCommandProviderUnitTest PRIVATE
+    EditorUILib
+    RuntimeCommand
+    KP::GoogleTest
+)
+include(GoogleTest)
+gtest_discover_tests(EditorWorkspaceCommandProviderUnitTest PROPERTIES LABELS "editor;workspace;command")
+
 # The asset browser model is ImGui-free AND Asset-library-free by design: it compiles its
 # own source and links only KP::GoogleTest, so a dependency on either — or a call into
 # Asset's validator — is a build error rather than a review finding. It includes the frozen

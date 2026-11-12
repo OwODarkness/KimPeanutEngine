@@ -10,12 +10,14 @@
 
 #include "heightmap_debug_view.h"
 #include "evaluation/terrain_generation.h"
+#include "editor/workspace/editor_workspace_model.h"
 
 namespace kpengine
 {
     namespace editor
     {
         class LogEditorView;
+        class EditorWorkspace;
         namespace ui { class UiContext; }
         class EditorUiHost;
     }
@@ -62,11 +64,15 @@ namespace kpengine::terrain
         void RenderDiagnostics(editor::ui::UiContext &ui);
         void RenderPerformance(editor::ui::UiContext &ui);
         void RenderLog(editor::ui::UiContext &ui);
+        void PersistWorkspaceLayout() noexcept;
 
         std::shared_ptr<const ScalarField2D> heightfield_;
         std::shared_ptr<const ScalarField2D> pre_erosion_heightfield_;
         std::unique_ptr<editor::EditorUiHost> ui_;
+        std::unique_ptr<editor::EditorWorkspace> workspace_;
         std::unique_ptr<editor::LogEditorView> log_panel_;
+        editor::WorkspaceLayoutState saved_workspace_layout_;
+        std::string workspace_layout_path_;
         HeightmapDebugView heightmap_view_;
         std::function<void(std::uint64_t, std::uint32_t, std::uint32_t, float, float,
                            float, float, std::uint32_t)> regenerate_;

@@ -2,6 +2,7 @@
 #define KPENGINE_EDITOR_LAYOUT_SETTINGS_H
 
 #include <array>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -33,7 +34,7 @@ namespace kpengine::editor
     // leaves the remaining splits at the model's defaults instead of at zero.
     inline constexpr float kEditorLayoutUnspecified = -1.0f;
 
-    // One panel's placement: which dock it is in, and whether it is locked. Keyed by PANEL
+    // One panel's saved state: dock, lock, and optional visibility. Keyed by PANEL
     // because that is the thing a dock cannot name: several panels share one dock key,
     // nothing shares a panel id.
     struct EditorPlacementRecord
@@ -42,6 +43,7 @@ namespace kpengine::editor
         // An EditorLayoutModel::RegionKey, or empty for a panel that floats on its own.
         std::string dock_key;
         bool locked = false;
+        std::optional<bool> open;
     };
 
     struct EditorLayoutState

@@ -2,7 +2,55 @@
 
 - Date: 2026-11-11. Baseline: HEAD `70ff69e05666c93f8d11115feb5b538057596ab8` plus the working-tree workspace and presentation-host changes.
 - Scope: Audio Player's neutral workspace and SceneEditor's legacy dock, splitter, overlays and layout storage. [ED6.3 plan](../.plan/ED6.md#ed63--establish-explicit-workspace-composition), [related migration review](ED6.5.md).
-- Status: implementation fixes applied; visual and interaction acceptance remains open. Audio uses `EditorWorkspaceLib` with neutral Canvas splitters and draggable tabs; SceneEditor still runs `EditorToolRowComponent` and `EditorSplitterHandles`. [Audio composition](../../../engine/module/audio/editor/audio_player_editor.cpp#L162), [SceneEditor frame](../../../engine/editor/ui/editor_ui.cpp#L1152).
+- Status: core fixes and versioned Audio/Terrain workspace state are implemented; interaction and visual acceptance remains open. Audio and Terrain use `EditorWorkspaceLib`; SceneEditor still runs `EditorToolRowComponent` and `EditorSplitterHandles`. [Audio composition](../../../engine/module/audio/editor/audio_player_editor.cpp#L162), [Terrain composition](../../../engine/module/terrain/editor/terrain_editor.cpp#L122), [SceneEditor frame](../../../engine/editor/ui/editor_ui.cpp#L1152).
+
+## 2026-11-12 implementation update
+
+- Added `WorkspaceLayoutState` capture/apply in `EditorWorkspaceModel`. It preserves
+  split ratios, panel placement/open state, active tabs, and panel vector order; panel
+  order is the neutral model's tab order and dragging a panel into a region moves it to
+  that region's end.
+- Added `EditorWorkspaceSettingsLib`, a versioned JSON reader and atomic writer keyed by
+  both workspace ID and stable split/panel IDs. Audio and Terrain choose independent
+  files under `save/workspaces/`; paths and save retry policy remain with each editor.
+- Floating panel geometry is updated from actual host bounds and clamped so a visible
+  portion stays inside the current logical viewport after resize or restore.
+- Terrain replaced four manually positioned windows with one `EditorWorkspace` preset.
+  Panel drawing and terrain state remain owned by `TerrainEditor`.
+- Visual inspection showed workspace settings belong in the toolbar's Settings entry,
+  not in a floating tool window. The toolbar's Settings button expands an anchored
+  workspace settings panel below it. The same capture exposed
+  Canvas coordinates mistakenly supplied in pixels; tab rectangles/text and splitter
+  marks now convert to normalized coordinates.
+- The first toolbar implementation accidentally kept its `WindowScope` alive while
+  opening region windows. The runtime reported `invalid UI window scope or geometry`;
+  limiting the scope to its own block fixed startup.
+- Debug build passed for `EditorWorkspaceLib`, `EditorWorkspaceSettingsLib`,
+  `AudioPlayerEditorUI`, and `TerrainEditor`; the full `KimPeanutEngine` Debug target
+  also linked. A Vulkan Terrain Viewer screenshot confirms the toolbar is at the top,
+  no centered floating settings dialog is present, and tab labels render. The window was
+  on the Default desktop and a GLFW30 window was enumerated, but it was not foreground.
+  The settings expansion and drag/split input were not exercised. No CTest was run.
+  SceneEditor still uses the legacy workspace host, and Audio/Terrain persistence across
+  process restarts remains unverified.
+
+  The toolbar entry is now labeled `Settings`, with the workspace split and panel controls
+  grouped in its anchored panel. The affected workspace, settings, Audio, and Terrain Debug
+  targets rebuilt successfully. Re-linking `KimPeanutEngine` was blocked by LNK1168 on the
+  executable even after the previously launched validation process had exited, so the
+  updated label has not been visually rechecked.
+
+  Follow-up: the regular Engine uses SceneEditor's legacy dock host and does not render the
+  shared Workspace toolbar. Added `Settings > Workspace Layout` to that host's main menu,
+  opening splitter sliders and panel visibility controls backed by its existing layout and
+  placement models. The controls use `UiContext` and schedule persistence through the
+  existing layout writer. `EditorUILib` and the complete RelWithDebInfo executable built;
+  the rebuilt window is on the Default desktop and foreground. Menu interaction has not
+  yet been exercised.
+
+ED6.3 remains open for Audio/Terrain process-restart restoration, live drag/split input,
+post-fix hover visuals, OpenGL host checks, and a deterministic SceneEditor legacy-layout
+adapter.
 
 ## Findings
 
@@ -40,20 +88,44 @@ The Audio root gives its right subtree a 400 px minimum even though the next hor
 
 **Implemented:** subtree minima are resolved bottom-up, the layout Slider uses the currently legal ratio range, and direct splitter updates are clamped through the same model. When the viewport is below the total minimum, the layout scales minima proportionally. The 700 px headless scenario and narrow-window visual case still need rerunning.
 
-### P2 · Audio panel activation and floating-window identity do not belong to the workspace model yet · Open
+### P2 · Audio panel activation, tab order and float recovery · Implemented; visual acceptance open
 
 `ShowPanel` only sets `open`. It cannot select an already-open inactive tab or focus a floater. Audio import calls this route for the playlist, so the Output Log tab can stay in front. A move into an occupied dock also has no explicit selection contract. The neutral model has no active member, order, float geometry or workspace namespace. The backend uses `window.id` to cache geometry but passes the visible label alone to `ImGui::Begin`. Two windows with equal labels therefore share a native window even with distinct neutral IDs. Fixed dock windows only set NoMove/NoResize, so they can collapse and take front focus. Floaters initially share one rectangle, and a viewport extent, origin or scale change forces them back to that rectangle. [Show and rendering](../../../engine/editor/workspace/editor_workspace.cpp#L22), [panel state](../../../engine/editor/workspace/editor_workspace_model.h#L39), [Audio queue request](../../../engine/module/audio/editor/audio_player_editor.cpp#L262), [native window mapping](../../../engine/editor/ui/api/ui_imgui_backend.cpp#L66).
 
-**Partially implemented:** selected member is model state; Show and Move select the target panel; neutral window IDs are workspace-scoped while visible labels remain separate. Fixed dock surfaces disable collapse and front-taking, and floating windows retain their first-use geometry instead of resetting on viewport changes. Tab order persistence, explicit float recovery/clamping, duplicate-label multi-workspace interaction and resize/DPI visual checks remain open.
+**Implemented:** active tab, panel order, placements, visibility and floating geometry are part of `WorkspaceLayoutState`; moving a tab into a region places it at that region's end. Float geometry is sampled from the host and clamped after viewport changes. Workspace-scoped native window IDs and fixed dock behavior were implemented in the prior pass. Duplicate-label multi-workspace input and resize/DPI behavior still need visual acceptance.
 
-### P2 · Audio has no workspace round trip and SceneEditor only saves part of its state · Open
+### P2 · SceneEditor still uses the legacy layout adapter · Open
 
-Audio constructs a fresh preset at initialization and destroys the workspace at shutdown. No workspace layout store restores split ratios, panel placement, visibility, active tabs or float geometry. The native backend forcibly applies default floating geometry on first submission, so incidental ImGui ini state cannot serve as a reliable restore path. SceneEditor already reads and atomically writes its legacy layout. The v3 payload captures split ratios, panel dock and lock, with no active tab, open state or floating rectangles; legacy floating windows use separate title-based ImGui settings for geometry. A failed splitter-only write has no pending dirty latch after the release flag is consumed. [Audio lifecycle](../../../engine/module/audio/editor/audio_player_editor.cpp#L159), [floating window defaults](../../../engine/editor/workspace/editor_workspace.cpp#L112), [legacy load and save](../../../engine/editor/ui/editor_ui.cpp#L1077), [legacy placement fields](../../../engine/editor/settings/editor_layout_settings.cpp#L297), [atomic writer](../../../engine/editor/settings/editor_layout_settings.cpp#L214).
+Audio and Terrain now restore their versioned workspace files, and failed writes retry after state changes. SceneEditor remains on its v3 layout: it persists splitter ratios and panel dock/lock, while active tabs/open state and floater rectangles remain partly in ImGui settings. Its layout save dirty latch survives failures. The neutral state codec has not yet been adapted to SceneEditor's legacy format. [Audio lifecycle](../../../engine/module/audio/editor/audio_player_editor.cpp#L159), [workspace settings](../../../engine/editor/workspace/editor_workspace_settings.cpp), [legacy load and save](../../../engine/editor/ui/editor_ui.cpp#L1077), [legacy placement fields](../../../engine/editor/settings/editor_layout_settings.cpp#L297).
 
-**Partially implemented:** SceneEditor save failures retain a dirty latch and retry until a successful write. Audio workspace state is still in-memory plus backend first-use window settings: there is no versioned workspace store for split ratios, active tab, visibility, placements or floating geometry. Define and implement that round trip before accepting ED6.3.
+**Remaining:** add a deterministic SceneEditor legacy-layout adapter when SceneEditor moves to the shared workspace host. Preserve v1-v3 discovery and current splitter/panel identity. This host composition is also required before ED6.3 acceptance.
 
 ## Validation and acceptance
 
 - Headless C++20 probes compiled against current production sources. The recording backend reproduced Audio's duplicate ID, and the new layout model reproduced the 700 px minimum failure with a reduced Audio-shaped preset. Probes using pinned ImGui reproduced splitter grab through a hovered window, stale/corrupted drag state on focus loss, and a legacy dock move through a hovered window. These probes create no OS window and were kept outside the repository.
 - Existing layout, placement and panel-lifecycle tests cover legacy model transitions and serialization, not neutral workspace rendering or live z-order. The ImGui scope checker reported a dynamic-count StyleColor mismatch in the legacy tab strip. Manual inspection verified both pushes increment the count passed to its pop. [Layout tests](../../../engine/test/unit/editor/editor_layout_model_test.cpp#L599), [placement tests](../../../engine/test/unit/editor/editor_tool_row_model_test.cpp#L731), [lifecycle tests](../../../engine/test/unit/editor/editor_ui_lifecycle_test.cpp#L410), [tab style scope](../../../engine/editor/ui/component/editor_tool_row_component.cpp#L356).
-- Debug builds passed for `EditorUILib`, `EditorWorkspaceLib` and `AudioPlayerEditorUI` after the interaction changes. A visible Debug Vulkan launch confirmed Audio Player starts, and exposed that the Workspace utility window was submitted even after its close flag became false; it is now submitted only while `layout_open_` is true. The fix has compiled, but was not relaunched for visual confirmation. No CTest or headless interaction rerun was performed. Audio layout persistence, float recovery bounds, SceneEditor interaction, and Vulkan/OpenGL visual acceptance remain open.
+- Follow-up after the workspace controls landed: a RelWithDebInfo `KimPeanutEngine` build passed. A visible Vulkan `scene3d` launch remained alive on the `Default` desktop and foreground. `commands.list`, `editor.workspace.open_settings`, and `editor.workspace.query` succeeded; query returned all nine registered panels and `save/editor_layout.json`. `capture.glfw_window` captured the open settings window, split controls, panel visibility checkboxes, persistence path, and Save/Restore Defaults buttons. [Workspace Settings capture](../../../save/screenshots/validation/workspace-settings-highlight.png).
+- Hover-driven border placement was reviewed in code but not input-simulated. The amber outline is submitted into the affected dock/floating window draw list; the settings window is submitted later and remains above it when regions overlap. Actual hover feedback and floating-panel cases still need an interactive input check. Audio/Terrain restart round trips, SceneEditor splitter/dock pointer interaction, and OpenGL acceptance also remain open.
+- Follow-up correction: hover targets now resolve to registered dock slots and stable floating-panel IDs instead of rectangle-overlap tests. Split settings resolve dock leaves from the corresponding layout-tree child, then intersect them with panel dock registrations. Empty registered docks draw only through the remaining visible area after settings-window occlusion subtraction; occupied docks draw within their own window. The previous runtime capture predates this identity-based correction, and hover input remains unverified.
+
+### 2026-11-12 focused verification
+
+- Debug builds passed for `EditorUILib`, `AudioPlayerEditorUI`, `TerrainEditor`,
+  `EditorWorkspaceUnitTest`, `EditorWorkspaceCommandProviderUnitTest`, and the full
+  `KimPeanutEngine` target.
+- The selected ED6.3 CTest set passed **60/60**: UI recording contracts, legacy
+  layout/placement models, panel command provider, workspace model/codec, workspace
+  command provider, and a headless ImGui test that verifies two overlapping floaters
+  block splitter input. `EditorUILifecycleTest.exe` passed **9/9**.
+- Workspace persistence coverage performs two writes to one file, then reads and applies
+  the saved split, active tab, and floating placement. Windows replacement uses
+  `MoveFileExW` with replace-existing and write-through semantics.
+- `EditorUI::BeginClosing` and `Close` fail queued workspace command completions and release
+  registrations before borrowed services are destroyed. Provider tests cover deferred
+  delivery, terminal queue rejection, and registration lifetime; shutdown completion was
+  source-audited but lacks a dedicated queued-command integration test.
+- **Still open:** SceneEditor's deterministic adapter from its v1-v3 layout file into the
+  shared workspace state; live splitter/tab drag interaction; visual hover-target placement
+  after the identity fix; Audio/Terrain process-restart restoration; and the OpenGL host
+  check. An automated attempt did not establish reliable direct splitter activation, so it
+  is not counted as passing evidence. ED6.3 remains open and has not been committed.

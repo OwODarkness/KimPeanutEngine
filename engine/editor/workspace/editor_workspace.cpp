@@ -168,8 +168,78 @@ namespace kpengine::editor
         pending_panel_id_.clear();
         floating_bounds_.clear();
         const ui::UiViewportInfo &viewport = context.Viewport();
-        model_.Resolve({viewport.logical_origin.x, viewport.logical_origin.y,
-                        viewport.logical_extent.x, viewport.logical_extent.y});
+        const std::size_t closed_panel_count = static_cast<std::size_t>(std::count_if(
+            model_.Panels().begin(), model_.Panels().end(),
+            [](const WorkspacePanelState &panel) { return !panel.open; }));
+        const float settings_height = 58.0f + static_cast<float>(model_.Preset().splits.size()) * 34.0f +
+                                      static_cast<float>(closed_panel_count) * 32.0f;
+        const float toolbar_height = std::min(36.0f, viewport.logical_extent.y);
+        {
+            const std::string toolbar_id = MakeId("toolbar");
+            auto toolbar = context.Window({.id = toolbar_id, .label = "Workspace Toolbar",
+                .fixed_geometry = true, .window_no_title_bar = true,
+                .window_no_collapse = true, .window_no_saved_settings = true,
+                .window_no_bring_to_front = true, .window_padding_zero = true},
+                {viewport.logical_origin.x, viewport.logical_origin.y},
+                {viewport.logical_extent.x, toolbar_height});
+            if (toolbar.ContentVisible() && context.Button({.id = MakeId("settings"),
+                .label = settings_open_ ? "Settings v" : "Settings >"}).activated)
+                settings_open_ = !settings_open_;
+        }
+
+        const float available_height = std::max(0.0f, viewport.logical_extent.y - toolbar_height);
+        const float visible_settings_height = settings_open_
+            ? std::min(settings_height, available_height) : 0.0f;
+        const float workspace_top = toolbar_height + visible_settings_height;
+        model_.Resolve({viewport.logical_origin.x, viewport.logical_origin.y + workspace_top,
+                        viewport.logical_extent.x,
+                        std::max(0.0f, viewport.logical_extent.y - workspace_top)});
+
+        if (settings_open_ && visible_settings_height > 0.0f)
+        {
+            auto settings = context.Window({.id = MakeId("settings.panel"),
+                .label = "Workspace Settings", .fixed_geometry = true,
+                .window_no_title_bar = true, .window_no_collapse = true,
+                .window_no_saved_settings = true, .window_no_bring_to_front = true,
+                .window_padding_zero = true},
+                {viewport.logical_origin.x, viewport.logical_origin.y + toolbar_height},
+                {std::min(560.0f, viewport.logical_extent.x), visible_settings_height});
+            if (settings.ContentVisible())
+            {
+                context.Section("SPLITTERS");
+                for (const WorkspaceSplit &split : model_.Preset().splits)
+                {
+                    const double value = split.fraction;
+                    const auto [minimum, maximum] = model_.SplitFractionRange(split.id);
+                    const auto edit = context.Slider<double>(
+                        {.id = MakeId("split." + split.id), .label = split.id},
+                        value, minimum, maximum);
+                    if (edit.changed)
+                        model_.SetSplitFraction(split.id, static_cast<float>(edit.value));
+                }
+                for (WorkspacePanelState &panel : model_.Panels())
+                {
+                    if (panel.open) continue;
+                    const std::string show_id = MakeId("show." + panel.id);
+                    if (context.Button({.id = show_id, .label = "Show: " + panel.title}).activated)
+                        pending_actions_.push_back({ActionKind::Show, panel.id, {}});
+                }
+            }
+        }
+
+        for (WorkspacePanelState &panel : model_.Panels())
+        {
+            if (!panel.open || panel.region || panel.floating_bounds.IsEmpty()) continue;
+            WorkspaceRect &rect = panel.floating_bounds;
+            rect.width = std::min(rect.width, viewport.logical_extent.x);
+            rect.height = std::min(rect.height, viewport.logical_extent.y);
+            const float visible_width = std::min({96.0f, rect.width, viewport.logical_extent.x});
+            const float visible_height = std::min({44.0f, rect.height, viewport.logical_extent.y});
+            rect.x = std::clamp(rect.x, viewport.logical_origin.x - rect.width + visible_width,
+                                viewport.logical_origin.x + viewport.logical_extent.x - visible_width);
+            rect.y = std::clamp(rect.y, viewport.logical_origin.y,
+                                viewport.logical_origin.y + viewport.logical_extent.y - visible_height);
+        }
 
         for (const WorkspaceRegion &region : model_.Preset().regions)
         {
@@ -183,11 +253,6 @@ namespace kpengine::editor
                 {bounds->x, bounds->y},
                 {bounds->width, bounds->height});
             if (!window.ContentVisible()) continue;
-            const std::string layout_id = MakeId("open_layout." + region.id);
-            if (context.Button({.id = layout_id, .label = "Workspace"}).activated)
-                layout_open_ = true;
-            context.SameLine();
-
             std::vector<WorkspacePanelState *> members;
             for (WorkspacePanelState &panel : model_.Panels())
                 if (panel.open && panel.region && *panel.region == region.id)
@@ -206,8 +271,9 @@ namespace kpengine::editor
                                                  : ui::UiColor{0.08f, 0.12f, 0.15f, 1.0f};
                 std::vector<ui::UiCanvasPrimitive> marks{
                     {.kind = ui::UiCanvasPrimitiveKind::FilledRect,
-                     .second = {tab_width, 28.0f}, .color = color},
-                    {.kind = ui::UiCanvasPrimitiveKind::Text, .first = {8.0f, 7.0f},
+                     .second = {1.0f, 1.0f}, .color = color},
+                    {.kind = ui::UiCanvasPrimitiveKind::Text,
+                     .first = {8.0f / tab_width, 7.0f / 28.0f},
                      .color = {0.65f, 0.9f, 0.94f, 1.0f}, .text = panel->title}};
                 const auto tab = context.Canvas({.id = tab_id, .label = panel->title,
                                                  .description = "Select or drag this panel tab",
@@ -268,9 +334,9 @@ namespace kpengine::editor
             if (!panel.open || panel.region) continue;
             const std::string window_id = MakeId("float." + panel.id);
             const auto panel_index = static_cast<float>(&panel - model_.Panels().data());
-            const float offset = 30.0f * panel_index;
             const bool has_geometry = panel.floating_bounds.width > 0.0f &&
                                       panel.floating_bounds.height > 0.0f;
+            const float offset = has_geometry ? 0.0f : 30.0f * panel_index;
             auto window = context.Window({.id = window_id, .label = panel.title,
                                           .preserve_geometry = true}, panel.open,
                 {has_geometry ? panel.floating_bounds.x + offset :
@@ -280,8 +346,12 @@ namespace kpengine::editor
                 {has_geometry ? panel.floating_bounds.width : viewport.logical_extent.x * 0.45f,
                  has_geometry ? panel.floating_bounds.height : viewport.logical_extent.y * 0.45f});
             if (const auto rect = context.WindowBounds(window_id))
+            {
+                panel.floating_bounds = {rect->min.x, rect->min.y,
+                    rect->max.x - rect->min.x, rect->max.y - rect->min.y};
                 floating_bounds_.push_back({rect->min.x, rect->min.y,
                     rect->max.x - rect->min.x, rect->max.y - rect->min.y});
+            }
             if (!window.ContentVisible()) continue;
             auto panel_scope = context.Node({.id = MakeId("panel." + panel.id),
                                               .label = panel.title},
@@ -290,39 +360,6 @@ namespace kpengine::editor
             if (const auto it = draw_.find(panel.id); it != draw_.end()) it->second(context);
         }
 
-        // Do not submit a closed tool window: ImGui's open flag only controls the
-        // close affordance, while the caller owns whether the window is submitted.
-        if (layout_open_)
-        {
-            const std::string layout_id = MakeId("layout");
-            auto layout = context.Window({.id = layout_id, .label = "Workspace"},
-                layout_open_, {viewport.logical_origin.x + viewport.logical_extent.x * 0.35f,
-                               viewport.logical_origin.y + viewport.logical_extent.y * 0.25f},
-                {300.0f, 200.0f});
-            if (layout.ContentVisible())
-            {
-                context.Section("SPLITTERS");
-                for (const WorkspaceSplit &split : model_.Preset().splits)
-                {
-                    const double value = split.fraction;
-                    const auto [minimum, maximum] = model_.SplitFractionRange(split.id);
-                    const std::string id = MakeId("split." + split.id);
-                    const auto edit = context.Slider<double>({.id = id, .label = split.id},
-                        value, minimum, maximum);
-                    if (edit.changed) model_.SetSplitFraction(split.id, static_cast<float>(edit.value));
-                }
-                context.Section("PANELS");
-                for (WorkspacePanelState &panel : model_.Panels())
-                {
-                    const std::string show_id = MakeId("show." + panel.id);
-                    if (!panel.open && context.Button({.id = show_id, .label = "Show: " + panel.title}).activated)
-                        pending_actions_.push_back({ActionKind::Show, panel.id, {}});
-                }
-            }
-            if (const auto rect = context.WindowBounds(MakeId("layout")))
-                floating_bounds_.push_back({rect->min.x, rect->min.y,
-                    rect->max.x - rect->min.x, rect->max.y - rect->min.y});
-        }
         if (pending_panel_release_ && std::none_of(floating_bounds_.begin(), floating_bounds_.end(),
             [this](const WorkspaceRect &rect) { return rect.Contains(panel_release_x_, panel_release_y_); }))
         {
@@ -363,8 +400,10 @@ namespace kpengine::editor
                 ? std::vector<WorkspaceRect>{handle} : SubtractOcclusions(handle, floating_bounds_);
             for (const WorkspaceRect &piece : exposed)
                 marks.push_back({.kind = ui::UiCanvasPrimitiveKind::FilledRect,
-                    .first = {piece.x - handle.x, piece.y - handle.y},
-                    .second = {piece.x - handle.x + piece.width, piece.y - handle.y + piece.height},
+                    .first = {(piece.x - handle.x) / handle.width,
+                              (piece.y - handle.y) / handle.height},
+                    .second = {(piece.x - handle.x + piece.width) / handle.width,
+                               (piece.y - handle.y + piece.height) / handle.height},
                     .color = {0.05f, 0.77f, 0.88f, 0.95f}});
             const std::string window_id = MakeId("split.window." + split.id);
             const bool disable_input = over_float && active_split_ != split.id;
@@ -372,7 +411,7 @@ namespace kpengine::editor
                 .enabled = !disable_input, .fixed_geometry = true,
                 .window_no_title_bar = true, .window_no_background = true,
                 .window_no_border = true, .window_no_collapse = true,
-                .window_no_saved_settings = true, .window_no_bring_to_front = true,
+                .window_no_saved_settings = true,
                 .window_no_inputs = disable_input, .window_padding_zero = true},
                 {handle.x, handle.y}, {handle.width, handle.height});
             if (!overlay.ContentVisible()) continue;

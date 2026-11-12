@@ -1,0 +1,118 @@
+#include "editor/ui/editor_workspace_command_provider.h"
+
+#include <gtest/gtest.h>
+
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace
+{
+    using namespace kpengine::editor;
+    using namespace kpengine::runtime::command;
+
+    struct Queue final
+    {
+        bool accepting = true;
+        std::vector<EditorWorkspaceCommandRequest> requests;
+
+        bool Enqueue(EditorWorkspaceCommandRequest request)
+        {
+            if (!accepting) return false;
+            requests.push_back(std::move(request));
+            return true;
+        }
+    };
+}
+
+TEST(EditorWorkspaceCommandProviderTest, RegistersCommandsAndReleasesThemWithTheOwner)
+{
+    CommandRegistry registry;
+    Queue queue;
+    {
+        auto registration = RegisterEditorWorkspaceCommands(registry,
+            [&queue](EditorWorkspaceCommandRequest request)
+            { return queue.Enqueue(std::move(request)); });
+        ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
+        EXPECT_TRUE(registry.Find("editor.workspace.query").has_value());
+        EXPECT_TRUE(registry.Find("editor.workspace.set_split").has_value());
+        EXPECT_TRUE(registry.Find("editor.workspace.move_panel").has_value());
+        EXPECT_TRUE(registry.Find("editor.workspace.reset").has_value());
+    }
+    EXPECT_FALSE(registry.Find("editor.workspace.query").has_value());
+}
+
+TEST(EditorWorkspaceCommandProviderTest, DeferredCommandQueuesAndCompletesOnce)
+{
+    CommandRegistry registry;
+    Queue queue;
+    auto registration = RegisterEditorWorkspaceCommands(registry,
+        [&queue](EditorWorkspaceCommandRequest request)
+        { return queue.Enqueue(std::move(request)); });
+    ASSERT_TRUE(registration.succeeded);
+
+    const CommandResult pending = registry.Execute(
+        CommandCall{"editor.workspace.set_split",
+            {{"id", std::string{"workspace.root"}}, {"fraction", 0.6}}},
+        CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
+                       CommandCapability::Mutating});
+    ASSERT_EQ(pending.status, CommandStatus::Pending);
+    ASSERT_NE(pending.request_id, 0u);
+    EXPECT_EQ(registry.PumpGameThread(), 1u);
+    ASSERT_EQ(queue.requests.size(), 1u);
+    EXPECT_EQ(queue.requests.front().kind, EditorWorkspaceCommandKind::SetSplit);
+    EXPECT_EQ(queue.requests.front().id, "workspace.root");
+    EXPECT_DOUBLE_EQ(queue.requests.front().fraction, 0.6);
+
+    queue.requests.front().completion(
+        {CommandStatus::Success, "Workspace split saved", 0, {}});
+    const std::optional<CommandResult> completed = registry.TakeCompletion(pending.request_id);
+    ASSERT_TRUE(completed.has_value());
+    EXPECT_EQ(completed->status, CommandStatus::Success);
+    EXPECT_FALSE(registry.TakeCompletion(pending.request_id).has_value());
+}
+
+TEST(EditorWorkspaceCommandProviderTest, RejectsWorkWhenTheOwnerQueueIsClosing)
+{
+    CommandRegistry registry;
+    Queue queue;
+    auto registration = RegisterEditorWorkspaceCommands(registry,
+        [&queue](EditorWorkspaceCommandRequest request)
+        { return queue.Enqueue(std::move(request)); });
+    ASSERT_TRUE(registration.succeeded);
+    queue.accepting = false;
+
+    const CommandResult pending = registry.Execute(
+        CommandCall{"editor.workspace.save", {}},
+        CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
+                       CommandCapability::Mutating});
+    ASSERT_EQ(pending.status, CommandStatus::Pending);
+    ASSERT_EQ(registry.PumpGameThread(), 1u);
+    const std::optional<CommandResult> result = registry.TakeCompletion(pending.request_id);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->status, CommandStatus::Failed);
+    EXPECT_TRUE(queue.requests.empty());
+}
+
+TEST(EditorWorkspaceCommandProviderTest, InvalidSplitDoesNotReachTheWorkspaceQueue)
+{
+    CommandRegistry registry;
+    Queue queue;
+    auto registration = RegisterEditorWorkspaceCommands(registry,
+        [&queue](EditorWorkspaceCommandRequest request)
+        { return queue.Enqueue(std::move(request)); });
+    ASSERT_TRUE(registration.succeeded);
+
+    const CommandResult pending = registry.Execute(
+        CommandCall{"editor.workspace.set_split",
+            {{"id", std::string{"workspace.root"}}, {"fraction", 1.5}}},
+        CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
+                       CommandCapability::Mutating});
+    ASSERT_EQ(pending.status, CommandStatus::Pending);
+    ASSERT_EQ(registry.PumpGameThread(), 1u);
+    const std::optional<CommandResult> result = registry.TakeCompletion(pending.request_id);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->status, CommandStatus::InvalidArguments);
+    EXPECT_TRUE(queue.requests.empty());
+}

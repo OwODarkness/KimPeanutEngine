@@ -533,6 +533,7 @@ namespace kpengine::editor::ui
                     ImGui::TextDisabled("Unsupported neutral control: %s", control.label.c_str());
                     break;
                 }
+                result.hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
                 if (tinted) ImGui::PopStyleColor();
                 if (!control.enabled) ImGui::EndDisabled();
                 if (!control.enabled && !control.disabled_reason.empty() && ImGui::IsItemHovered())

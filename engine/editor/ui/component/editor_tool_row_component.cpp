@@ -98,6 +98,39 @@ namespace kpengine::editor
         return true;
     }
 
+    void EditorToolRowComponent::SetWorkspaceHighlightTargets(
+        const std::span<const EditorLayoutSlot> docks,
+        const std::span<const std::string> floating_panels)
+    {
+        workspace_highlight_docks_.assign(docks.begin(), docks.end());
+        workspace_highlight_floating_panels_.assign(
+            floating_panels.begin(), floating_panels.end());
+    }
+
+    bool EditorToolRowComponent::IsDockHighlighted(const EditorLayoutSlot dock) const noexcept
+    {
+        return std::find(workspace_highlight_docks_.begin(),
+                         workspace_highlight_docks_.end(), dock) !=
+               workspace_highlight_docks_.end();
+    }
+
+    bool EditorToolRowComponent::IsFloatingPanelHighlighted(
+        const std::string_view panel_id) const noexcept
+    {
+        return std::find(workspace_highlight_floating_panels_.begin(),
+                         workspace_highlight_floating_panels_.end(), panel_id) !=
+               workspace_highlight_floating_panels_.end();
+    }
+
+    void EditorToolRowComponent::DrawWorkspaceHighlight(const EditorRect &rect) const
+    {
+        if (rect.width <= 2.0f || rect.height <= 2.0f) return;
+        ImGui::GetWindowDrawList()->AddRect(
+            {rect.x + 1.0f, rect.y + 1.0f},
+            {rect.x + rect.width - 1.0f, rect.y + rect.height - 1.0f},
+            IM_COL32(255, 196, 32, 255), 1.0f, 0, 2.0f);
+    }
+
     bool EditorToolRowComponent::IsDrawnThisFrame(std::size_t index) const noexcept
     {
         const EditorToolRowEntry *const entry = model_.GetEntry(index);
@@ -246,6 +279,7 @@ namespace kpengine::editor
                 else panels_[*active]->DrawContent();
                 ImGui::EndChild();
             }
+            if (IsDockHighlighted(dock)) DrawWorkspaceHighlight(rect);
         }
         ImGui::End();
     }
@@ -331,6 +365,12 @@ namespace kpengine::editor
                 panels_[index]->DrawContent(*context);
             }
             else panels_[index]->DrawContent();
+
+            const ImVec2 panel_position = ImGui::GetWindowPos();
+            const ImVec2 panel_size = ImGui::GetWindowSize();
+            if (IsFloatingPanelHighlighted(entry->id))
+                DrawWorkspaceHighlight({panel_position.x, panel_position.y,
+                                        panel_size.x, panel_size.y});
         }
         ImGui::End();
 
@@ -513,6 +553,23 @@ namespace kpengine::editor
                         dock == EditorLayoutSlot::ToolRow
                             ? "Drop a panel here to restore the tool row"
                             : "Drop a panel here");
+
+            if (IsDockHighlighted(dock) && model_.HasRegisteredDock(dock) &&
+                !model_.IsDockOccupied(dock))
+            {
+                const EditorRect &rect = layout_->RectOf(dock);
+                const ImVec2 min(rect.x + 1.0f, rect.y + 1.0f);
+                const ImVec2 max(rect.x + rect.width - 1.0f,
+                                 rect.y + rect.height - 1.0f);
+                for (const EditorRect &piece : SubtractOcclusions(rect, occlusions))
+                {
+                    foreground->PushClipRect(ImVec2(piece.x, piece.y),
+                        ImVec2(piece.x + piece.width, piece.y + piece.height), true);
+                    foreground->AddRect(min, max, IM_COL32(255, 196, 32, 255),
+                                        0.0f, 0, 2.0f);
+                    foreground->PopClipRect();
+                }
+            }
         }
     }
 

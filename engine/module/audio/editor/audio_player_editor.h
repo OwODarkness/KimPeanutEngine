@@ -8,6 +8,7 @@
 #include "editor/ui/editor_icons.h"
 #include "editor/ui/api/editor_ui/ui_snapshot.h"
 #include "editor/ui/editor_ui_session_commands.h"
+#include "editor/workspace/editor_workspace_model.h"
 
 namespace kpengine::audio
 {
@@ -61,9 +62,12 @@ namespace kpengine::audio_player
         void RenderSpectrum(editor::ui::UiContext &ui);
         void RenderOutputLog(editor::ui::UiContext &ui);
         void ReportImport(std::string path, std::string subtitle = {});
+        void PersistWorkspaceLayout() noexcept;
 
         std::unique_ptr<editor::EditorUiHost> ui_;
         std::unique_ptr<editor::EditorWorkspace> workspace_;
+        editor::WorkspaceLayoutState saved_workspace_layout_;
+        std::string workspace_layout_path_;
         editor::EditorBuiltinIcons icons_;
         AudioPlayerController *controller_ = nullptr;
         audio::MiniAudioSystem *audio_system_ = nullptr;

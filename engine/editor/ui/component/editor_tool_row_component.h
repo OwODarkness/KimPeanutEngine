@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <span>
@@ -34,6 +35,8 @@ namespace kpengine::editor
                                         bool open = true,
                                         EditorLayoutSlot dock = EditorLayoutSlot::ToolRow);
         bool RequestCloseById(std::string_view id);
+        void SetWorkspaceHighlightTargets(std::span<const EditorLayoutSlot> docks,
+                                          std::span<const std::string> floating_panels);
         const std::vector<EditorRect> &FloatingBounds() const noexcept { return floating_bounds_; }
         // Borrowed, and must outlive this component: EditorUI declares its layout model
         // before the component vector, so the components are destroyed first. Every dock
@@ -55,6 +58,9 @@ namespace kpengine::editor
         void RenderPanelWindow(std::size_t index, const EditorRect &rect, bool pinned,
                                int extra_flags, ui::UiContext *context);
         void RenderFloatingPanels(ui::UiContext *context);
+        bool IsDockHighlighted(EditorLayoutSlot dock) const noexcept;
+        bool IsFloatingPanelHighlighted(std::string_view panel_id) const noexcept;
+        void DrawWorkspaceHighlight(const EditorRect &rect) const;
         void RenderTabStrip(EditorLayoutSlot dock, const std::vector<std::size_t> &members);
         // Marks dock destinations during a drag (and empty docks while idle). Drawn before the drag preview
         // so the ghost lands on top of the targets rather than under them.
@@ -67,6 +73,8 @@ namespace kpengine::editor
         const EditorLayoutModel *layout_ = nullptr;  // borrowed
         std::vector<std::unique_ptr<EditorWindowComponent>> panels_;  // parallel to entries
         std::vector<EditorRect> floating_bounds_;
+        std::vector<EditorLayoutSlot> workspace_highlight_docks_;
+        std::vector<std::string> workspace_highlight_floating_panels_;
         EditorRect row_rect_{};
         int drag_index_ = -1;     // panel being dragged, -1 when idle
         int drag_candidate_index_ = -1;

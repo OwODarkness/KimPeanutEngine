@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "editor/ui/component/editor_layout_rect.h"
 
@@ -115,6 +116,8 @@ namespace kpengine::editor
         bool IsSplitterDraggable(EditorSplitterId id) const noexcept;
         // Resolves the rect of the split's PARENT, which is what its handle spans.
         EditorRect SplitterRect(EditorSplitterId id) const noexcept;
+        std::vector<EditorLayoutSlot> SplitterChildDocks(EditorSplitterId id,
+                                                         bool first_child) const;
         EditorLayoutAxis SplitterAxis(EditorSplitterId id) const noexcept;
 
         // The strip a handle occupies: a zero-extent line on the edge the two children
@@ -165,6 +168,7 @@ namespace kpengine::editor
 
     private:
         void ResolveNode(int node_index, const EditorRect &rect);
+        void CollectDocks(int child_node, std::vector<EditorLayoutSlot> &docks) const;
         int FindSplitterNode(EditorSplitterId id) const noexcept;
 
         EditorLayoutNode nodes_[16]{};

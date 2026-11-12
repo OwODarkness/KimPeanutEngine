@@ -223,6 +223,7 @@ namespace kpengine::editor::ui
         bool cancelled = false;
         bool activated = false;
         std::optional<UiActionKind> action;
+        bool hovered = false;
     };
 
     template <typename T>
@@ -234,13 +235,14 @@ namespace kpengine::editor::ui
         bool cancelled = false;
         bool activated = false;
         std::optional<UiActionKind> action;
+        bool hovered = false;
     };
 
     template <typename T>
     UiTypedEditResult<T> MakeTypedEditResult(UiEditResult result)
     {
         return {std::get<T>(result.value), result.changed, result.committed,
-                result.cancelled, result.activated, result.action};
+                result.cancelled, result.activated, result.action, result.hovered};
     }
 
     struct UiControl

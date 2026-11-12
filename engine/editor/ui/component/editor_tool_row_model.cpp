@@ -364,6 +364,12 @@ namespace kpengine::editor
         return entry->dock;
     }
 
+    bool EditorToolRowModel::HasRegisteredDock(const EditorLayoutSlot dock) const noexcept
+    {
+        return std::any_of(entries_.begin(), entries_.end(),
+            [dock](const EditorToolRowEntry &entry) { return entry.dock == dock; });
+    }
+
     std::vector<std::size_t> EditorToolRowModel::GetDockMembers(EditorLayoutSlot dock) const
     {
         std::vector<std::size_t> members;
