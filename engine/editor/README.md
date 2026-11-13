@@ -26,9 +26,11 @@ Editor ImGui backend implementation. Reuse does not require a class for every
 widget; focused functions can use the same backend-neutral API.
 
 The current neutral API exposes typed Button, Checkbox, Selectable, Combo,
-NumericInput and single- or multiline TextInput operations, plus reusable table,
-virtual-list, window and canvas scopes. Virtual lists can be composed inside a
-table cell. A view gives each control a stable string ID; the API hashes it to
+ColorPicker, NumericInput and single- or multiline TextInput operations, plus
+reusable table, virtual-list, window and canvas scopes. ColorPicker edits a
+normalized RGBA value and presents a clickable color swatch with its picker in
+the backend. Virtual lists can be composed inside a table cell. A view gives
+each control a stable string ID; the API hashes it to
 an internal node ID and checks duplicates/collisions within the frame. Results
 preserve the control's value type:
 

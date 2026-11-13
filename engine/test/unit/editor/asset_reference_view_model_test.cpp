@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "editor/asset/asset_reference_view_model.h"
+#include "runtime/asset/editor/asset_reference_view_model.h"
 
 namespace
 {

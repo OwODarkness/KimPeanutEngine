@@ -1,8 +1,6 @@
 #ifndef KPENGINE_EDITOR_UI_COMPONENT_H
 #define KPENGINE_EDITOR_UI_COMPONENT_H
 
-#include <imgui.h>
-
 namespace kpengine::editor
 {
     namespace ui { class UiContext; }
@@ -10,8 +8,9 @@ namespace kpengine::editor
     {
     public:
         virtual ~EditorUIComponent() = default;
+        virtual void Update(bool visible) { (void)visible; }
         virtual void Render() = 0;
-            virtual void RenderWithContext(ui::UiContext &context)
+        virtual void RenderWithContext(ui::UiContext &context)
             {
                 (void)context;
                 Render();

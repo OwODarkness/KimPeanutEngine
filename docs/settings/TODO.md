@@ -22,9 +22,10 @@ Architecture: [PLANS.md](PLANS.md). Delivery contract:
   captures, safe-frame command edits and clean shutdown. [Design](.plan/SET2.md);
   [evidence](../../.spec/journal/2026-11-10-runtime-settings.md).
 - [ ] **SET3 — Settings window.** Implemented; acceptance follow-up remains.
-  The Settings entry in the main Editor header opens a searchable window with
-  category/section navigation and a Render page. Implement an Editor model and
-  metadata-driven pages with search, scope/source,
+  The Settings menu in the main Editor toolbar opens an independent floating
+  window. Its searchable category/section list stays on the left, with the
+  selected section's details on the right. Implement an Editor model and
+  metadata-driven pages with search, save scopes,
   Apply/Revert/Save, conflicts, defaults, unsupported and restart feedback.
   Verified wide layout, search/no-results, Rendering section navigation, and
   restart feedback in visible Debug Vulkan/OpenGL runs; model/provider/store
@@ -34,9 +35,11 @@ Architecture: [PLANS.md](PLANS.md). Delivery contract:
   All UI writes use the same validated path as commands. [Design](.plan/SET3.md);
   [spec](../../.spec/specs/editor-settings-window.md);
   [journal](../../.spec/journal/2026-11-10-editor-settings-window.md).
-- [ ] **SET4 — second domain and existing preferences.** Prove extension with
-  one Audio section and one Editor preference; define explicit migrations for
-  existing files before switching writers. Accept an extension without adding
+- [ ] **SET4 — second domain and existing preferences.** Editor background and
+  Log colors now provide the first preference section, with a legacy import
+  path and explicit User save. Prove extension with one Audio section and
+  document remaining preference migrations before switching their writers.
+  Accept an extension without adding
   Engine preference fields, domain branches in SettingsRegistry, or UI types in
   runtime providers. Keep nonselected optional modules unloadable/unconstructed.
 - [ ] **SET5 — remaining startup configuration.** Move VSync/window policy and

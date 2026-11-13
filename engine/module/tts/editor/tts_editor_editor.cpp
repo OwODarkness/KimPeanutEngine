@@ -8,7 +8,7 @@
 #include <optional>
 #include <string_view>
 
-#include "editor/asset/editor_asset_file_dialog.h"
+#include "editor/platform/editor_file_dialog.h"
 #include "module/audio/editor/audio_transport_controls.h"
 #include "editor/ui/host/editor_ui_host.h"
 #include "editor/ui/api/editor_ui/ui_plot.h"

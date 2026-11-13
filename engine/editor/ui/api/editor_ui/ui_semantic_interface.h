@@ -79,6 +79,7 @@ namespace kpengine::editor::ui
         UiRole role = UiRole::Generic;
         std::string title;
         std::string description;
+        std::string hint;
         std::optional<UiValue> value;
         bool enabled = true;
         std::string disabled_reason;

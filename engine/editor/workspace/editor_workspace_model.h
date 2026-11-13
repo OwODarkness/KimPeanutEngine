@@ -83,6 +83,7 @@ namespace kpengine::editor
         std::optional<std::string> region;
         bool open = true;
         WorkspaceRect floating_bounds{};
+        bool locked = false;
     };
 
     struct WorkspacePanelLayoutState
@@ -91,6 +92,7 @@ namespace kpengine::editor
         std::optional<std::string> region;
         bool open = true;
         WorkspaceRect floating_bounds{};
+        bool locked = false;
         bool operator==(const WorkspacePanelLayoutState &) const = default;
     };
 
@@ -101,6 +103,7 @@ namespace kpengine::editor
         // Vector order is the tab order within each region.
         std::vector<WorkspacePanelLayoutState> panels;
         std::vector<std::pair<std::string, std::string>> active_tabs;
+        std::vector<std::pair<std::string, bool>> locked_regions;
         bool operator==(const WorkspaceLayoutState &) const = default;
     };
 
@@ -113,10 +116,15 @@ namespace kpengine::editor
         bool ApplyLayoutState(const WorkspaceLayoutState &state);
         const std::vector<WorkspacePanelState> &Panels() const noexcept { return panels_; }
         std::vector<WorkspacePanelState> &Panels() noexcept { return panels_; }
-        bool AddPanel(std::string id, std::string title, std::string region);
+        bool AddPanel(std::string id, std::string title,
+                      std::optional<std::string> region);
         WorkspacePanelState *FindPanel(std::string_view id) noexcept;
         const WorkspacePanelState *FindPanel(std::string_view id) const noexcept;
         bool SetOpen(std::string_view id, bool open);
+        bool IsLocked(std::string_view id) const noexcept;
+        bool SetPanelLocked(std::string_view id, bool locked) noexcept;
+        bool IsRegionLocked(std::string_view region) const noexcept;
+        bool SetRegionLocked(std::string_view region, bool locked) noexcept;
         bool Select(std::string_view id);
         std::string_view ActivePanel(std::string_view region) const noexcept;
         bool MoveToRegion(std::string_view id, std::string region);
@@ -135,6 +143,7 @@ namespace kpengine::editor
         std::vector<WorkspaceRect> region_bounds_;
         std::vector<WorkspaceRect> split_bounds_;
         std::unordered_map<std::string, std::string> active_by_region_;
+        std::unordered_map<std::string, bool> locked_by_region_;
     };
 }
 

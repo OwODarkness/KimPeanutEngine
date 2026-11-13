@@ -8,11 +8,12 @@
 
 #include <gtest/gtest.h>
 
-#include "editor/ui/component/editor_loading_icosahedron.h"
+#include "editor/startup/startup_icosahedron.h"
 
 namespace
 {
-    bool FaceContainsEdge(const kpengine::editor::LoadingIcosahedronFace &face,
+    using namespace kpengine::editor::startup;
+    bool FaceContainsEdge(const kpengine::editor::startup::LoadingIcosahedronFace &face,
                           const uint8_t a, const uint8_t b)
     {
         const std::array<uint8_t, 3> vertices{face.a, face.b, face.c};
@@ -29,7 +30,7 @@ namespace
 
 TEST(EditorLoadingIcosahedronTest, HasClosedTwentyFaceThirtyEdgeTopology)
 {
-    using namespace kpengine::editor;
+    using namespace kpengine::editor::startup;
     const LoadingIcosahedronTopology &topology = GetLoadingIcosahedronTopology();
     EXPECT_EQ(topology.vertices.size(), 12U);
     EXPECT_EQ(topology.faces.size(), 20U);
@@ -69,7 +70,7 @@ TEST(EditorLoadingIcosahedronTest, HasClosedTwentyFaceThirtyEdgeTopology)
 
 TEST(EditorLoadingIcosahedronTest, ProjectionIsBoundedAndFrameRateIndependent)
 {
-    using namespace kpengine::editor;
+    using namespace kpengine::editor::startup;
     constexpr LoadingIcosahedronPoint center{220.0f, 180.0f};
     constexpr float radius = 100.0f;
     const LoadingIcosahedronFrame first = ProjectLoadingIcosahedron(2.75, center, radius);
@@ -113,7 +114,7 @@ TEST(EditorLoadingIcosahedronTest, ProjectionIsBoundedAndFrameRateIndependent)
 
 TEST(EditorLoadingIcosahedronTest, FacingHighlightsFadeContinuouslyDuringRotation)
 {
-    using namespace kpengine::editor;
+    using namespace kpengine::editor::startup;
     constexpr double sample_step = 0.002;
     constexpr double sample_end = 4.0;
     LoadingIcosahedronFrame previous =
@@ -145,7 +146,7 @@ TEST(EditorLoadingIcosahedronTest, FacingHighlightsFadeContinuouslyDuringRotatio
 
 TEST(EditorLoadingIcosahedronTest, SanitizesNonFiniteInputsWithoutInvalidVertices)
 {
-    using namespace kpengine::editor;
+    using namespace kpengine::editor::startup;
     const LoadingIcosahedronFrame frame = ProjectLoadingIcosahedron(
         std::numeric_limits<double>::infinity(),
         {std::numeric_limits<float>::quiet_NaN(), 12.0f},

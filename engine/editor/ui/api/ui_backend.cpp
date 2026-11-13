@@ -28,6 +28,13 @@ namespace kpengine::editor::ui
             control.emphasized = descriptor.emphasized;
             control.span_row = descriptor.span_row;
             control.selection_decoration = descriptor.selection_decoration;
+            control.show_label = descriptor.show_label;
+            control.text_submit_on_enter = descriptor.text_submit_on_enter;
+            control.text_complete_on_tab = descriptor.text_complete_on_tab;
+            control.text_history_navigation = descriptor.text_history_navigation;
+            control.request_focus = descriptor.request_focus;
+            control.text_revision = descriptor.text_revision;
+            control.text_input_handler = descriptor.text_input_handler;
             control.value = std::move(value);
             if (descriptor.semantic_value) control.value = *descriptor.semantic_value;
             control.minimum = descriptor.semantic_minimum;
@@ -57,6 +64,8 @@ namespace kpengine::editor::ui
         frame_ = frame;
         frame_info_ = info;
         window_depth_ = 0;
+        menu_bar_depth_ = 0;
+        menu_depth_ = 0;
         in_table_ = false;
         in_virtual_list_ = false;
         node_depth_ = 0;
@@ -259,6 +268,14 @@ namespace kpengine::editor::ui
         window.window_no_bring_to_front = descriptor.window_no_bring_to_front;
         window.window_no_inputs = descriptor.window_no_inputs;
         window.window_padding_zero = descriptor.window_padding_zero;
+        window.window_lock_toggle = descriptor.window_lock_toggle;
+        window.window_locked = descriptor.window_locked;
+        if (window.window_lock_toggle)
+        {
+            window.value = window.window_locked;
+            window.actions = {UiActionKind::Toggle};
+        }
+        window.request_focus = descriptor.request_focus;
         return WindowScope(*this, window, first_use_position, first_use_size);
     }
 
@@ -290,6 +307,14 @@ namespace kpengine::editor::ui
         window.window_no_bring_to_front = descriptor.window_no_bring_to_front;
         window.window_no_inputs = descriptor.window_no_inputs;
         window.window_padding_zero = descriptor.window_padding_zero;
+        window.window_lock_toggle = descriptor.window_lock_toggle;
+        window.window_locked = descriptor.window_locked;
+        if (window.window_lock_toggle)
+        {
+            window.value = window.window_locked;
+            window.actions = {UiActionKind::Toggle};
+        }
+        window.request_focus = descriptor.request_focus;
         return WindowScope(*this, window, open, first_use_position, first_use_size);
     }
 
@@ -323,6 +348,20 @@ namespace kpengine::editor::ui
         control.label = descriptor.label;
         control.description = descriptor.description;
         return TabItemScope(*this, control);
+    }
+
+    UiContext::MenuBarScope UiContext::MenuBar(const UiControlDescriptor &descriptor)
+    {
+        UiControl control = MakeControl(descriptor, UiRole::MenuBar, false, {});
+        control.id = HashNamedId(descriptor.id);
+        return MenuBarScope(*this, control);
+    }
+
+    UiContext::MenuScope UiContext::Menu(const UiControlDescriptor &descriptor)
+    {
+        UiControl control = MakeControl(descriptor, UiRole::Menu, false, {});
+        control.id = HashNamedId(descriptor.id);
+        return MenuScope(*this, control);
     }
 
     UiContext::NodeScope UiContext::Node(const UiControlDescriptor &descriptor,
@@ -490,6 +529,87 @@ namespace kpengine::editor::ui
         }
     }
 
+    bool UiContext::BeginMenuBar(const UiControl &menu_bar)
+    {
+        VerifyThread();
+        if (!in_frame_ || window_depth_ != 0 || menu_bar_depth_ != 0 || menu_depth_ != 0 ||
+            menu_bar.id == 0 || frame_ids_.contains(menu_bar.id))
+            throw std::logic_error("invalid UI main menu bar scope");
+        bool visible = false;
+        try { visible = backend_.BeginMenuBar(menu_bar); }
+        catch (...) { AbortFrame(); throw; }
+        frame_ids_.insert(menu_bar.id);
+        if (!visible) return false;
+        if (frame_info_.observe)
+        {
+            observation_parents_.insert_or_assign(menu_bar.id, semantic_parent_);
+            RecordSemanticNode({.session = session_, .frame = frame_, .id = menu_bar.id,
+                .parent = semantic_parent_, .role = UiRole::MenuBar, .label = menu_bar.label,
+                .visible = true});
+            semantic_scopes_.push_back(semantic_parent_);
+            semantic_parent_ = menu_bar.id;
+        }
+        ++menu_bar_depth_;
+        return true;
+    }
+
+    void UiContext::EndMenuBar()
+    {
+        VerifyThread();
+        if (!in_frame_ || menu_bar_depth_ != 1 || menu_depth_ != 0)
+            throw std::logic_error("unbalanced UI main menu bar scope");
+        try { backend_.EndMenuBar(); }
+        catch (...) { AbortFrame(); throw; }
+        --menu_bar_depth_;
+        if (frame_info_.observe)
+        {
+            semantic_parent_ = semantic_scopes_.back();
+            semantic_scopes_.pop_back();
+        }
+    }
+
+    bool UiContext::BeginMenu(const UiControl &menu)
+    {
+        VerifyThread();
+        if (!in_frame_ || menu_bar_depth_ != 1 || menu.id == 0 ||
+            frame_ids_.contains(menu.id))
+            throw std::logic_error("invalid UI menu scope");
+        bool visible = false;
+        try { visible = backend_.BeginMenu(menu); }
+        catch (...) { AbortFrame(); throw; }
+        frame_ids_.insert(menu.id);
+        if (frame_info_.observe)
+        {
+            observation_parents_.insert_or_assign(menu.id, semantic_parent_);
+            RecordSemanticNode({.session = session_, .frame = frame_, .id = menu.id,
+                .parent = semantic_parent_, .role = UiRole::Menu, .label = menu.label,
+                .enabled = menu.enabled, .disabled_reason = menu.disabled_reason,
+                .visible = true});
+            if (visible)
+            {
+                semantic_scopes_.push_back(semantic_parent_);
+                semantic_parent_ = menu.id;
+            }
+        }
+        if (visible) ++menu_depth_;
+        return visible;
+    }
+
+    void UiContext::EndMenu()
+    {
+        VerifyThread();
+        if (!in_frame_ || menu_depth_ == 0)
+            throw std::logic_error("unbalanced UI menu scope");
+        try { backend_.EndMenu(); }
+        catch (...) { AbortFrame(); throw; }
+        --menu_depth_;
+        if (frame_info_.observe)
+        {
+            semantic_parent_ = semantic_scopes_.back();
+            semantic_scopes_.pop_back();
+        }
+    }
+
     UiContext::ThemeScope UiContext::Theme(const UiTheme &theme)
     {
         return ThemeScope(*this, theme);
@@ -632,6 +752,20 @@ namespace kpengine::editor::ui
             size.x < 0.0F || size.y < 0.0F)
             throw std::logic_error("UI canvas requires an active frame and non-negative extent");
         detail::ValidateCanvas(size, primitives);
+        return CanvasInteractive(descriptor, size,
+            [primitives = std::move(primitives)](const UiCanvasResult &) mutable
+            { return std::move(primitives); }, std::move(chart));
+    }
+
+    UiCanvasResult UiContext::CanvasInteractive(
+        const UiControlDescriptor &descriptor, const UiVec2 size,
+        const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build,
+        std::optional<UiChartObservation> chart)
+    {
+        VerifyThread();
+        if (!in_frame_ || !std::isfinite(size.x) || !std::isfinite(size.y) ||
+            size.x < 0.0F || size.y < 0.0F || !build)
+            throw std::logic_error("UI canvas requires an active frame and non-negative extent");
         UiControl control{};
         control.id = HashNamedId(descriptor.id);
         control.role = UiRole::Canvas;
@@ -672,7 +806,13 @@ namespace kpengine::editor::ui
                 if (descriptor.semantic_value) observation.value = *descriptor.semantic_value;
                 RecordSemanticNode(std::move(observation));
             }
-            return backend_.Canvas(control, size, primitives);
+            return backend_.CanvasInteractive(control, size,
+                [&size, &build](const UiCanvasResult &input)
+                {
+                    std::vector<UiCanvasPrimitive> primitives = build(input);
+                    detail::ValidateCanvas(size, primitives);
+                    return primitives;
+                });
         }
         catch (...)
         {
@@ -732,6 +872,15 @@ namespace kpengine::editor::ui
         return DispatchControl(control, descriptor.id, descriptor.icon);
     }
 
+    UiTypedEditResult<bool> UiContext::MenuItem(const UiControlDescriptor &descriptor,
+                                                 const bool selected)
+    {
+        UiControl control = MakeControl(descriptor, UiRole::MenuItem, selected,
+                                        {UiActionKind::Activate});
+        control.id = HashNamedId(descriptor.id);
+        return MakeTypedEditResult<bool>(DispatchControl(control, descriptor.id));
+    }
+
     UiTypedEditResult<bool> UiContext::Checkbox(const UiControlDescriptor &descriptor,
                                                  const bool checked)
     {
@@ -750,6 +899,15 @@ namespace kpengine::editor::ui
         control.id = HashNamedId(descriptor.id);
         const UiEditResult result = DispatchControl(control, descriptor.id, descriptor.icon);
         return MakeTypedEditResult<bool>(result);
+    }
+
+    UiTypedEditResult<UiColor> UiContext::ColorPicker(
+        const UiControlDescriptor &descriptor, const UiColor color)
+    {
+        UiControl control = MakeControl(descriptor, UiRole::ColorPicker, color,
+                                        {UiActionKind::Edit, UiActionKind::Commit});
+        control.id = HashNamedId(descriptor.id);
+        return MakeTypedEditResult<UiColor>(DispatchControl(control, descriptor.id));
     }
 
     UiEditResult UiContext::ComboValue(const UiControlDescriptor &descriptor, UiValue selected,
@@ -791,9 +949,12 @@ namespace kpengine::editor::ui
     UiTypedEditResult<std::string> UiContext::TextInput(const UiControlDescriptor &descriptor,
                                                         const std::string_view value)
     {
+        std::vector<UiActionKind> actions{UiActionKind::Edit, UiActionKind::Commit,
+                                          UiActionKind::Cancel};
+        if (descriptor.text_submit_on_enter)
+            actions.push_back(UiActionKind::Activate);
         UiControl control = MakeControl(descriptor, UiRole::TextInput, std::string{value},
-                                        {UiActionKind::Edit, UiActionKind::Commit,
-                                         UiActionKind::Cancel});
+                                        std::move(actions));
         control.id = HashNamedId(descriptor.id);
         return MakeTypedEditResult<std::string>(DispatchControl(control, descriptor.id));
     }
@@ -859,6 +1020,14 @@ namespace kpengine::editor::ui
         VerifyThread();
         if (!in_frame_) throw std::logic_error("UI SameLine requires an active frame");
         backend_.SameLine();
+    }
+
+    void UiContext::RightAlignNextItem(const float width)
+    {
+        VerifyThread();
+        if (!in_frame_ || !std::isfinite(width) || width <= 0.0F)
+            throw std::logic_error("UI right alignment requires an active frame and positive width");
+        backend_.RightAlignNextItem(width);
     }
 
     UiVec2 UiContext::AvailableContent() const
@@ -1120,7 +1289,8 @@ namespace kpengine::editor::ui
         VerifyThread();
         if (!in_frame_ || window_depth_ != 0 || theme_depth_ != 0 || in_table_ ||
             in_virtual_list_ ||
-            tab_bar_depth_ != 0 || tab_item_depth_ != 0 || node_depth_ != 0)
+            tab_bar_depth_ != 0 || tab_item_depth_ != 0 || menu_bar_depth_ != 0 ||
+            menu_depth_ != 0 || node_depth_ != 0)
             throw std::logic_error("cannot finish an incomplete UI frame");
         try
         {
@@ -1170,6 +1340,7 @@ namespace kpengine::editor::ui
                     if (backend_node.value) node.value = std::move(backend_node.value);
                     node.enabled = backend_node.enabled;
                     node.disabled_reason = std::move(backend_node.disabled_reason);
+                    node.hint = std::move(backend_node.hint);
                     node.unit = std::move(backend_node.unit);
                     node.domain_summary = std::move(backend_node.domain_summary);
                     node.minimum = std::move(backend_node.minimum);
@@ -1213,6 +1384,8 @@ namespace kpengine::editor::ui
         theme_depth_ = 0;
         tab_bar_depth_ = 0;
         tab_item_depth_ = 0;
+        menu_bar_depth_ = 0;
+        menu_depth_ = 0;
         node_depth_ = 0;
         in_table_ = false;
         in_virtual_list_ = false;
@@ -1256,6 +1429,46 @@ namespace kpengine::editor::ui
         : context_(&context), visible_(context.BeginTabItem(control))
     {
         if (!visible_) context_ = nullptr;
+    }
+
+    UiContext::MenuBarScope::MenuBarScope(UiContext &context, const UiControl &control)
+        : context_(&context), visible_(context.BeginMenuBar(control))
+    {
+        if (!visible_) context_ = nullptr;
+    }
+
+    UiContext::MenuBarScope::~MenuBarScope() noexcept
+    {
+        if (context_ != nullptr)
+        {
+            try { context_->EndMenuBar(); }
+            catch (...) { context_->AbortFrame(); }
+        }
+    }
+
+    UiContext::MenuBarScope::MenuBarScope(MenuBarScope &&other) noexcept
+        : context_(std::exchange(other.context_, nullptr)), visible_(other.visible_)
+    {
+    }
+
+    UiContext::MenuScope::MenuScope(UiContext &context, const UiControl &control)
+        : context_(&context), visible_(context.BeginMenu(control))
+    {
+        if (!visible_) context_ = nullptr;
+    }
+
+    UiContext::MenuScope::~MenuScope() noexcept
+    {
+        if (context_ != nullptr)
+        {
+            try { context_->EndMenu(); }
+            catch (...) { context_->AbortFrame(); }
+        }
+    }
+
+    UiContext::MenuScope::MenuScope(MenuScope &&other) noexcept
+        : context_(std::exchange(other.context_, nullptr)), visible_(other.visible_)
+    {
     }
 
     UiContext::TabItemScope::~TabItemScope() noexcept

@@ -25,6 +25,15 @@ namespace kpengine::editor::ui
             void EndWindow() override {}
             void SetHostContainer(const UiControl &) override {}
             UiEditResult Control(const UiControl &control) override { return {control.value}; }
+            UiCanvasResult CanvasInteractive(
+                const UiControl &control, UiVec2 size,
+                const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build)
+                override
+            {
+                const UiCanvasResult input = Canvas(control, size, {});
+                (void)build(input);
+                return input;
+            }
             void Text(std::string_view) override {}
             UiFrameResult EndFrame(std::uint64_t frame) override { return {frame}; }
             void AbortFrame() noexcept override {}
@@ -44,6 +53,15 @@ namespace kpengine::editor::ui
             {
                 return {std::string{"not-a-choice"}, true, true, false, true,
                         UiActionKind::Select};
+            }
+            UiCanvasResult CanvasInteractive(
+                const UiControl &control, UiVec2 size,
+                const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build)
+                override
+            {
+                const UiCanvasResult input = Canvas(control, size, {});
+                (void)build(input);
+                return input;
             }
             void Text(std::string_view) override {}
             UiFrameResult EndFrame(const std::uint64_t frame) override { return {frame, true}; }
@@ -79,6 +97,78 @@ namespace kpengine::editor::ui
         ASSERT_EQ(observations.size(), 2U);
         EXPECT_EQ(observations[1].label, "Large integer");
         EXPECT_EQ(observations[1].geometry, UiGeometryProvenance::Unavailable);
+    }
+
+    TEST(UiRecordingContractTest, InteractiveCanvasBuildsPrimitivesFromCurrentInput)
+    {
+        auto backend = std::make_unique<UiRecordingBackend>();
+        auto *const recording = backend.get();
+        const UiNodeId canvas_id = StableUiNodeId("interactive.canvas");
+        recording->SetFixtureBounds(canvas_id, {{12.0F, 18.0F}, {212.0F, 118.0F}});
+        UiSession session(std::move(backend));
+        ASSERT_TRUE(session.Initialize({}));
+        ASSERT_TRUE(session.BeginFrame({}));
+        {
+            auto window = session.Context().Window(
+                {.id = StableUiNodeId("interactive.window"), .label = "Canvas"});
+            (void)session.Context().CanvasInteractive(
+                {.id = "interactive.canvas", .label = "Interactive canvas"}, {200.0F, 100.0F},
+                [](const UiCanvasResult &input)
+                {
+                    EXPECT_EQ(input.bounds.min.x, 12.0F);
+                    EXPECT_EQ(input.bounds.min.y, 18.0F);
+                    EXPECT_EQ(input.geometry, UiGeometryProvenance::TestFixture);
+                    return std::vector<UiCanvasPrimitive>{{
+                        .kind = UiCanvasPrimitiveKind::Line,
+                        .first = {0.0F, 0.0F}, .second = {1.0F, 1.0F},
+                        .color = {1.0F, 0.0F, 0.0F, 1.0F}}};
+                });
+        }
+        EXPECT_TRUE(session.EndFrame().complete);
+        ASSERT_EQ(std::count_if(recording->Operations().begin(), recording->Operations().end(),
+            [](const UiOperation &operation)
+            { return operation.kind == UiOperation::Kind::Canvas; }), 1);
+        const auto canvas = std::find_if(recording->Operations().begin(), recording->Operations().end(),
+            [](const UiOperation &operation)
+            { return operation.kind == UiOperation::Kind::Canvas; });
+        ASSERT_NE(canvas, recording->Operations().end());
+        ASSERT_EQ(canvas->canvas_primitives.size(), 1U);
+        EXPECT_EQ(canvas->canvas_primitives.front().kind, UiCanvasPrimitiveKind::Line);
+    }
+
+    TEST(UiRecordingContractTest, MainMenuActionsAndSemanticHierarchyUseNeutralUi)
+    {
+        const UiNodeId item_id = StableUiNodeId("test.menu.item");
+        auto backend = std::make_unique<UiRecordingBackend>(
+            std::vector<UiScriptedInput>{{item_id, true, UiActionKind::Activate}});
+        UiSession session(std::move(backend));
+        ASSERT_TRUE(session.Initialize({}));
+        ASSERT_TRUE(session.BeginFrame({.observe = true}));
+        {
+            auto menu_bar = session.Context().MenuBar(
+                {.id = "test.menu_bar", .label = "Main Menu"});
+            ASSERT_TRUE(menu_bar.Visible());
+            auto menu = session.Context().Menu({.id = "test.menu", .label = "File"});
+            ASSERT_TRUE(menu.Visible());
+            const auto item = session.Context().MenuItem(
+                {.id = "test.menu.item", .label = "Open", .hint = "Ctrl+O"}, true);
+            EXPECT_TRUE(item.activated);
+            EXPECT_TRUE(item.value);
+        }
+        ASSERT_TRUE(session.EndFrame().complete);
+
+        const UiSemanticView semantic = session.Query();
+        const auto menu_item = semantic.GetElementInfo(item_id);
+        ASSERT_TRUE(menu_item);
+        ASSERT_NE(menu_item->element, nullptr);
+        EXPECT_EQ(menu_item->element->role, UiRole::MenuItem);
+        EXPECT_EQ(menu_item->element->label, "Open");
+        EXPECT_EQ(menu_item->element->hint, "Ctrl+O");
+        EXPECT_EQ(menu_item->element->parent, StableUiNodeId("test.menu"));
+        ASSERT_TRUE(menu_item->element->selected);
+        EXPECT_TRUE(*menu_item->element->selected);
+        ASSERT_EQ(menu_item->element->actions.size(), 1U);
+        EXPECT_EQ(menu_item->element->actions.front(), UiActionKind::Activate);
     }
 
     TEST(UiRecordingContractTest, SnapshotDescribesTableCellsAndPlottedSignal)
@@ -140,6 +230,51 @@ namespace kpengine::editor::ui
         ASSERT_EQ(chart->chart->series.size(), 1U);
         ASSERT_EQ(chart->chart->series.front().points.size(), 1U);
         EXPECT_DOUBLE_EQ(chart->chart->series.front().points.front().y, -12.0);
+    }
+
+    TEST(UiRecordingContractTest, PlotCanRenderAnAxisFreeSparkline)
+    {
+        auto backend = std::make_unique<UiRecordingBackend>();
+        auto *const recording = backend.get();
+        UiSession session(std::move(backend));
+        ASSERT_TRUE(session.Initialize({}));
+        ASSERT_TRUE(session.BeginFrame({.observe = true}));
+        {
+            auto window = session.Context().Window(
+                {.id = StableUiNodeId("profile.window"), .label = "Profile"});
+            constexpr std::array<UiPlotPoint, 2> points{{{0.0, 0.25}, {1.0, 0.75}}};
+            const std::array<UiPlotSeries, 1> series{{
+                {.label = "History", .points = points}}};
+            UiPlotStyle style{};
+            style.draw_axes = false;
+            style.draw_grid = false;
+            style.left_margin = style.top_margin = 0.0F;
+            style.right_margin = style.bottom_margin = 0.0F;
+            (void)Plot(session.Context(), {
+                .control = {.id = "profile.history", .label = "History"},
+                .size = {64.0F, 18.0F},
+                .x_axis = {.minimum = 0.0, .maximum = 1.0},
+                .y_axis = {.minimum = 0.0, .maximum = 1.0},
+                .series = series,
+                .style = style});
+        }
+        const UiFrameResult frame = session.EndFrame();
+        const auto canvas = std::find_if(recording->Operations().begin(),
+            recording->Operations().end(), [](const UiOperation &operation)
+            { return operation.kind == UiOperation::Kind::Canvas; });
+        ASSERT_NE(canvas, recording->Operations().end());
+        EXPECT_EQ(std::count_if(canvas->canvas_primitives.begin(),
+            canvas->canvas_primitives.end(), [](const UiCanvasPrimitive &primitive)
+            { return primitive.kind == UiCanvasPrimitiveKind::Text; }), 0);
+        EXPECT_EQ(std::count_if(canvas->canvas_primitives.begin(),
+            canvas->canvas_primitives.end(), [](const UiCanvasPrimitive &primitive)
+            { return primitive.kind == UiCanvasPrimitiveKind::Line; }), 1);
+        EXPECT_TRUE(frame.complete);
+        const auto chart = std::find_if(frame.observations.begin(), frame.observations.end(),
+            [](const UiNodeObservation &node) { return node.chart.has_value(); });
+        ASSERT_NE(chart, frame.observations.end());
+        EXPECT_FALSE(chart->chart->draw_axes);
+        EXPECT_FALSE(chart->chart->draw_grid);
     }
 
     TEST(UiRecordingContractTest, SemanticQueriesExplainAnUnfamiliarInterface)
@@ -729,5 +864,28 @@ namespace kpengine::editor::ui
             EXPECT_EQ(std::get<std::string>(cancel.value), "2");
         }
         EXPECT_TRUE(session.EndFrame().complete);
+    }
+
+    TEST(UiRecordingContractTest, TextInputCanDeclareEnterSubmission)
+    {
+        auto backend = std::make_unique<UiRecordingBackend>();
+        auto *const recorder = backend.get();
+        UiSession session(std::move(backend));
+        ASSERT_TRUE(session.Initialize({}));
+        recorder->QueueInput(session.Context().SessionId(), 1,
+                             StableUiNodeId("console.command"),
+                             std::string{"help"}, UiActionKind::Activate);
+
+        auto frame = session.Frame({});
+        {
+            auto window = session.Context().Window({.id = 1, .label = "Console"});
+            const auto submit = session.Context().TextInput(
+                {.id = "console.command", .label = "Command",
+                 .text_submit_on_enter = true}, "");
+            EXPECT_TRUE(submit.activated);
+            EXPECT_EQ(submit.value, "help");
+            EXPECT_EQ(submit.action, UiActionKind::Activate);
+        }
+        EXPECT_TRUE(frame.End().complete);
     }
 }

@@ -18,10 +18,9 @@ namespace kpengine::editor
         explicit EditorProfileBarComponent(std::vector<std::unique_ptr<EditorMetric>> metrics);
 
         void Render() override;
+        void RenderWithContext(ui::UiContext &context) override;
 
-        // The bar occupies the bottom strip of the layout. Its height is content-derived
-        // (font height plus window padding), which is why the layout's root split is a
-        // fixed-pixel split rather than a fraction.
+        // The bar occupies the bottom strip of the layout with a stable logical height.
         static float MeasurePreferredHeightPx() noexcept;
 
         std::optional<EditorLayoutSlot> GetLayoutSlot() const noexcept override;

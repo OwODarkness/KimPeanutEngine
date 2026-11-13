@@ -19,6 +19,7 @@ namespace kpengine::editor::ui
         std::string label;
         UiRect bounds{};
         bool has_bounds = false;
+        bool locked = false;
         std::vector<std::string> tabs;
         std::optional<std::string> active_tab;
     };
@@ -41,6 +42,7 @@ namespace kpengine::editor::ui
         std::optional<std::string> region;
         bool open = false;
         bool active = false;
+        bool locked = false;
         UiRect bounds{};
         bool has_bounds = false;
     };

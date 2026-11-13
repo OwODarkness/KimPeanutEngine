@@ -138,7 +138,7 @@ namespace kpengine::editor
         });
     }
 
-    void EditorImguiVulkanRenderer::SetBackgroundColor(const LogColor &color)
+    void EditorImguiVulkanRenderer::SetBackgroundColor(const ui::UiColor &color)
     {
         background_color_ = color;
         rhi_renderer_.SetBackgroundColor(color);

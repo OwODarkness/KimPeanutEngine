@@ -5,36 +5,29 @@
 #include <chrono>
 #include <array>
 #include <cmath>
-#include <imgui.h>
+#include <glfw/glfw3.h>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "config/path.h"
-#include "editor/ui/component/editor_window_component.h"
-#include "editor/ui/component/editor_layout_participant.h"
+#include "editor/ui/component/editor_panel_content.h"
 #include "editor/ui/component/editor_camera_settings_component.h"
-#include "editor/ui/component/editor_loading_component.h"
 #include "editor/ui/component/editor_startup_profiler_component.h"
+#include "editor/startup/startup_loading_view.h"
 #include "editor/ui/component/editor_console_component.h"
-#include "debug_viewer_view.h"
-#include "gpu_profiler_view.h"
+#include "editor/scene/scene_editor_diagnostics.h"
 #include "editor/asset/editor_asset_browser_component.h"
 #include "editor/asset/editor_asset_reference_component.h"
 #include "editor/ui/component/editor_menubar_component.h"
-#include "editor/ui/component/editor_tool_row_component.h"
 #include "editor/ui/component/editor_viewport_component.h"
-#include "editor/ui/editor_extension_registry.h"
-#include "editor/log/editor_log_component.h"
 #include "editor/settings/editor_layout_settings.h"
-#include "editor/settings/editor_settings.h"
-#include "editor_settings_model.h"
-#include "editor/settings/editor_settings_window.h"
+#include "editor/workspace/editor_workspace_settings.h"
 #include "editor/profile/editor_builtin_metrics.h"
 #include "editor/profile/editor_profile_bar.h"
 #include "editor/profile/editor_profile_metrics.h"
-#include "editor/actor/actor_editor_model.h"
+#include "runtime/gameplay/editor/actor_editor_model.h"
 #include "editor/actor/editor_world_outliner_component.h"
 #include "editor/actor/editor_actor_inspector_component.h"
 #include "platform/memory_stats_sampler.h"
@@ -44,143 +37,106 @@
 #include "asset/shader_program.h"
 #include "render/prepared_render_asset_catalog.h"
 #include "runtime/runtime_camera_control.h"
+#include "runtime/input/input_system.h"
 #include "runtime/screenshot/runtime_screenshot_service.h"
 #include "log/logger.h"
 
 namespace kpengine::editor
 {
+    struct EditorWorkspacePanelContribution
+    {
+        std::string id;
+        std::string title;
+        std::unique_ptr<EditorPanelContent> panel;
+        bool open = true;
+        std::optional<std::string> region = std::string{"tool_row"};
+    };
+
     namespace
     {
         constexpr std::size_t kMaximumQueuedPanelCommands = 64u;
 
-        class DebugViewerPanel final : public EditorWindowComponent
+        std::string PanelLocation(const WorkspacePanelState &panel)
         {
-        public:
-            DebugViewerPanel(render::RenderSystem *render_system, EditorUI *editor_ui)
-                : EditorWindowComponent("Debug Viewer"), view_(render_system),
-                  editor_ui_(editor_ui)
-            {
-            }
-
-            void UpdateContent(const bool visible) override { view_.Update(visible); }
-            void RenderContent(ui::UiContext &context) override
-            {
-                view_.Draw(context, [this](const ui::UiImageId id,
-                                           const graphics::RenderTargetView &target)
-                {
-                    if (editor_ui_ != nullptr) editor_ui_->RegisterRenderTargetImage(id, target);
-                });
-            }
-
-        private:
-            render::editor::DebugViewerView view_;
-            EditorUI *editor_ui_ = nullptr;
-        };
-
-        class GpuProfilerPanel final : public EditorWindowComponent
-        {
-        public:
-            GpuProfilerPanel(render::RenderSystem *render_system, runtime::Engine *engine,
-                             const EditorUI *editor_ui)
-                : EditorWindowComponent("Performance Profiler"), view_(render_system),
-                  engine_(engine), editor_ui_(editor_ui)
-            {
-            }
-
-            void RenderContent(ui::UiContext &context) override
-            {
-                runtime::Engine::FrameLoopMetrics frame{};
-                if (engine_ != nullptr) frame = engine_->GetFrameLoopMetrics();
-                const render::editor::SceneEditorTimingSnapshot timings{
-                    .frame_total_ms = frame.frame_total_ms,
-                    .game_wait_ms = frame.game_wait_ms,
-                    .render_work_ms = frame.render_work_ms,
-                    .frame_pacing_ms = frame.frame_pacing_ms,
-                    .game_tick_work_ms = frame.game_tick_work_ms,
-                    .game_tick_pacing_ms = frame.game_tick_pacing_ms,
-                    .ui_total_ms = editor_ui_ != nullptr
-                        ? editor_ui_->GetLastRenderTimeMs() : 0.0,
-                    .ui_build_ms = editor_ui_ != nullptr
-                        ? editor_ui_->GetLastImGuiBuildTimeMs() : 0.0,
-                    .ui_submit_ms = editor_ui_ != nullptr
-                        ? editor_ui_->GetLastImGuiSubmitTimeMs() : 0.0};
-                view_.Draw(context, timings);
-            }
-
-        private:
-            render::editor::GpuProfilerView view_;
-            runtime::Engine *engine_ = nullptr;
-            const EditorUI *editor_ui_ = nullptr;
-        };
-
-        std::string PanelLocation(const EditorToolRowEntry &entry)
-        {
-            return entry.dock.has_value() ?
-                       std::string{EditorLayoutModel::RegionKey(*entry.dock)} :
-                       std::string{"floating"};
+            return panel.region.value_or("float");
         }
 
-        bool IsActivePanel(const EditorToolRowModel &model, std::size_t index,
-                           const EditorToolRowEntry &entry)
+        bool IsActivePanel(const EditorWorkspaceModel &model,
+                           const WorkspacePanelState &panel)
         {
-            const std::optional<std::size_t> active =
-                entry.dock.has_value() ? model.GetActiveInDock(*entry.dock) : std::nullopt;
-            return active.has_value() && *active == index;
+            return panel.open && (!panel.region || model.ActivePanel(*panel.region) == panel.id);
         }
 
-        std::string FormatPanelState(const EditorToolRowModel &model, std::size_t index)
+        std::string FormatPanelState(const EditorWorkspaceModel &model,
+                                     const WorkspacePanelState &panel)
         {
-            const EditorToolRowEntry *const entry = model.GetEntry(index);
-            if (entry == nullptr)
-            {
-                return "<invalid panel>";
-            }
-
             std::ostringstream output;
-            output << "id=" << entry->id << " title=\"" << entry->title << "\""
-                   << " open=" << (entry->visibility.IsOpen() ? "true" : "false")
-                   << " location=" << PanelLocation(*entry)
-                   << " active=" << (IsActivePanel(model, index, *entry) ? "true" : "false")
-                   << " locked=" << (model.IsLocked(index) ? "true" : "false");
+            output << "id=" << panel.id << " title=\"" << panel.title << "\""
+                   << " open=" << (panel.open ? "true" : "false")
+                   << " location=" << PanelLocation(panel)
+                   << " active=" << (IsActivePanel(model, panel) ? "true" : "false")
+                   << " locked=" << (model.IsLocked(panel.id) ? "true" : "false");
             return output.str();
         }
 
         runtime::command::CommandResult PanelResult(
-            const EditorToolRowModel &model, std::size_t index, std::string message,
+            const EditorWorkspaceModel &model, const WorkspacePanelState &panel,
+            std::string message,
             std::uint64_t request_id)
         {
-            const EditorToolRowEntry *const entry = model.GetEntry(index);
-            if (entry == nullptr)
-            {
-                return {runtime::command::CommandStatus::Failed,
-                        "Editor panel disappeared while applying the command", request_id, {}};
-            }
             return {runtime::command::CommandStatus::Success,
                     std::move(message),
                     request_id,
-                    {{"id", entry->id},
-                     {"title", entry->title},
-                     {"open", entry->visibility.IsOpen()},
-                     {"active", IsActivePanel(model, index, *entry)},
-                     {"floating", !entry->dock.has_value()},
-                     {"locked", model.IsLocked(index)},
-                     {"location", PanelLocation(*entry)}}};
+                    {{"id", panel.id},
+                     {"title", panel.title},
+                     {"open", panel.open},
+                     {"active", IsActivePanel(model, panel)},
+                     {"floating", !panel.region.has_value()},
+                     {"locked", model.IsLocked(panel.id)},
+                     {"location", PanelLocation(panel)}}};
         }
 
-        runtime::command::CommandResult ReferenceViewerResult(
-            bool open, std::string message, std::uint64_t request_id)
+        WorkspaceLayoutState FromLegacyLayout(
+            const EditorLayoutState &legacy, const EditorWorkspaceModel &model)
         {
-            return {runtime::command::CommandStatus::Success,
-                    std::move(message),
-                    request_id,
-                    {{"id", kEditorAssetReferenceViewerId},
-                     {"title", "Asset Reference Viewer"},
-                     {"open", open},
-                     {"active", open},
-                     {"floating", true},
-                     {"locked", false},
-                     {"location", "floating"}}};
+            WorkspaceLayoutState state = model.CaptureLayoutState();
+            for (std::size_t index = 0; index < kEditorSplitterCount; ++index)
+            {
+                const auto id = static_cast<EditorSplitterId>(index);
+                const char *const key = EditorLayoutModel::SplitterKey(id);
+                if (key == nullptr || key[0] == '\0' || legacy.fractions[index] < 0.0f)
+                    continue;
+                const auto split = std::find_if(state.split_fractions.begin(),
+                    state.split_fractions.end(), [key](const auto &candidate)
+                    { return candidate.first == key; });
+                if (split != state.split_fractions.end()) split->second = legacy.fractions[index];
+            }
+
+            for (const EditorPlacementRecord &record : legacy.placements)
+            {
+                const auto panel = std::find_if(state.panels.begin(), state.panels.end(),
+                    [&record](const WorkspacePanelLayoutState &candidate)
+                    { return candidate.id == record.panel_id; });
+                if (panel == state.panels.end()) continue;
+                if (!record.dock_key.empty() &&
+                    EditorLayoutModel::RegionFromKey(record.dock_key) == EditorLayoutSlot::Count)
+                    continue;
+                panel->region = record.dock_key.empty()
+                    ? std::nullopt : std::optional<std::string>{record.dock_key};
+                if (record.open) panel->open = *record.open;
+                panel->locked = record.locked;
+            }
+
+            for (auto &[region, locked] : state.locked_regions)
+            {
+                const auto record = std::find_if(legacy.placements.begin(),
+                    legacy.placements.end(), [&region](const EditorPlacementRecord &candidate)
+                    { return candidate.dock_key == region; });
+                locked = record != legacy.placements.end() && record->locked;
+            }
+            return state;
         }
+
     }
 
     EditorUI::EditorUI() : asset_reference_model_(asset_browser_model_)
@@ -209,6 +165,7 @@ namespace kpengine::editor
         viewer_mode_ = true;
         workspace_promoted_ = true;
         loading_components_.clear();
+        startup_loading_view_.reset();
     }
 
     void EditorUI::InitializeUiViewer(
@@ -220,6 +177,7 @@ namespace kpengine::editor
         viewer_mode_ = true;
         workspace_promoted_ = true;
         loading_components_.clear();
+        startup_loading_view_.reset();
     }
 
     void EditorUI::InitializePresentation(const EditorUIInitInfo &init_info)
@@ -231,25 +189,12 @@ namespace kpengine::editor
         try
         {
             init_info_ = init_info;
-            EditorSettings settings{};
-            settings.log_colors = DefaultLogColors();
-            try
-            {
-                settings = ReadEditorSettings(GetSettingsPath());
-            }
-            catch (const std::exception &e)
-            {
-                KP_LOG("LogEditorUI", LOG_LEVEL_WARNING,
-                       "editor settings unavailable (%s), using defaults", e.what());
-            }
-            log_colors_ = settings.log_colors;
             presentation_host_.Initialize({
                 .window = init_info.window,
                 .presentation_bridge = init_info.editor_presentation_bridge,
                 .renderer_factory = init_info.renderer_factory,
                 .wsi_factory = init_info.wsi_factory,
-                .background_color = init_info.background_color_override.has_value()
-                    ? *init_info.background_color_override : settings.background_color});
+                .background_color = init_info.background_color_override});
             if (init_info.snapshot_store != nullptr)
                 presentation_host_.SetSnapshotSource(*init_info.snapshot_store, "editor",
                     init_info.engine != nullptr ? init_info.engine->GetApplicationMode() : "editor", {});
@@ -287,112 +232,83 @@ namespace kpengine::editor
         menus.push_back(Menu{"File"});
         menus.push_back(Menu{"Edit"});
 
-        settings_model_ = std::make_unique<SettingsEditorModel>();
-        if (init_info_.settings_access != nullptr)
-        {
-            settings_model_->Refresh(*init_info_.settings_access);
-        }
-        settings_window_ = std::make_unique<SettingsEditorWindow>(
-            *settings_model_, init_info_.settings_access);
         Menu settings_menu{"Settings"};
+        settings_menu.id = "settings";
         settings_menu.items.push_back(MenuItem{
-            "Open Settings",
+            "Editor Settings",
             {},
             true,
+            [this] { if (workspace_) workspace_->ShowPanel(kEditorSettingsPanelId); },
             [this]
             {
-                if (settings_window_ != nullptr)
-                {
-                    settings_window_->Open();
-                }
+                const WorkspacePanelState *const panel = workspace_
+                    ? workspace_->Model().FindPanel(kEditorSettingsPanelId) : nullptr;
+                return panel != nullptr && panel->open;
             },
-            [this]
-            {
-                return settings_window_ != nullptr && settings_window_->IsVisible();
-            },
+            "editor_settings",
         });
         settings_menu.items.push_back(MenuItem{
             "Workspace Layout",
             {},
-            true,
-            [this] { workspace_settings_open_ = true; },
-            [this] { return workspace_settings_open_; },
+            workspace_ != nullptr,
+            [this] { if (workspace_) workspace_->ToggleSettings(); },
+            [this] { return workspace_ != nullptr && workspace_->SettingsOpen(); },
+            "workspace_layout",
         });
         menus.push_back(std::move(settings_menu));
 
-        // One item per registered tool-row panel, built from the row rather than written
-        // out by hand. Hardcoding the two original ids is exactly how this menu drifted:
+        // One item per registered workspace panel, built from the model rather than written
+        // out by hand. Hardcoding panel ids is exactly how this menu drifted:
         // the Debug Viewer and Performance Profiler became tabs with no View entry, and a
         // CLOSED one then had nothing that could reopen it — the terminal-state bug ED1
-        // and ED2 each hit. Iterating the row cannot drift. It is also why this builder
-        // now runs after BuildToolRow; the main menu bar is its own ImGui window, so its
-        // position in components_ does not affect where it draws.
+        // and ED2 each hit. Iterating registered panels cannot drift. This builder runs
+        // after workspace registration so it reflects the current panel set.
         //
-        // Checking a panel Docks it as well as showing it, which is what makes one call
-        // undo isolate AND pin. Toggling visibility alone would leave an isolated panel
-        // floating and a pinned one pinned, so the menu could never bring either back.
+        // View actions toggle visibility at the panel's persisted workspace location.
         Menu view_menu{"View"};
-        for (std::size_t index = 0; index < tool_row_model_.GetEntryCount(); ++index)
+        view_menu.id = "view";
+        if (workspace_ != nullptr)
         {
-            const EditorToolRowEntry *const entry = tool_row_model_.GetEntry(index);
-            if (entry == nullptr)
+            for (const WorkspacePanelState &panel : workspace_->Model().Panels())
             {
-                continue;
-            }
             // The id is captured by value: it must not borrow from an entry, so that a
             // later model edit cannot leave the menu holding a dangling reference.
-            const std::string id = entry->id;
-            view_menu.items.push_back(MenuItem{
-                entry->title,
+            const std::string id = panel.id;
+            MenuItem view_item{
+                panel.title,
                 {},
                 true,
                 [this, id]
                 {
-                    if (tool_row_model_.IsOpenById(id))
-                    {
-                        for (const auto &component : components_)
-                        {
-                            auto *const row = dynamic_cast<EditorToolRowComponent *>(component.get());
-                            if (row != nullptr && row->RequestCloseById(id))
-                            {
-                                break;
-                            }
-                        }
-                    }
+                    if (workspace_ == nullptr) return;
+                    WorkspacePanelState *const target = workspace_->Model().FindPanel(id);
+                    if (target != nullptr && target->open)
+                        workspace_->ClosePanel(id);
                     else
-                    {
-                        tool_row_model_.ShowInRowById(id);
-                    }
+                        workspace_->ShowPanel(id);
                 },
-                [this, id] { return tool_row_model_.IsOpenById(id); },
-            });
+                [this, id]
+                {
+                    const WorkspacePanelState *const target = workspace_
+                        ? workspace_->Model().FindPanel(id) : nullptr;
+                    return target != nullptr && target->open;
+                },
+            };
+            view_item.id = id;
+            view_menu.items.push_back(std::move(view_item));
+            }
         }
-        view_menu.items.push_back(MenuItem{
-            "Asset Reference Viewer",
-            {},
-            true,
-            [this]
-            {
-                if (asset_reference_visibility_.IsOpen())
-                {
-                    asset_reference_visibility_.SetOpen(false);
-                }
-                else
-                {
-                    OpenAssetReferenceViewer();
-                }
-            },
-            [this] { return asset_reference_visibility_.IsOpen(); },
-        });
         menus.push_back(std::move(view_menu));
 
         Menu tool_menu{"Tool"};
+        tool_menu.id = "tool";
         tool_menu.items.push_back(MenuItem{
             "Capture Screenshot",
             {},
             screenshot_service_ != nullptr,
             [this] { TriggerScreenshot(); },
             {},
+            "capture_screenshot",
         });
         tool_menu.items.push_back(MenuItem{
             "UI Glow",
@@ -400,123 +316,11 @@ namespace kpengine::editor
             true,
             [this] { glow_enabled_ = !glow_enabled_; },
             [this] { return glow_enabled_; },
+            "ui_glow",
         });
         menus.push_back(std::move(tool_menu));
         menus.push_back(Menu{"Help"});
         components_.push_back(std::make_unique<EditorMainMenuBarComponent>(menus));
-    }
-
-    void EditorUI::RenderWorkspaceSettings(ui::UiContext &context)
-    {
-        workspace_hover_highlight_docks_.clear();
-        workspace_hover_highlight_floating_panels_.clear();
-        const auto add_dock_highlight = [this](const EditorLayoutSlot dock)
-        {
-            if (!tool_row_model_.HasRegisteredDock(dock) ||
-                std::find(workspace_hover_highlight_docks_.begin(),
-                          workspace_hover_highlight_docks_.end(), dock) !=
-                    workspace_hover_highlight_docks_.end())
-                return;
-            workspace_hover_highlight_docks_.push_back(dock);
-        };
-        if (!workspace_settings_open_)
-            return;
-
-        const ui::UiViewportInfo &viewport = context.Viewport();
-        const ui::UiVec2 position{
-            viewport.logical_origin.x + viewport.logical_extent.x * 0.18f,
-            viewport.logical_origin.y + viewport.logical_extent.y * 0.12f};
-        const ui::UiVec2 size{
-            std::min(520.0f, viewport.logical_extent.x),
-            std::min(620.0f, viewport.logical_extent.y)};
-        bool open = workspace_settings_open_;
-        {
-            const auto window = context.Window(
-                {.id = "workspace.settings.window", .label = "Workspace Settings"},
-                open, position, size);
-            if (window.ContentVisible())
-            {
-                context.Section("SPLITTERS");
-                constexpr std::array splitters{
-                    EditorSplitterId::RightColumn,
-                    EditorSplitterId::ToolRow,
-                    EditorSplitterId::LeftColumn,
-                    EditorSplitterId::Outliner,
-                    EditorSplitterId::Camera,
-                    EditorSplitterId::Debug,
-                };
-                for (const EditorSplitterId id : splitters)
-                {
-                    if (!layout_.IsSplitterDraggable(id))
-                        continue;
-                    const char *const key = EditorLayoutModel::SplitterKey(id);
-                    const auto edit = context.Slider<double>(
-                        {.id = std::string("workspace.settings.split.") + key,
-                         .label = key},
-                        layout_.SplitterFraction(id), 0.05, 0.95);
-                    if (edit.hovered)
-                    {
-                        for (const bool first_child : {true, false})
-                            for (const EditorLayoutSlot dock :
-                                 layout_.SplitterChildDocks(id, first_child))
-                                add_dock_highlight(dock);
-                    }
-                    if (edit.changed)
-                    {
-                        layout_.SetSplitterFraction(id, static_cast<float>(edit.value));
-                        layout_save_pending_ = true;
-                    }
-                }
-
-                context.Section("PANELS");
-                for (std::size_t index = 0; index < tool_row_model_.GetEntryCount(); ++index)
-                {
-                    const EditorToolRowEntry *const entry = tool_row_model_.GetEntry(index);
-                    if (entry == nullptr)
-                        continue;
-                    const auto edit = context.Checkbox(
-                        {.id = std::string("workspace.settings.panel.") + entry->id,
-                         .label = entry->title},
-                        entry->visibility.IsOpen());
-                    if (edit.hovered)
-                    {
-                        const std::optional<EditorLayoutSlot> dock =
-                            tool_row_model_.GetDockById(entry->id);
-                        if (dock.has_value())
-                        {
-                            add_dock_highlight(*dock);
-                        }
-                        else
-                            workspace_hover_highlight_floating_panels_.push_back(entry->id);
-                    }
-                    if (edit.changed)
-                    {
-                        tool_row_model_.SetOpenById(entry->id, edit.value);
-                        layout_save_pending_ = true;
-                    }
-                }
-
-                context.Section("PERSISTENCE");
-                context.Text(GetEditorLayoutPath(), ui::UiTextRole::Muted);
-                if (context.Button({.id = "workspace.settings.save",
-                                    .label = "Save Layout"}).activated)
-                {
-                    if (!SaveLayoutState())
-                        KP_LOG("LogEditorUI", LOG_LEVEL_WARNING,
-                               "could not save workspace layout from Settings");
-                }
-                context.SameLine();
-                if (context.Button({.id = "workspace.settings.reset",
-                                    .label = "Restore Defaults"}).activated)
-                {
-                    ResetWorkspaceToDefaults();
-                    if (!SaveLayoutState())
-                        KP_LOG("LogEditorUI", LOG_LEVEL_WARNING,
-                               "could not save default workspace layout from Settings");
-                }
-            }
-        }
-        workspace_settings_open_ = open;
     }
 
     void EditorUI::TriggerScreenshot()
@@ -578,7 +382,8 @@ namespace kpengine::editor
                 }
             }
         }
-        asset_reference_visibility_.SetOpen(true);
+        if (workspace_ != nullptr)
+            workspace_->ShowPanel(kEditorAssetReferenceViewerId);
     }
 
     void EditorUI::RegisterPanelCommands()
@@ -650,53 +455,43 @@ namespace kpengine::editor
         for (EditorWorkspaceCommandRequest &request : requests)
         {
             CommandResult result;
-            if (!workspace_promoted_)
+            if (!workspace_promoted_ || workspace_ == nullptr)
             {
                 result = {CommandStatus::Failed, "Editor workspace is not available", 0, {}};
             }
             else if (request.kind == EditorWorkspaceCommandKind::Query)
             {
                 Json splits = Json::object();
-                for (std::size_t index = 0; index < kEditorSplitterCount; ++index)
-                {
-                    const auto id = static_cast<EditorSplitterId>(index);
-                    if (!layout_.IsSplitterDraggable(id)) continue;
-                    const char *const key = EditorLayoutModel::SplitterKey(id);
-                    if (key != nullptr && key[0] != '\0')
-                        splits[key] = layout_.SplitterFraction(id);
-                }
+                for (const WorkspaceSplit &split : workspace_->Model().Preset().splits)
+                    splits[split.id] = split.fraction;
 
                 Json panels = Json::array();
-                for (std::size_t index = 0; index < tool_row_model_.GetEntryCount(); ++index)
+                for (const WorkspacePanelState &panel : workspace_->Model().Panels())
                 {
-                    const EditorToolRowEntry *const entry = tool_row_model_.GetEntry(index);
-                    if (entry == nullptr) continue;
-                    const char *const dock = entry->dock.has_value()
-                        ? EditorLayoutModel::RegionKey(*entry->dock) : nullptr;
-                    const auto active = entry->dock.has_value()
-                        ? tool_row_model_.GetActiveInDock(*entry->dock) : std::nullopt;
-                    panels.push_back({{"id", entry->id}, {"title", entry->title},
-                        {"open", entry->visibility.IsOpen()},
-                        {"location", dock != nullptr ? dock : "float"},
-                        {"active", active.has_value() && *active == index},
-                        {"locked", tool_row_model_.IsLocked(index)}});
+                    panels.push_back({{"id", panel.id}, {"title", panel.title},
+                        {"open", panel.open}, {"location", PanelLocation(panel)},
+                        {"active", IsActivePanel(workspace_->Model(), panel)},
+                        {"locked", workspace_->Model().IsLocked(panel.id)}});
                 }
                 Json workspace{{"layout_file", GetEditorLayoutPath()},
                                {"splits", std::move(splits)},
                                {"panels", std::move(panels)}};
                 result = {CommandStatus::Success, "Current editor workspace", 0,
-                    {{"panel_count", static_cast<std::uint64_t>(tool_row_model_.GetEntryCount())}}};
+                    {{"panel_count", static_cast<std::uint64_t>(
+                        workspace_->Model().Panels().size())}}};
                 result.structured_json.emplace("workspace", workspace.dump());
             }
             else if (request.kind == EditorWorkspaceCommandKind::OpenSettings)
             {
-                workspace_settings_open_ = true;
+                workspace_->OpenSettings();
                 result = {CommandStatus::Success, "Workspace Settings opened", 0, {}};
             }
             else if (request.kind == EditorWorkspaceCommandKind::SetSplit)
             {
-                const EditorSplitterId id = EditorLayoutModel::SplitterFromKey(request.id);
-                if (id == EditorSplitterId::None || !layout_.IsSplitterDraggable(id) ||
+                const auto split = std::find_if(workspace_->Model().Preset().splits.begin(),
+                    workspace_->Model().Preset().splits.end(), [&request](const WorkspaceSplit &item)
+                    { return item.id == request.id; });
+                if (split == workspace_->Model().Preset().splits.end() ||
                     !std::isfinite(request.fraction))
                 {
                     result = {CommandStatus::InvalidArguments,
@@ -704,18 +499,20 @@ namespace kpengine::editor
                 }
                 else
                 {
-                    layout_.SetSplitterFraction(id, static_cast<float>(request.fraction));
+                    (void)workspace_->Model().SetSplitFraction(request.id,
+                        static_cast<float>(request.fraction));
                     layout_save_pending_ = true;
                     result = SaveLayoutState()
                         ? CommandResult{CommandStatus::Success, "Workspace split saved", 0,
-                              {{"fraction", layout_.SplitterFraction(id)}}}
+                              {{"fraction", split->fraction}}}
                         : CommandResult{CommandStatus::Failed,
                               "Split changed but workspace persistence failed", 0, {}};
                 }
             }
             else if (request.kind == EditorWorkspaceCommandKind::SetPanel)
             {
-                if (!tool_row_model_.IndexOf(request.id).has_value())
+                WorkspacePanelState *const panel = workspace_->Model().FindPanel(request.id);
+                if (panel == nullptr)
                 {
                     result = {CommandStatus::NotFound, "Unknown workspace panel: " + request.id,
                               0, {}};
@@ -723,9 +520,9 @@ namespace kpengine::editor
                 else
                 {
                     if (request.open)
-                        (void)tool_row_model_.ShowById(request.id);
+                        workspace_->ShowPanel(request.id);
                     else
-                        tool_row_model_.SetOpenById(request.id, false);
+                        workspace_->ClosePanel(request.id);
                     layout_save_pending_ = true;
                     result = SaveLayoutState()
                         ? CommandResult{CommandStatus::Success, "Workspace panel updated", 0,
@@ -734,29 +531,64 @@ namespace kpengine::editor
                               "Panel changed but workspace persistence failed", 0, {}};
                 }
             }
+            else if (request.kind == EditorWorkspaceCommandKind::SetLock)
+            {
+                EditorWorkspaceModel &model = workspace_->Model();
+                const auto region = std::find_if(model.Preset().regions.begin(),
+                    model.Preset().regions.end(), [&request](const WorkspaceRegion &candidate)
+                    { return candidate.id == request.id; });
+                bool changed = false;
+                if (region != model.Preset().regions.end())
+                {
+                    changed = model.SetRegionLocked(request.id, request.locked);
+                }
+                else
+                {
+                    WorkspacePanelState *const panel = model.FindPanel(request.id);
+                    if (panel == nullptr)
+                    {
+                        result = {CommandStatus::NotFound,
+                            "Unknown workspace dock or panel: " + request.id, 0, {}};
+                    }
+                    else if (panel->region)
+                    {
+                        result = {CommandStatus::InvalidArguments,
+                            "Pass the dock region ID to change a docked panel's lock", 0, {}};
+                    }
+                    else
+                    {
+                        changed = model.SetPanelLocked(request.id, request.locked);
+                    }
+                }
+                if (region != model.Preset().regions.end() || changed)
+                {
+                    layout_save_pending_ = true;
+                    result = SaveLayoutState()
+                        ? CommandResult{CommandStatus::Success, "Workspace lock updated", 0,
+                              {{"id", request.id}, {"locked", request.locked}}}
+                        : CommandResult{CommandStatus::Failed,
+                              "Lock changed but workspace persistence failed", 0, {}};
+                }
+            }
             else if (request.kind == EditorWorkspaceCommandKind::MovePanel)
             {
-                const auto index = tool_row_model_.IndexOf(request.id);
+                WorkspacePanelState *const panel = workspace_->Model().FindPanel(request.id);
                 bool moved = false;
-                if (!index.has_value())
+                if (panel == nullptr)
                 {
                     result = {CommandStatus::NotFound, "Unknown workspace panel: " + request.id,
                               0, {}};
                 }
                 else if (request.location == "float")
                 {
-                    moved = tool_row_model_.FloatPanel(*index);
-                    if (moved) (void)tool_row_model_.ShowById(request.id);
+                    moved = workspace_->Model().Float(request.id);
+                    if (moved) workspace_->ShowPanel(request.id);
                 }
                 else
                 {
-                    const EditorLayoutSlot dock =
-                        EditorLayoutModel::RegionFromKey(request.location);
-                    moved = dock != EditorLayoutSlot::Count &&
-                            EditorLayoutModel::IsDock(dock) &&
-                            tool_row_model_.MoveToDockById(request.id, dock);
+                    moved = workspace_->Model().MoveToRegion(request.id, request.location);
                 }
-                if (index.has_value())
+                if (panel != nullptr)
                 {
                     if (!moved)
                     {
@@ -817,20 +649,8 @@ namespace kpengine::editor
 
     void EditorUI::ResetWorkspaceToDefaults()
     {
-        for (std::size_t index = 0; index < kEditorLayoutSlotCount; ++index)
-        {
-            const auto slot = static_cast<EditorLayoutSlot>(index);
-            if (EditorLayoutModel::IsDock(slot))
-                tool_row_model_.SetDockLocked(slot, false);
-        }
-        for (std::size_t index = 0; index < tool_row_model_.GetEntryCount(); ++index)
-        {
-            const EditorToolRowEntry *const entry = tool_row_model_.GetEntry(index);
-            if (entry != nullptr) tool_row_model_.SetLocked(index, false);
-        }
-        layout_.ResetToDefault();
-        ApplyLayoutState(default_workspace_state_, layout_);
-        ApplyPlacementState(default_workspace_state_, tool_row_model_);
+        if (workspace_ == nullptr) return;
+        (void)workspace_->ApplyLayoutState(default_workspace_state_);
         layout_save_pending_ = true;
     }
 
@@ -860,7 +680,7 @@ namespace kpengine::editor
         for (EditorPanelCommandRequest &request : requests)
         {
             runtime::command::CommandResult result;
-            if (!workspace_promoted_)
+            if (!workspace_promoted_ || workspace_ == nullptr)
             {
                 result = {runtime::command::CommandStatus::Failed,
                           "Editor workspace is not available", 0, {}};
@@ -868,75 +688,47 @@ namespace kpengine::editor
             else if (request.kind == EditorPanelCommandKind::List)
             {
                 std::ostringstream message;
-                for (std::size_t index = 0; index < tool_row_model_.GetEntryCount(); ++index)
+                const auto &panels = workspace_->Model().Panels();
+                for (std::size_t index = 0; index < panels.size(); ++index)
                 {
                     if (index != 0)
                     {
                         message << '\n';
                     }
-                    message << FormatPanelState(tool_row_model_, index);
+                    message << FormatPanelState(workspace_->Model(), panels[index]);
                 }
-                if (tool_row_model_.GetEntryCount() != 0)
+                if (!panels.empty())
                 {
                     message << '\n';
                 }
-                message << "id=" << kEditorAssetReferenceViewerId
-                        << " title=\"Asset Reference Viewer\""
-                        << " open=" << (asset_reference_visibility_.IsOpen() ? "true" : "false")
-                        << " location=floating active="
-                        << (asset_reference_visibility_.IsOpen() ? "true" : "false")
-                        << " locked=false";
                 result = {runtime::command::CommandStatus::Success,
                           message.str(), 0,
                           {{"count", static_cast<std::uint64_t>(
-                                         tool_row_model_.GetEntryCount() + 1u)}}};
-            }
-            else if (request.id == kEditorAssetReferenceViewerId)
-            {
-                if (request.kind == EditorPanelCommandKind::Show)
-                {
-                    OpenAssetReferenceViewer();
-                    result = ReferenceViewerResult(true, "Editor panel shown", 0);
-                }
-                else if (!asset_reference_visibility_.IsOpen())
-                {
-                    result = {runtime::command::CommandStatus::Failed,
-                              "Editor panel is not open: " + request.id, 0, {}};
-                }
-                else
-                {
-                    result = ReferenceViewerResult(true, "Editor panel focused", 0);
-                }
+                                         panels.size())}}};
             }
             else
             {
-                const std::optional<std::size_t> index = tool_row_model_.IndexOf(request.id);
-                if (!index.has_value())
+                WorkspacePanelState *const panel = workspace_->Model().FindPanel(request.id);
+                if (panel == nullptr)
                 {
                     result = {runtime::command::CommandStatus::NotFound,
                               "Unknown editor panel: " + request.id, 0, {}};
                 }
                 else if (request.kind == EditorPanelCommandKind::Show)
                 {
-                    if (!tool_row_model_.ShowById(request.id))
-                    {
-                        result = {runtime::command::CommandStatus::Failed,
-                                  "Could not show editor panel: " + request.id, 0, {}};
-                    }
-                    else
-                    {
-                        result = PanelResult(tool_row_model_, *index,
-                                             "Editor panel shown", 0);
-                    }
+                    workspace_->ShowPanel(request.id);
+                    result = PanelResult(workspace_->Model(), *panel,
+                                         "Editor panel shown", 0);
                 }
-                else if (!tool_row_model_.FocusById(request.id))
+                else if (!panel->open)
                 {
                     result = {runtime::command::CommandStatus::Failed,
                               "Editor panel is not open: " + request.id, 0, {}};
                 }
                 else
                 {
-                    result = PanelResult(tool_row_model_, *index,
+                    workspace_->FocusPanel(request.id);
+                    result = PanelResult(workspace_->Model(), *panel,
                                          "Editor panel focused", 0);
                 }
             }
@@ -970,52 +762,33 @@ namespace kpengine::editor
         }
     }
 
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildViewportPanel()
+    std::unique_ptr<EditorPanelContent> EditorUI::BuildViewportPanel()
     {
         // No layout slot: this panel is hosted by the dock host, which owns its rectangle.
         // A slot here would put it in the per-frame layout pass as well and draw it twice.
-        auto window_component = std::make_unique<EditorWindowComponent>(
-            "Viewport", EditorWindowConfig{});
-        window_component->AddComponent(std::make_shared<EditorViewportComponent>(
-            init_info_.render_system, presentation_host_.Renderer(), init_info_.window_system,
+        return std::make_unique<EditorViewportComponent>(
+            init_info_.render_system, init_info_.window_system,
             init_info_.input_system, init_info_.camera_control_sink,
-            init_info_.scene_selection_sink, actor_model_.get()));
-        return window_component;
+            init_info_.scene_selection_sink, actor_model_.get(),
+            [this](const ui::UiImageId id, const graphics::RenderTargetView &view)
+            { return RegisterRenderTargetImage(id, view); });
     }
 
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildCameraSettingsPanel()
+    std::unique_ptr<EditorPanelContent> EditorUI::BuildCameraSettingsPanel()
     {
         return std::make_unique<EditorCameraSettingsComponent>(init_info_.camera_control_sink);
     }
 
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildWorldOutlinerPanel()
+    std::unique_ptr<EditorPanelContent> EditorUI::BuildWorldOutlinerPanel()
     {
         return std::make_unique<EditorWorldOutlinerComponent>(*actor_model_);
     }
 
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildActorInspectorPanel()
+    std::unique_ptr<EditorPanelContent> EditorUI::BuildActorInspectorPanel()
     {
         return std::make_unique<EditorActorInspectorComponent>(
             *actor_model_, init_info_.window_system, init_info_.input_system,
             init_info_.camera_control_sink);
-    }
-
-    void EditorUI::BuildRegisteredWorkspaceExtensions()
-    {
-        for (const auto &factory :
-             GetEditorExtensionRegistry().SnapshotWorkspaceComponentFactories())
-        {
-            if (std::unique_ptr<EditorUIComponent> component =
-                    factory(init_info_.render_system, presentation_host_.Renderer()))
-            {
-                // Deliberately left top-level and self-placing. The factory returns the
-                // base class and carries no id or title, and a dock entry needs both, so
-                // adopting one would mean guessing an identity for it from its window
-                // title. Nothing registers an extension today; when something does, the
-                // factory is what should grow the id and title, not this loop.
-                components_.push_back(std::move(component));
-            }
-        }
     }
 
     bool EditorUI::BuildActorTools()
@@ -1044,39 +817,7 @@ namespace kpengine::editor
         return true;
     }
 
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildLogPanel(
-        LogSystem *log_system, const LogLevelColorTable &log_colors)
-    {
-        // Geometry belongs to the tool row while the log is docked; this config only
-        // describes the panel if it is ever given its own window.
-        EditorWindowConfig log_config;
-        log_config.width_ratio = 0.8f;
-        log_config.height_ratio = 0.26f;
-        log_config.pos_y_ratio = 0.7f;
-        log_config.extra_flags = ImGuiWindowFlags_HorizontalScrollbar;
-        return std::make_unique<EditorLogComponent>(log_system, log_colors, log_config);
-    }
-
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildConsolePanel(
-        runtime::command::CommandRegistry *command_registry,
-        input::InputSystem *input_system, ImFont *code_font)
-    {
-        return std::make_unique<EditorConsoleComponent>(command_registry, input_system,
-                                                        code_font);
-    }
-
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildDebugViewerPanel()
-    {
-        return std::make_unique<DebugViewerPanel>(init_info_.render_system, this);
-    }
-
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildGpuProfilerPanel()
-    {
-        return std::make_unique<GpuProfilerPanel>(init_info_.render_system,
-                                                  init_info_.engine, this);
-    }
-
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildAssetBrowserPanel()
+    std::unique_ptr<EditorPanelContent> EditorUI::BuildAssetBrowserPanel()
     {
         // The source is borrowed, and SetAssetCatalogSnapshotSource records it on init_info_
         // before promotion. A null source is a supported state: the browser then renders as
@@ -1096,96 +837,129 @@ namespace kpengine::editor
         return panel;
     }
 
-    std::unique_ptr<EditorWindowComponent> EditorUI::BuildAssetReferencePanel()
+    std::unique_ptr<EditorPanelContent> EditorUI::BuildAssetReferencePanel()
     {
-        EditorWindowConfig config;
-        config.pos_x_ratio = 0.24f;
-        config.pos_y_ratio = 0.14f;
-        config.width_ratio = 0.56f;
-        config.height_ratio = 0.68f;
-        config.locked = false;
-        config.extra_flags = ImGuiWindowFlags_HorizontalScrollbar;
-
         auto panel = std::make_unique<EditorAssetReferenceComponent>(
-            asset_reference_model_, config);
-        panel->SetVisibility(&asset_reference_visibility_);
+            asset_reference_model_);
         panel->SetLocateInBrowser(
             [this](std::string_view stable_key)
             {
                 asset_browser_model_.Select(stable_key);
-                (void)tool_row_model_.ShowInRowById(kToolRowAssetBrowserId);
+                if (workspace_ != nullptr)
+                    workspace_->ShowPanel(scene::kAssetBrowserPanelId);
             });
         return panel;
     }
 
-    void EditorUI::BuildToolRow(LogSystem *log_system, const LogLevelColorTable &log_colors,
-                                runtime::command::CommandRegistry *command_registry,
-                                input::InputSystem *input_system, ImFont *code_font,
-                                bool actor_tools_available)
+    void EditorUI::BuildWorkspace(runtime::command::CommandRegistry *command_registry,
+                                  const bool actor_tools_available)
     {
-        // A stale model would make the host inherit visibility and placement from a tree
-        // that has already been torn down.
-        tool_row_model_.Clear();
+        workspace_.reset();
+        workspace_panels_.clear();
+        scene_diagnostics_.reset();
+        workspace_ = std::make_unique<EditorWorkspace>(
+            scene::MakeSceneEditorWorkspacePreset(), "scene_editor");
 
-        EditorWindowConfig row_config;
-        row_config.width_ratio = 0.8f;
-        row_config.height_ratio = 0.26f;
-        row_config.pos_y_ratio = 0.7f;
-        row_config.extra_flags = ImGuiWindowFlags_HorizontalScrollbar;
+        const auto add_panel = [this](std::string id, std::string title,
+                                      std::unique_ptr<EditorPanelContent> panel,
+                                      const bool open, std::optional<std::string> region)
+        {
+            if (panel == nullptr) return;
+            EditorPanelContent *const content = panel.get();
+            if (!workspace_->AddPanel(id, title, region,
+                [content](ui::UiContext &context) { content->DrawContent(context); },
+                [content](const bool visible) { content->Update(visible); },
+                [content] { return content->OnCloseRequested(); },
+                [content] { return content->PollCloseRequest(); }))
+                throw std::runtime_error("could not register SceneEditor workspace panel: " + id);
+            workspace_panels_.push_back(std::move(panel));
+            if (!open) (void)workspace_->Model().SetOpen(id, false);
+        };
 
-        auto row = std::make_unique<EditorToolRowComponent>(tool_row_model_, row_config);
-        // The host draws every dock window, so it needs the resolved rectangles. Borrowed:
-        // layout_ outlives the component vector, because members are destroyed in reverse
-        // declaration order.
-        row->SetLayoutModel(&layout_);
-        // The host is the only component that needs the layout, and it is inside components_.
-
-        // The workspace skeleton. Each panel declares the dock it starts in, which is
-        // where it has always been; from here on where it lives is data, not code.
-        row->AddPanel(kToolRowViewportId, "Viewport", BuildViewportPanel(),
-                      /*open=*/true, EditorLayoutSlot::Viewport);
+        add_panel(std::string{scene::kViewportPanelId}, "Viewport", BuildViewportPanel(),
+                  true, "viewport");
         if (actor_tools_available)
         {
-            row->AddPanel(kToolRowWorldOutlinerId, "World Outliner", BuildWorldOutlinerPanel(),
-                          /*open=*/true, EditorLayoutSlot::WorldOutliner);
-            row->AddPanel(kToolRowActorInspectorId, "Actor Inspector",
-                          BuildActorInspectorPanel(),
-                          /*open=*/true, EditorLayoutSlot::ActorInspector);
+            add_panel(std::string{scene::kWorldOutlinerPanelId}, "World Outliner",
+                      BuildWorldOutlinerPanel(), true, "world_outliner");
+            add_panel(std::string{scene::kActorInspectorPanelId}, "Actor Inspector",
+                      BuildActorInspectorPanel(), true, "actor_inspector");
         }
-        row->AddPanel(kToolRowCameraSettingsId, "Camera Settings", BuildCameraSettingsPanel(),
-                      /*open=*/true, EditorLayoutSlot::CameraSettings);
-        row->AddPanel(kToolRowDebugViewerId, "Debug Viewer", BuildDebugViewerPanel(),
-                      /*open=*/true, EditorLayoutSlot::DebugViewer);
-        row->AddPanel(kToolRowGpuProfilerId, "Performance Profiler", BuildGpuProfilerPanel(),
-                      /*open=*/true, EditorLayoutSlot::GpuProfiler);
-
-        // Closed until asked for, so the default workspace is unchanged: the strip shows
-        // the Log alone and View > Asset Browser opens the browser into this dock.
-        row->AddPanel(kToolRowAssetBrowserId, "Asset Browser", BuildAssetBrowserPanel(),
-                      /*open=*/false);
-
-        row->AddPanel(kToolRowLogId, "Log",
-                      BuildLogPanel(log_system, log_colors),
-                      /*open=*/true);
-
-        // The console keeps its historical "closed until asked for" state.
-        row->AddPanel(kToolRowConsoleId, "Console",
-                      BuildConsolePanel(command_registry, input_system, code_font),
-                      /*open=*/false);
-
-        // Last, because a placement names a panel id that has to be registered first.
-        std::string placement_diagnostic;
-        EditorLayoutModel default_layout;
-        default_workspace_state_ = CaptureLayoutState(default_layout);
-        CapturePlacementState(tool_row_model_, default_workspace_state_);
-        ApplyPlacementState(loaded_layout_state_, tool_row_model_, &placement_diagnostic);
-        if (!placement_diagnostic.empty())
+        add_panel(std::string{scene::kCameraSettingsPanelId}, "Camera Settings",
+                  BuildCameraSettingsPanel(), true, "camera_settings");
+        scene_diagnostics_ = std::make_unique<scene::SceneEditorDiagnostics>(
+            init_info_.render_system);
+        const auto timings = [this]
         {
-            KP_LOG("LogEditorUI", LOG_LEVEL_WARNING, "editor layout: %s",
-                   placement_diagnostic.c_str());
-        }
+            runtime::Engine::FrameLoopMetrics frame{};
+            if (init_info_.engine != nullptr)
+                frame = init_info_.engine->GetFrameLoopMetrics();
+            return scene::SceneEditorFrameMetrics{
+                .frame_total_ms = frame.frame_total_ms,
+                .game_wait_ms = frame.game_wait_ms,
+                .render_work_ms = frame.render_work_ms,
+                .frame_pacing_ms = frame.frame_pacing_ms,
+                .game_tick_work_ms = frame.game_tick_work_ms,
+                .game_tick_pacing_ms = frame.game_tick_pacing_ms,
+                .ui_total_ms = GetLastRenderTimeMs(),
+                .ui_build_ms = GetLastImGuiBuildTimeMs(),
+                .ui_submit_ms = GetLastImGuiSubmitTimeMs()};
+        };
+        const auto register_image = [this](const ui::UiImageId id,
+                                           const graphics::RenderTargetView &target)
+        { (void)RegisterRenderTargetImage(id, target); };
+        if (!scene_diagnostics_->RegisterPanels(*workspace_, timings, register_image))
+            throw std::runtime_error("could not register SceneEditor diagnostic panels");
+        add_panel(std::string{scene::kAssetBrowserPanelId}, "Asset Browser",
+                  BuildAssetBrowserPanel(), false, "tool_row");
 
-        components_.push_back(std::move(row));
+        auto console_panel = std::make_unique<EditorConsoleComponent>(command_registry);
+        console_panel_ = console_panel.get();
+        add_panel(std::string{scene::kConsolePanelId}, "Console", std::move(console_panel),
+                  false, "tool_row");
+        add_panel(kEditorAssetReferenceViewerId, "Asset Reference Viewer",
+                  BuildAssetReferencePanel(), false, std::nullopt);
+
+        for (auto &contribution : workspace_panel_contributions_)
+        {
+            add_panel(std::move(contribution->id), std::move(contribution->title),
+                      std::move(contribution->panel), contribution->open,
+                      std::move(contribution->region));
+        }
+        workspace_panel_contributions_.clear();
+
+        default_workspace_state_ = workspace_->CaptureLayoutState();
+        const WorkspaceLayoutState loaded = loaded_workspace_state_.has_value()
+            ? *loaded_workspace_state_
+            : FromLegacyLayout(loaded_layout_state_, workspace_->Model());
+        if (!workspace_->ApplyLayoutState(loaded))
+            KP_LOG("LogEditorUI", LOG_LEVEL_WARNING,
+                   "editor layout could not be applied to the workspace model");
+        saved_workspace_state_ = workspace_->CaptureLayoutState();
+        workspace_->SetSettingsExtension(72.0f, [this](ui::UiContext &context)
+        {
+            context.Section("PERSISTENCE");
+            context.Text(GetEditorLayoutPath(), ui::UiTextRole::Muted);
+            ui::UiControlDescriptor save_layout{};
+            save_layout.id = "scene_editor.workspace.save";
+            save_layout.label = "Save Layout";
+            if (context.Button(save_layout).activated && !SaveLayoutState())
+                KP_LOG("LogEditorUI", LOG_LEVEL_WARNING,
+                       "could not save workspace layout from Settings");
+            context.SameLine();
+            ui::UiControlDescriptor reset_layout{};
+            reset_layout.id = "scene_editor.workspace.reset";
+            reset_layout.label = "Restore Defaults";
+            if (context.Button(reset_layout).activated)
+            {
+                ResetWorkspaceToDefaults();
+                if (!SaveLayoutState())
+                    KP_LOG("LogEditorUI", LOG_LEVEL_WARNING,
+                           "could not save default workspace layout from Settings");
+            }
+        });
+        saved_workspace_state_ = workspace_->CaptureLayoutState();
+        layout_save_pending_ = false;
         RegisterPanelCommands();
         RegisterWorkspaceCommands();
     }
@@ -1221,24 +995,38 @@ namespace kpengine::editor
                 KP_LOG("LogEditorUI", LOG_LEVEL_WARNING,
                        "asset browser unavailable: the asset catalog source is not published");
             }
-            BuildRegisteredWorkspaceExtensions();
             BuildProfileBar(init_info_.engine, init_info_.memory_sampler,
                             init_info_.render_system);
             // Every workspace panel is one of the host's entries. That is what makes
             // moving one between docks an assignment rather than a change of owner.
-            BuildToolRow(init_info_.log_system, log_colors_, init_info_.command_registry,
-                         init_info_.input_system, GetCodeFont(), actor_tools_available);
+            BuildWorkspace(init_info_.command_registry, actor_tools_available);
             // AFTER the host: the View menu is generated from the registered panels, so
             // building it first would produce an empty menu.
             BuildMenuBar(init_info_.render_system);
-            asset_reference_panel_ = BuildAssetReferencePanel();
             workspace_promoted_ = true;
             loading_components_.clear();
+            startup_loading_view_.reset();
+            if (init_info_.input_system != nullptr)
+            {
+                console_hotkey_listener_ = init_info_.input_system->AddKeyListener(
+                    [this](const KeyEvent &event)
+                    {
+                        if (event.key != GLFW_KEY_GRAVE_ACCENT || event.action != GLFW_PRESS)
+                            return;
+                        const WorkspacePanelState *const console = workspace_
+                            ? workspace_->Model().FindPanel(scene::kConsolePanelId) : nullptr;
+                        const bool open = console != nullptr && console->open;
+                        if (workspace_ != nullptr)
+                        {
+                            if (open) workspace_->ClosePanel(scene::kConsolePanelId);
+                            else workspace_->ShowPanel(scene::kConsolePanelId);
+                        }
+                        if (!open && console_panel_ != nullptr)
+                            console_panel_->RequestInputFocus();
+                    });
+            }
 
-            // The loaded placements were applied while building the row, so this frame's
-            // arrangement is the baseline. Without seeding it, the first render would see
-            // a revision it has never saved and write the file straight back.
-            saved_placement_revision_ = tool_row_model_.GetPlacementRevision();
+            saved_workspace_state_ = workspace_->CaptureLayoutState();
         }
         catch (...)
         {
@@ -1246,13 +1034,13 @@ namespace kpengine::editor
             FailQueuedWorkspaceCommands("Editor workspace promotion failed");
             panel_command_registrations_.clear();
             workspace_command_registrations_.clear();
-            asset_reference_panel_.reset();
-            settings_window_.reset();
-            settings_model_.reset();
+            workspace_panel_contributions_.clear();
             components_.clear();
             actor_model_.reset();
             screenshot_service_.reset();
-            layout_.ResetToDefault();
+            workspace_.reset();
+            workspace_panels_.clear();
+            scene_diagnostics_.reset();
             loaded_layout_state_ = EditorLayoutState{};
             throw;
         }
@@ -1268,15 +1056,19 @@ namespace kpengine::editor
         FailQueuedWorkspaceCommands("Editor UI is closing");
         panel_command_registrations_.clear();
         workspace_command_registrations_.clear();
+        if (init_info_.input_system != nullptr && console_hotkey_listener_ != 0)
+            init_info_.input_system->RemoveKeyListener(console_hotkey_listener_);
+        console_hotkey_listener_ = 0;
+        console_panel_ = nullptr;
         // Workspace components borrow Runtime services (the console, log, actor
         // tools, and screenshot bridge). Destroy them before RuntimeContext starts
         // releasing those services, while retaining the loading components and
         // ImGui backend for the visible closing stages.
+        workspace_.reset();
+        workspace_panels_.clear();
+        scene_diagnostics_.reset();
         components_.clear();
-        asset_reference_panel_.reset();
-        settings_window_.reset();
-        settings_model_.reset();
-        asset_reference_visibility_.SetOpen(false);
+        workspace_panel_contributions_.clear();
         actor_model_.reset();
         screenshot_service_.reset();
         presentation_host_.BeginClosing();
@@ -1318,6 +1110,32 @@ namespace kpengine::editor
                                         : std::nullopt;
     }
 
+    void EditorUI::SetBackgroundColor(const ui::UiColor color)
+    {
+        presentation_host_.SetBackgroundColor(color);
+    }
+
+    void EditorUI::AddWorkspacePanel(
+        std::string id, std::string title,
+        std::unique_ptr<EditorPanelContent> panel, const bool open,
+        std::optional<std::string> region)
+    {
+        if (workspace_promoted_ || panel == nullptr || id.empty() || title.empty())
+            throw std::invalid_argument("invalid or late workspace panel contribution");
+        if (std::any_of(workspace_panel_contributions_.begin(),
+                        workspace_panel_contributions_.end(),
+                        [&id](const auto &entry) { return entry->id == id; }))
+            throw std::invalid_argument("duplicate workspace panel contribution id");
+
+        auto contribution = std::make_unique<EditorWorkspacePanelContribution>();
+        contribution->id = std::move(id);
+        contribution->title = std::move(title);
+        contribution->panel = std::move(panel);
+        contribution->open = open;
+        contribution->region = std::move(region);
+        workspace_panel_contributions_.push_back(std::move(contribution));
+    }
+
     bool EditorUI::RenderLoading()
     {
         return RenderActiveTree();
@@ -1325,28 +1143,32 @@ namespace kpengine::editor
 
     void EditorUI::Close()
     {
-        // Destroy the console before RuntimeContext tears down InputSystem or
-        // the command registry. Its listener and deferred result sink are then
-        // detached while both services are still alive.
+        // Detach the composition-owned hotkey before Runtime tears down InputSystem.
         FailQueuedPanelCommands("Editor UI is closed");
         FailQueuedWorkspaceCommands("Editor UI is closed");
         panel_command_registrations_.clear();
         workspace_command_registrations_.clear();
+        if (init_info_.input_system != nullptr && console_hotkey_listener_ != 0)
+            init_info_.input_system->RemoveKeyListener(console_hotkey_listener_);
+        console_hotkey_listener_ = 0;
+        console_panel_ = nullptr;
+        workspace_.reset();
+        workspace_panels_.clear();
+        scene_diagnostics_.reset();
         components_.clear();
-        asset_reference_panel_.reset();
-        settings_window_.reset();
-        settings_model_.reset();
-        asset_reference_visibility_.SetOpen(false);
+        workspace_panel_contributions_.clear();
         asset_reference_model_.Reset();
         active_level_asset_pack_.reset();
         loading_components_.clear();
+        startup_loading_view_.reset();
+        frame_startup_snapshot_.reset();
+        frame_startup_snapshot_id_.reset();
         actor_model_.reset();
         // The panel rects described a tree that no longer exists.
-        layout_.ResetToDefault();
+        loaded_layout_state_ = EditorLayoutState{};
         workspace_promoted_ = false;
         closing_ = false;
         init_info_ = {};
-        log_colors_ = {};
         last_render_time_ms_ = 0.0;
         last_imgui_build_time_ms_ = 0.0;
         last_imgui_submit_time_ms_ = 0.0;
@@ -1376,10 +1198,10 @@ namespace kpengine::editor
         }
     }
 
-    void EditorUI::RegisterRenderTargetImage(
+    bool EditorUI::RegisterRenderTargetImage(
         const ui::UiImageId id, const graphics::RenderTargetView &view)
     {
-        presentation_host_.RegisterRenderTargetImage(id, view);
+        return presentation_host_.RegisterRenderTargetImage(id, view);
     }
 
     bool EditorUI::Render()
@@ -1392,85 +1214,62 @@ namespace kpengine::editor
     void EditorUI::BuildLoadingTree()
     {
         loading_components_.clear();
-        loading_components_.push_back(std::make_unique<EditorLoadingComponent>(
-            init_info_.startup_snapshot_source, &glow_enabled_));
+        startup_loading_view_ = std::make_unique<startup::StartupLoadingView>();
         BuildStartupProfilerWindow();
     }
 
     void EditorUI::BuildStartupProfilerWindow()
     {
         loading_components_.push_back(std::make_unique<EditorStartupProfilerComponent>(
-            init_info_.startup_snapshot_source, init_info_.memory_sampler));
+            [this] { return CaptureStartupSnapshotForFrame(); }, init_info_.memory_sampler));
     }
 
-    void EditorUI::ApplyLayoutToTree()
+    runtime::StartupSnapshot EditorUI::CaptureStartupSnapshotForFrame()
     {
-        const ImGuiViewport *const viewport = ImGui::GetMainViewport();
-        const EditorRect work_area{viewport->WorkPos.x, viewport->WorkPos.y,
-                                   viewport->WorkSize.x, viewport->WorkSize.y};
-
-        // The status bar's height is content-derived, so its measurement is pushed before
-        // resolving rather than living in the model as a constant.
-        layout_.SetFixedExtentPixels(EditorSplitterId::StatusBar,
-                                     EditorProfileBarComponent::MeasurePreferredHeightPx());
-        layout_.Resolve(work_area);
-
-        for (const std::unique_ptr<EditorUIComponent> &component : components_)
+        const std::uint64_t frame = presentation_host_.Context().FrameId();
+        if (!frame_startup_snapshot_id_ || *frame_startup_snapshot_id_ != frame)
         {
-            if (component == nullptr)
-            {
-                continue;
-            }
-            auto *const participant = dynamic_cast<EditorLayoutParticipant *>(component.get());
-            if (participant == nullptr)
-            {
-                continue;
-            }
-            const std::optional<EditorLayoutSlot> slot = participant->GetLayoutSlot();
-            if (!slot.has_value())
-            {
-                continue;  // places itself: the menu bar, and anything not yet slotted
-            }
-            // An empty rect for a hidden region would collapse the panel, so a slot the
-            // layout could not resolve pushes nullopt and the panel keeps its own
-            // geometry rather than vanishing.
-            if (layout_.HasSlot(*slot))
-            {
-                participant->ApplyLayout(layout_.RectOf(*slot));
-            }
-            else
-            {
-                participant->ApplyLayout(std::nullopt);
-            }
+            frame_startup_snapshot_ = init_info_.startup_snapshot_source
+                ? init_info_.startup_snapshot_source() : runtime::StartupSnapshot{};
+            frame_startup_snapshot_id_ = frame;
         }
+        return frame_startup_snapshot_.value_or(runtime::StartupSnapshot{});
     }
 
     void EditorUI::LoadLayoutState()
     {
-        // Defaults first, so a partial or absent file leaves the rest of the layout alone.
-        layout_.ResetToDefault();
         loaded_layout_state_ = EditorLayoutState{};
+        loaded_workspace_state_.reset();
 
-        std::string diagnostic;
-        loaded_layout_state_ =
-            ReadEditorLayoutState(GetEditorLayoutPath(), &diagnostic);
-        if (!diagnostic.empty())
+        std::string workspace_diagnostic;
+        WorkspaceLayoutState workspace_state = ReadWorkspaceLayoutState(
+            GetEditorLayoutPath(), "scene_editor", &workspace_diagnostic);
+        if (workspace_diagnostic.empty() && !workspace_state.split_fractions.empty())
         {
-            KP_LOG("LogEditorUI", LOG_LEVEL_WARNING, "editor layout: %s", diagnostic.c_str());
+            loaded_workspace_state_ = std::move(workspace_state);
+            return;
         }
-        ApplyLayoutState(loaded_layout_state_, layout_);
-        // The placements are NOT applied here: they name tool-row panels that do not
-        // exist yet. BuildToolRow applies them once every panel is registered.
+
+        std::string legacy_diagnostic;
+        loaded_layout_state_ = ReadEditorLayoutState(GetEditorLayoutPath(), &legacy_diagnostic);
+        if (!legacy_diagnostic.empty())
+        {
+            KP_LOG("LogEditorUI", LOG_LEVEL_WARNING, "editor layout: %s",
+                   legacy_diagnostic.c_str());
+        }
+        else if (!workspace_diagnostic.empty() && !workspace_diagnostic.starts_with("invalid workspace layout"))
+            KP_LOG("LogEditorUI", LOG_LEVEL_WARNING, "editor layout: %s",
+                   workspace_diagnostic.c_str());
     }
 
     bool EditorUI::SaveLayoutState()
     {
         try
         {
-            EditorLayoutState state = CaptureLayoutState(layout_);
-            CapturePlacementState(tool_row_model_, state);
-            WriteEditorLayoutState(GetEditorLayoutPath(), state);
-            saved_placement_revision_ = tool_row_model_.GetPlacementRevision();
+            if (workspace_ == nullptr) return false;
+            WriteWorkspaceLayoutState(GetEditorLayoutPath(), "scene_editor",
+                                      workspace_->CaptureLayoutState());
+            saved_workspace_state_ = workspace_->CaptureLayoutState();
             layout_save_pending_ = false;
             return true;
         }
@@ -1527,75 +1326,51 @@ namespace kpengine::editor
         }
         else if (workspace_promoted_ && !closing_)
         {
-            // Resolve and push geometry before drawing, then draw the seams on top
-            // afterwards. The layout pass runs only for the workspace tree: the loading
-            // tree and the injected viewer keep placing themselves.
-            ApplyLayoutToTree();
-            for (const auto &component : components_)
-                if (auto *const row = dynamic_cast<EditorToolRowComponent *>(component.get()))
-                    row->SetWorkspaceHighlightTargets(workspace_hover_highlight_docks_,
-                        workspace_hover_highlight_floating_panels_);
+            ui::UiContext &context = presentation_host_.Context();
             for (const auto &component : components_)
             {
-                if (auto *const content = dynamic_cast<EditorPanelContent *>(component.get()))
-                {
-                    auto *const window = dynamic_cast<EditorWindowComponent *>(component.get());
-                    content->Update(window == nullptr || window->IsVisible());
-                }
+                if (dynamic_cast<EditorProfileBarComponent *>(component.get()) != nullptr)
+                    continue;
                 component->RenderWithContext(presentation_host_.Context());
             }
-            // Render the floating viewer before the splitter pass so the splitter can
-            // exclude its actual ImGui bounds from the foreground seam.
-            if (asset_reference_panel_ != nullptr)
-            {
-                asset_reference_panel_->Update(asset_reference_panel_->IsVisible());
-                asset_reference_panel_->RenderWithContext(presentation_host_.Context());
-            }
-            std::vector<EditorRect> overlay_occlusions;
-            if (asset_reference_panel_ != nullptr && asset_reference_panel_->IsVisible())
-                overlay_occlusions.push_back(asset_reference_panel_->LastScreenRect());
-            if (settings_window_ != nullptr)
-            {
-                settings_window_->Update(settings_window_->IsVisible());
-                settings_window_->RenderWithContext(presentation_host_.Context());
-                if (settings_window_->IsVisible())
-                {
-                    const auto bounds = presentation_host_.Context().WindowBounds("settings.window");
-                    if (bounds)
-                        overlay_occlusions.push_back({bounds->min.x, bounds->min.y,
-                            bounds->max.x - bounds->min.x, bounds->max.y - bounds->min.y});
-                }
-            }
-            RenderWorkspaceSettings(presentation_host_.Context());
-            if (workspace_settings_open_)
-            {
-                const auto bounds = presentation_host_.Context().WindowBounds(
-                    "workspace.settings.window");
-                if (bounds)
-                    overlay_occlusions.push_back({bounds->min.x, bounds->min.y,
-                        bounds->max.x - bounds->min.x, bounds->max.y - bounds->min.y});
-            }
+
+            const ui::UiViewportInfo &viewport = context.Viewport();
+            const float footer_height = std::any_of(components_.begin(), components_.end(),
+                [](const auto &component)
+                { return dynamic_cast<EditorProfileBarComponent *>(component.get()) != nullptr; })
+                ? EditorProfileBarComponent::MeasurePreferredHeightPx() : 0.0f;
+            if (workspace_ != nullptr)
+                workspace_->Render(context, {viewport.logical_origin.x,
+                    viewport.logical_origin.y, viewport.logical_extent.x,
+                    std::max(0.0f, viewport.logical_extent.y - footer_height)});
+
             for (const auto &component : components_)
             {
-                if (auto *const row = dynamic_cast<EditorToolRowComponent *>(component.get()))
-                    row->RenderOverlay(overlay_occlusions);
+                auto *const profile = dynamic_cast<EditorProfileBarComponent *>(component.get());
+                if (profile == nullptr) continue;
+                profile->ApplyLayout(EditorRect{viewport.logical_origin.x,
+                    viewport.logical_origin.y + viewport.logical_extent.y - footer_height,
+                    viewport.logical_extent.x, footer_height});
+                profile->RenderWithContext(context);
             }
-            splitter_handles_.Render(layout_, overlay_occlusions);
-            // Persist on release, not per frame. The placement latch lives in the model,
-            // which outlives the row, so nothing here holds a component pointer.
-            if (splitter_handles_.ConsumeDragJustEnded() ||
-                tool_row_model_.GetPlacementRevision() != saved_placement_revision_)
+            if (workspace_ != nullptr &&
+                workspace_->CaptureLayoutState() != saved_workspace_state_ &&
+                !workspace_->LayoutInteractionActive())
                 layout_save_pending_ = true;
             if (layout_save_pending_)
-            {
                 (void)SaveLayoutState();
-            }
         }
         else
         {
+            if (startup_loading_view_ != nullptr)
+            {
+                const runtime::StartupSnapshot snapshot = CaptureStartupSnapshotForFrame();
+                startup_loading_view_->Draw(presentation_host_.Context(),
+                    startup::BuildEditorLoadingViewModel(snapshot), glow_enabled_);
+            }
             for (const auto &component : loading_components_)
             {
-                component->RenderWithContext(presentation_host_.Context());
+                component->DrawContent(presentation_host_.Context());
             }
         }
         const auto submit_started = std::chrono::steady_clock::now();

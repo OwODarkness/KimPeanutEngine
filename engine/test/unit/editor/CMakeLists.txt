@@ -39,6 +39,19 @@ target_link_libraries(UiRecordingContractTest PRIVATE
 include(GoogleTest)
 gtest_discover_tests(UiRecordingContractTest PROPERTIES LABELS "editor;ui")
 
+add_executable(EditorProfileBarUnitTest
+    editor_profile_bar_test.cpp
+)
+target_include_directories(EditorProfileBarUnitTest PRIVATE
+    ${CMAKE_SOURCE_DIR}/engine
+    ${CMAKE_SOURCE_DIR}/engine/runtime
+    ${CMAKE_SOURCE_DIR}/engine/runtime/core
+)
+target_link_libraries(EditorProfileBarUnitTest PRIVATE
+    EditorUILib UIRecordingBackend KP::ImGui KP::GoogleTest
+)
+gtest_discover_tests(EditorProfileBarUnitTest PROPERTIES LABELS "editor;ui")
+
 add_executable(EditorIconsTest editor_icons_test.cpp)
 target_include_directories(EditorIconsTest BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui_poison)
 target_link_libraries(EditorIconsTest PRIVATE EditorIcons KP::GoogleTest)
@@ -55,7 +68,7 @@ add_executable(SettingsPropertyFieldsTest
 )
 target_include_directories(SettingsPropertyFieldsTest PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ui_poison
-    ${CMAKE_SOURCE_DIR}/engine/editor/settings
+    ${CMAKE_SOURCE_DIR}/engine/runtime/settings/editor
 )
 target_include_directories(SettingsPropertyFieldsTest BEFORE PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ui_poison
@@ -68,7 +81,7 @@ gtest_discover_tests(SettingsPropertyFieldsTest PROPERTIES LABELS "editor;ui;set
 
 add_executable(EditorLoadingIcosahedronTest
     editor_loading_icosahedron_test.cpp
-    ${CMAKE_SOURCE_DIR}/engine/editor/ui/component/editor_loading_icosahedron.cpp
+    ${CMAKE_SOURCE_DIR}/engine/editor/startup/startup_icosahedron.cpp
 )
 
 target_include_directories(EditorLoadingIcosahedronTest PRIVATE
@@ -85,8 +98,6 @@ gtest_discover_tests(EditorLoadingIcosahedronTest PROPERTIES LABELS "editor")
 
 add_executable(ActorEditorModelUnitTest
     actor_editor_model_test.cpp
-    ${CMAKE_SOURCE_DIR}/engine/editor/actor/actor_editor_model.cpp
-    ${CMAKE_SOURCE_DIR}/engine/editor/actor/actor_property_widget.cpp
 )
 
 target_include_directories(ActorEditorModelUnitTest PRIVATE
@@ -96,6 +107,7 @@ target_include_directories(ActorEditorModelUnitTest PRIVATE
 )
 
 target_link_libraries(ActorEditorModelUnitTest PRIVATE
+    GameplayEditor UIPresentation UIRecordingBackend
     KP::GoogleTest
 )
 
@@ -145,7 +157,6 @@ gtest_discover_tests(EditorPanelCommandProviderUnitTest PROPERTIES LABELS "edito
 
 add_executable(EditorSettingsModelUnitTest
     editor_settings_model_test.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/settings/editor/editor_settings_model.cpp
 )
 
 target_include_directories(EditorSettingsModelUnitTest PRIVATE
@@ -156,6 +167,8 @@ target_include_directories(EditorSettingsModelUnitTest PRIVATE
 )
 
 target_link_libraries(EditorSettingsModelUnitTest PRIVATE
+    SettingsEditor
+    UIPresentation UIRecordingBackend
     KP::GoogleTest
 )
 
@@ -229,7 +242,6 @@ gtest_discover_tests(EditorWorkspaceCommandProviderUnitTest PROPERTIES LABELS "e
 # catalog contract for its value types, which is why engine/runtime is on the include path.
 add_executable(AssetBrowserModelUnitTest
     asset_browser_model_test.cpp
-    ${CMAKE_SOURCE_DIR}/engine/editor/asset/asset_browser_model.cpp
 )
 
 target_include_directories(AssetBrowserModelUnitTest PRIVATE
@@ -239,6 +251,9 @@ target_include_directories(AssetBrowserModelUnitTest PRIVATE
 )
 
 target_link_libraries(AssetBrowserModelUnitTest PRIVATE
+    AssetEditor
+    UIPresentation
+    UIRecordingBackend
     KP::GoogleTest
 )
 
@@ -250,8 +265,6 @@ gtest_discover_tests(AssetBrowserModelUnitTest PROPERTIES LABELS "editor")
 # of ImGui and the Asset runtime.
 add_executable(AssetReferenceViewModelUnitTest
     asset_reference_view_model_test.cpp
-    ${CMAKE_SOURCE_DIR}/engine/editor/asset/asset_browser_model.cpp
-    ${CMAKE_SOURCE_DIR}/engine/editor/asset/asset_reference_view_model.cpp
 )
 
 target_include_directories(AssetReferenceViewModelUnitTest PRIVATE
@@ -261,8 +274,50 @@ target_include_directories(AssetReferenceViewModelUnitTest PRIVATE
 )
 
 target_link_libraries(AssetReferenceViewModelUnitTest PRIVATE
+    AssetEditor
     KP::GoogleTest
 )
 
 include(GoogleTest)
 gtest_discover_tests(AssetReferenceViewModelUnitTest PROPERTIES LABELS "editor")
+
+add_executable(AssetEditorViewTest asset_editor_view_test.cpp)
+target_include_directories(AssetEditorViewTest PRIVATE
+    ${CMAKE_SOURCE_DIR}/engine
+    ${CMAKE_SOURCE_DIR}/engine/runtime
+    ${CMAKE_SOURCE_DIR}/engine/runtime/core
+)
+target_link_libraries(AssetEditorViewTest PRIVATE
+    AssetEditor UIPresentation UIRecordingBackend KP::GoogleTest
+)
+include(GoogleTest)
+gtest_discover_tests(AssetEditorViewTest PROPERTIES LABELS "editor;ui;asset")
+
+add_executable(StartupProfilerViewTest startup_profiler_view_test.cpp)
+target_include_directories(StartupProfilerViewTest PRIVATE ${CMAKE_SOURCE_DIR}/engine)
+target_link_libraries(StartupProfilerViewTest PRIVATE
+    EditorStartupLib UIPresentation UIRecordingBackend KP::GoogleTest
+)
+include(GoogleTest)
+gtest_discover_tests(StartupProfilerViewTest PROPERTIES LABELS "editor;ui;startup")
+
+add_executable(SceneCameraSettingsViewTest scene_camera_settings_view_test.cpp)
+target_include_directories(SceneCameraSettingsViewTest PRIVATE ${CMAKE_SOURCE_DIR}/engine)
+target_link_libraries(SceneCameraSettingsViewTest PRIVATE
+    SceneEditorLib UIPresentation UIRecordingBackend KP::GoogleTest
+)
+include(GoogleTest)
+gtest_discover_tests(SceneCameraSettingsViewTest PROPERTIES LABELS "editor;ui;scene")
+
+add_executable(SceneEditorWorkspacePresetTest
+    scene_editor_workspace_preset_test.cpp
+)
+target_include_directories(SceneEditorWorkspacePresetTest PRIVATE
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(SceneEditorWorkspacePresetTest PRIVATE
+    SceneEditorLib EditorWorkspaceLib RenderEditor
+    KP::GoogleTest
+)
+include(GoogleTest)
+gtest_discover_tests(SceneEditorWorkspacePresetTest PROPERTIES LABELS "editor;workspace;scene")

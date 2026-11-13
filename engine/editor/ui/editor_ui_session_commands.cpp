@@ -29,11 +29,14 @@ namespace kpengine::editor
             case UiRole::Window: return "window"; case UiRole::Group: return "group";
             case UiRole::Image: return "image"; case UiRole::Canvas: return "canvas";
             case UiRole::Session: return "session"; case UiRole::Panel: return "panel";
+            case UiRole::MenuBar: return "menu_bar"; case UiRole::Menu: return "menu";
+            case UiRole::MenuItem: return "menu_item";
             case UiRole::TabBar: return "tab_list"; case UiRole::Tab: return "tab";
             case UiRole::Table: return "table"; case UiRole::Row: return "row";
             case UiRole::Heading: return "heading"; case UiRole::Text: return "text";
             case UiRole::VirtualList: return "virtual_list";
             case UiRole::Splitter: return "splitter"; case UiRole::Chart: return "chart";
+            case UiRole::ColorPicker: return "color_picker";
             }
             return "generic";
         }
@@ -81,6 +84,8 @@ namespace kpengine::editor
                     return std::to_string(item);
                 else if constexpr (std::is_same_v<T, double>)
                     return std::isfinite(item) ? Json(item) : Json(nullptr);
+                else if constexpr (std::is_same_v<T, ui::UiColor>)
+                    return Json::array({item.r, item.g, item.b, item.a});
                 else return item;
             }, value);
         }
@@ -123,6 +128,7 @@ namespace kpengine::editor
                 if (!node.semantic_key.empty()) item["semantic_id"] = node.semantic_key;
                 if (!node.description.empty() && node.description != node.label)
                     item["description"] = node.description;
+                if (!node.hint.empty()) item["hint"] = node.hint;
                 if (!node.disabled_reason.empty()) item["disabled_reason"] = node.disabled_reason;
                 if (node.value) item["value"] = UiValueJson(*node.value);
                 if (node.selected) item["state"]["selected"] = *node.selected;
@@ -163,6 +169,7 @@ namespace kpengine::editor
                     };
                     Json chart{{"x", axis_json(node.chart->x)}, {"y", axis_json(node.chart->y)},
                         {"empty_label", node.chart->empty_label}, {"truncated", node.chart->truncated},
+                        {"draw_axes", node.chart->draw_axes}, {"draw_grid", node.chart->draw_grid},
                         {"series", Json::array()}};
                     for (const auto &series : node.chart->series)
                     {
@@ -208,6 +215,7 @@ namespace kpengine::editor
                     for (const std::string &tab : region.tabs) tabs.push_back(tab);
                     regions.push_back({{"id", region.id}, {"title", region.label},
                         {"bounds", region.has_bounds ? UiRectJson(region.bounds) : Json(nullptr)},
+                        {"locked", region.locked},
                         {"tabs", std::move(tabs)}, {"active_tab", region.active_tab
                             ? Json(*region.active_tab) : Json(nullptr)}});
                 }
@@ -224,6 +232,7 @@ namespace kpengine::editor
                 {
                     Json item{{"id", panel.id}, {"title", panel.title},
                         {"open", panel.open}, {"active", panel.active},
+                        {"locked", panel.locked},
                         {"bounds", panel.has_bounds ? UiRectJson(panel.bounds) : Json(nullptr)}};
                     item["region"] = panel.region ? Json(*panel.region) : Json(nullptr);
                     panels.push_back(std::move(item));

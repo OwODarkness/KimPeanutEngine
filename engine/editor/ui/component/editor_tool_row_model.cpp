@@ -46,7 +46,7 @@ namespace kpengine::editor
     }
 
     std::size_t EditorToolRowModel::AddEntry(std::string id, std::string title, bool open,
-                                             EditorLayoutSlot dock)
+                                             std::optional<EditorLayoutSlot> dock)
     {
         if (const std::optional<std::size_t> existing = IndexOf(id))
         {
@@ -60,9 +60,10 @@ namespace kpengine::editor
         // A panel cannot start in somewhere that is not a dock. Falling back rather than
         // refusing keeps registration total: a bad dock is a wiring mistake, and losing the
         // panel entirely would be a worse way to report it.
-        entry.dock = EditorLayoutModel::IsDock(dock) ? std::optional<EditorLayoutSlot>{dock}
-                                                     : std::optional<EditorLayoutSlot>{
-                                                           EditorLayoutSlot::ToolRow};
+        entry.dock = !dock.has_value() ? std::nullopt
+            : EditorLayoutModel::IsDock(*dock) ? dock
+                                               : std::optional<EditorLayoutSlot>{
+                                                     EditorLayoutSlot::ToolRow};
         entries_.push_back(std::move(entry));
 
         ReconcileActive();

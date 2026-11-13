@@ -326,7 +326,7 @@ namespace kpengine::live2d
             kpengine::editor::EditorUiHostInitInfo ui_info{};
             ui_info.window = window_->GetNativeHandle();
             ui_info.presentation_bridge = backend_->GetEditorPresentationBridge();
-            ui_info.background_color = kpengine::editor::LogColor{
+            ui_info.background_color = kpengine::editor::ui::UiColor{
                 window_background_color[0], window_background_color[1],
                 window_background_color[2], window_background_color[3]};
             if (!viewer_editor_->Initialize(ui_info,

@@ -4,8 +4,12 @@
 
 #include <gtest/gtest.h>
 
-#include "editor/actor/actor_editor_model.h"
-#include "editor/actor/actor_property_widget.h"
+#include "editor/ui/api/editor_ui/ui_recording_backend.h"
+#include "editor/ui/api/editor_ui/ui_session.h"
+#include "runtime/gameplay/editor/actor_outliner_view.h"
+#include "runtime/gameplay/editor/actor_editor_model.h"
+#include "runtime/gameplay/editor/actor_inspector_view.h"
+#include "runtime/gameplay/editor/actor_property_widget.h"
 
 namespace
 {
@@ -54,6 +58,40 @@ namespace
                                         : std::string{"synthetic queue failure"};
             return submission;
         }
+    };
+
+    class TestCatalog final : public reflection::IReflectionCatalog
+    {
+    public:
+        TestCatalog()
+        {
+            type.id = {42};
+            type.name = "test.Component";
+            property.id = {1};
+            property.name = "enabled";
+            property.value_type = reflection::ReflectionValueType::Bool;
+            property.flags = reflection::ReflectionPropertyFlags::Readable |
+                reflection::ReflectionPropertyFlags::Writable |
+                reflection::ReflectionPropertyFlags::EditorVisible;
+        }
+
+        const reflection::ReflectionTypeDescriptor *FindType(
+            reflection::ReflectionTypeId id) const noexcept override
+        { return id == type.id ? &type : nullptr; }
+        const reflection::ReflectionTypeDescriptor *FindType(
+            std::string_view name) const noexcept override
+        { return name == type.name ? &type : nullptr; }
+        const reflection::ReflectionPropertyDescriptor *FindProperty(
+            reflection::ReflectionTypeId id,
+            reflection::ReflectionPropertyId property_id) const noexcept override
+        {
+        { return id == type.id && property_id == property.id ? &property : nullptr; }
+        }
+        std::vector<reflection::ReflectionTypeDescriptor> EnumerateTypes() const override
+        { return {type}; }
+
+        reflection::ReflectionTypeDescriptor type;
+        reflection::ReflectionPropertyDescriptor property;
     };
 
     std::shared_ptr<gameplay::GameplayEditorSnapshot> MakeSnapshot(
@@ -189,4 +227,130 @@ TEST(ActorPropertyWidgetTest, SelectsSafePolicyForSupportedAndInvalidValues)
         MakeValue(int64_t{1}));
     EXPECT_FALSE(mismatch.editable);
     EXPECT_FALSE(mismatch.diagnostic.empty());
+}
+
+TEST(ActorOutlinerViewTest, SelectsActorThroughNeutralVirtualList)
+{
+    using namespace kpengine;
+    SnapshotSource source;
+    EditSink sink;
+    source.snapshot = MakeSnapshot({7, 2});
+    editor::ActorEditorModel model(nullptr, &source, &sink);
+    model.BeginFrame();
+
+    auto backend = std::make_unique<editor::ui::UiRecordingBackend>();
+    auto *const recorder = backend.get();
+    editor::ui::UiSession session(std::move(backend));
+    ASSERT_TRUE(session.Initialize({}));
+    recorder->QueueInput(session.Context().SessionId(), 1,
+                         editor::ui::StableUiNodeId("gameplay.actor.7.2"),
+                         true, editor::ui::UiActionKind::Select);
+
+    gameplay::editor::ActorOutlinerView view(model);
+    auto frame = session.Frame({});
+    {
+        auto window = session.Context().Window({.id = 1, .label = "World Outliner"});
+        view.Draw(session.Context());
+    }
+    EXPECT_TRUE(frame.End().complete);
+    ASSERT_TRUE(model.GetSelection().has_value());
+    EXPECT_EQ(*model.GetSelection(), (gameplay::ActorHandle{7, 2}));
+}
+
+TEST(ActorInspectorViewTest, EditsReflectedPropertiesThroughNeutralControls)
+{
+    using namespace kpengine;
+    const gameplay::ActorHandle actor{7, 2};
+    auto snapshot = MakeSnapshot(actor);
+    gameplay::ComponentEditorSnapshot component;
+    component.component = {3};
+    component.type = {42};
+    component.properties.push_back(MakeValue(reflection::ReflectionValue{true}));
+    snapshot->actors.front().components.push_back(std::move(component));
+
+    SnapshotSource source;
+    source.snapshot = snapshot;
+    EditSink sink;
+    TestCatalog catalog;
+    editor::ActorEditorModel model(&catalog, &source, &sink);
+    model.BeginFrame();
+    ASSERT_TRUE(model.SelectActor(actor));
+
+    auto backend = std::make_unique<editor::ui::UiRecordingBackend>();
+    auto *const recorder = backend.get();
+    editor::ui::UiSession session(std::move(backend));
+    ASSERT_TRUE(session.Initialize({}));
+    recorder->QueueInput(session.Context().SessionId(), 1,
+        editor::ui::StableUiNodeId("gameplay.inspector.7.2.3.1"),
+        false, editor::ui::UiActionKind::Toggle);
+
+    gameplay::editor::ActorInspectorView view(model);
+    auto frame = session.Frame({});
+    {
+        auto window = session.Context().Window({.id = 1, .label = "Actor Inspector"});
+        EXPECT_FALSE(view.Draw(session.Context()));
+    }
+    EXPECT_TRUE(frame.End().complete);
+    ASSERT_EQ(sink.commands.size(), 1U);
+    EXPECT_EQ(sink.commands.front().value.TryGet<bool>() != nullptr, true);
+    EXPECT_FALSE(*sink.commands.front().value.TryGet<bool>());
+}
+
+TEST(ActorInspectorViewTest, PropertyControlIdIncludesActorComponentAndReflectionProperty)
+{
+    using namespace kpengine;
+    const std::string id = gameplay::editor::MakeActorInspectorPropertyControlId(
+        gameplay::ActorHandle{7, 2}, gameplay::ComponentInstanceId{3},
+        reflection::ReflectionPropertyId{1});
+
+    EXPECT_EQ(id, "gameplay.inspector.7.2.3.1");
+    EXPECT_NE(id, gameplay::editor::MakeActorInspectorPropertyControlId(
+        gameplay::ActorHandle{7, 3}, gameplay::ComponentInstanceId{3},
+        reflection::ReflectionPropertyId{1}));
+    EXPECT_NE(id, gameplay::editor::MakeActorInspectorPropertyControlId(
+        gameplay::ActorHandle{7, 2}, gameplay::ComponentInstanceId{4},
+        reflection::ReflectionPropertyId{1}));
+}
+
+TEST(ActorInspectorViewTest, ReportsActiveNumericEditForCameraInputOwnership)
+{
+    using namespace kpengine;
+    const gameplay::ActorHandle actor{7, 2};
+    auto snapshot = MakeSnapshot(actor);
+    gameplay::ComponentEditorSnapshot component;
+    component.component = {3};
+    component.type = {42};
+    component.properties.push_back(MakeValue(reflection::ReflectionValue{1.0}));
+    snapshot->actors.front().components.push_back(std::move(component));
+
+    SnapshotSource source;
+    source.snapshot = snapshot;
+    EditSink sink;
+    TestCatalog catalog;
+    catalog.property.value_type = reflection::ReflectionValueType::FloatingPoint;
+    catalog.property.metadata.minimum = 0.0;
+    catalog.property.metadata.maximum = 5.0;
+    catalog.property.metadata.step = 0.1;
+    editor::ActorEditorModel model(&catalog, &source, &sink);
+    model.BeginFrame();
+    ASSERT_TRUE(model.SelectActor(actor));
+
+    auto backend = std::make_unique<editor::ui::UiRecordingBackend>();
+    auto *const recorder = backend.get();
+    editor::ui::UiSession session(std::move(backend));
+    ASSERT_TRUE(session.Initialize({}));
+    recorder->QueueInput(session.Context().SessionId(), 1,
+        editor::ui::StableUiNodeId("gameplay.inspector.7.2.3.1"),
+        2.5, editor::ui::UiActionKind::Commit);
+
+    gameplay::editor::ActorInspectorView view(model);
+    auto frame = session.Frame({});
+    {
+        auto window = session.Context().Window({.id = 1, .label = "Actor Inspector"});
+        EXPECT_TRUE(view.Draw(session.Context()));
+    }
+    EXPECT_TRUE(frame.End().complete);
+    ASSERT_EQ(sink.commands.size(), 1U);
+    ASSERT_NE(sink.commands.front().value.TryGet<double>(), nullptr);
+    EXPECT_DOUBLE_EQ(*sink.commands.front().value.TryGet<double>(), 2.5);
 }

@@ -15,7 +15,7 @@
 #include "module/audio/audio_player_controller.h"
 #include "audio_player_theme.h"
 #include "audio_preview_widget.h"
-#include "editor/asset/editor_asset_file_dialog.h"
+#include "editor/platform/editor_file_dialog.h"
 #include "editor/ui/api/editor_ui/ui_backend.h"
 #include "editor/ui/editor_ui_session_commands.h"
 #include "editor/ui/host/editor_ui_host.h"

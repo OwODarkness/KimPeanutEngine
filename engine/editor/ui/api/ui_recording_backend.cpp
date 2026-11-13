@@ -36,6 +36,7 @@ namespace kpengine::editor::ui
         operations_.clear();
         pending_observations_.clear();
         window_open_ = false;
+        menu_parent_stack_.clear();
         parent_ = 0;
         in_frame_ = true;
     }
@@ -115,6 +116,44 @@ namespace kpengine::editor::ui
         operations_.push_back({UiOperation::Kind::EndTabItem});
     }
 
+    bool UiRecordingBackend::BeginMenuBar(const UiControl &control)
+    {
+        operations_.push_back({UiOperation::Kind::BeginMenuBar, control});
+        menu_parent_stack_.push_back(parent_);
+        parent_ = control.id;
+        pending_observations_.push_back({session_, frame_, control.id, 0, control.role,
+            control.label, control.description, control.value, control.enabled,
+            control.disabled_reason});
+        return true;
+    }
+
+    void UiRecordingBackend::EndMenuBar()
+    {
+        operations_.push_back({UiOperation::Kind::EndMenuBar});
+        parent_ = menu_parent_stack_.back();
+        menu_parent_stack_.pop_back();
+    }
+
+    bool UiRecordingBackend::BeginMenu(const UiControl &control)
+    {
+        operations_.push_back({UiOperation::Kind::BeginMenu, control});
+        menu_parent_stack_.push_back(parent_);
+        UiNodeObservation observation{session_, frame_, control.id, parent_, control.role,
+            control.label, control.description, control.value, control.enabled,
+            control.disabled_reason};
+        observation.visible = true;
+        pending_observations_.push_back(std::move(observation));
+        parent_ = control.id;
+        return true;
+    }
+
+    void UiRecordingBackend::EndMenu()
+    {
+        operations_.push_back({UiOperation::Kind::EndMenu});
+        parent_ = menu_parent_stack_.back();
+        menu_parent_stack_.pop_back();
+    }
+
     void UiRecordingBackend::SetHostContainer(const UiControl &container)
     {
         if (!in_frame_ || container.id == 0)
@@ -148,9 +187,12 @@ namespace kpengine::editor::ui
             result.action = it->action;
             if (it->action == UiActionKind::Activate)
             {
-                if (control.role != UiRole::Button)
-                    throw std::logic_error("activate input requires a button control");
+                if (control.role != UiRole::Button &&
+                    control.role != UiRole::MenuItem &&
+                    !(control.role == UiRole::TextInput && control.text_submit_on_enter))
+                    throw std::logic_error("activate input requires an activatable control");
                 result.activated = true;
+                result.changed = result.value != control.value;
             }
             else if (it->action == UiActionKind::Toggle)
             {
@@ -191,6 +233,7 @@ namespace kpengine::editor::ui
             {
                 result.changed = result.value != control.value;
             }
+            result.active = result.changed || result.committed;
             input_.erase(it);
             break;
         }
@@ -202,6 +245,7 @@ namespace kpengine::editor::ui
         observation.role = control.role;
         observation.label = control.label;
         observation.description = control.description;
+        observation.hint = control.hint;
         if (control.role != UiRole::Button) observation.value = result.value;
         observation.enabled = control.enabled;
         observation.disabled_reason = control.disabled_reason;
@@ -214,7 +258,7 @@ namespace kpengine::editor::ui
         observation.step = control.step;
         observation.choices = control.choices;
         observation.style_id = control.style_id;
-        if (control.role == UiRole::Selectable)
+        if (control.role == UiRole::Selectable || control.role == UiRole::MenuItem)
             observation.selected = std::get<bool>(control.value);
         if (const auto bounds = fixture_bounds_.find(control.id); bounds != fixture_bounds_.end())
         {
@@ -267,6 +311,20 @@ namespace kpengine::editor::ui
         return result;
     }
 
+    UiCanvasResult UiRecordingBackend::CanvasInteractive(
+        const UiControl &control, const UiVec2 size,
+        const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build)
+    {
+        UiCanvasResult input{};
+        if (const auto bounds = fixture_bounds_.find(control.id); bounds != fixture_bounds_.end())
+        {
+            input.bounds = bounds->second;
+            input.geometry = UiGeometryProvenance::TestFixture;
+        }
+        const std::vector<UiCanvasPrimitive> primitives = build(input);
+        return Canvas(control, size, primitives);
+    }
+
     void UiRecordingBackend::Text(const std::string_view text)
     {
         if (!in_frame_)
@@ -309,6 +367,7 @@ namespace kpengine::editor::ui
         window_open_ = false;
         parent_ = 0;
         pending_observations_.clear();
+        menu_parent_stack_.clear();
     }
 
     void UiRecordingBackend::Shutdown() noexcept

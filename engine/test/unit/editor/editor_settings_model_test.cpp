@@ -1,9 +1,30 @@
 #include "editor_settings_model.h"
+#include "settings_editor.h"
+#include "editor_ui/ui_recording_backend.h"
+#include "editor_ui/ui_session.h"
 
 #include <gtest/gtest.h>
 
+#include <memory>
+
 namespace kpengine::editor
 {
+    TEST(SettingsEditorTest, RunsInAStandaloneNeutralUiSession)
+    {
+        ui::UiSession session(std::make_unique<ui::UiRecordingBackend>());
+        ASSERT_TRUE(session.Initialize({}));
+        ASSERT_TRUE(session.BeginFrame({}));
+
+        SettingsEditor editor(nullptr);
+        editor.Update(true);
+        editor.RenderContent(session.Context());
+        const ui::UiFrameResult frame = session.EndFrame();
+
+        EXPECT_TRUE(frame.complete);
+        EXPECT_EQ(editor.RequestClose(), SettingsEditorCloseDecision::Accept);
+        session.Shutdown();
+    }
+
     namespace
     {
         class FakeSettingsAccess final : public settings::ISettingsEditorAccess

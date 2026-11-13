@@ -25,7 +25,6 @@ namespace
     using kpengine::editor::EditorToolRowModel;
     using kpengine::editor::EditorWindowVisibility;
     using kpengine::editor::kToolRowConsoleId;
-    using kpengine::editor::kToolRowLogId;
     using kpengine::editor::kToolRowViewportId;
     using kpengine::editor::ResolvePlacementDrop;
 
@@ -92,7 +91,7 @@ TEST(EditorWindowVisibilityTest, DefaultsClosedAndTracksExplicitState)
 TEST(EditorToolRowModelTest, RegistrationKeepsOrderAndResolvesIds)
 {
     EditorToolRowModel model;
-    EXPECT_EQ(model.AddEntry(kToolRowLogId, "Log", true), 0u);
+    EXPECT_EQ(model.AddEntry("log", "Log", true), 0u);
     EXPECT_EQ(model.AddEntry(kToolRowConsoleId, "Console", false), 1u);
 
     ASSERT_EQ(model.GetEntryCount(), 2u);
@@ -103,14 +102,14 @@ TEST(EditorToolRowModelTest, RegistrationKeepsOrderAndResolvesIds)
     EXPECT_EQ(model.IndexOf("console"), std::optional<std::size_t>{1u});
     EXPECT_EQ(model.IndexOf(kUnknownId), std::nullopt);
     EXPECT_EQ(model.FindEntry(kUnknownId), nullptr);
-    EXPECT_NE(model.FindEntry(kToolRowLogId), nullptr);
+    EXPECT_NE(model.FindEntry("log"), nullptr);
 }
 
 TEST(EditorToolRowModelTest, DuplicateIdIsRejected)
 {
     EditorToolRowModel model;
-    const std::size_t first = model.AddEntry(kToolRowLogId, "Log", true);
-    const std::size_t second = model.AddEntry(kToolRowLogId, "Log Again", true);
+    const std::size_t first = model.AddEntry("log", "Log", true);
+    const std::size_t second = model.AddEntry("log", "Log Again", true);
 
     EXPECT_EQ(first, second);
     EXPECT_EQ(model.GetEntryCount(), 1u);
@@ -121,7 +120,7 @@ TEST(EditorToolRowModelTest, DuplicateIdIsRejected)
 TEST(EditorToolRowModelTest, AnEntryStartsInTheBottomStripByDefault)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true);
+    model.AddEntry("log", "Log", true);
 
     // The bottom strip is where every panel started before docks existed, so it is the
     // default that keeps registration a one-liner.
@@ -133,11 +132,25 @@ TEST(EditorToolRowModelTest, StartingInSomethingThatIsNotADockFallsBackToTheStri
     // A bad dock is a wiring mistake. Falling back keeps registration total, which is
     // better than a panel that exists but is drawn nowhere.
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ProfileBar);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::ProfileBar);
     model.AddEntry(kToolRowConsoleId, "Console", true, EditorLayoutSlot::Count);
 
     EXPECT_EQ(model.GetDock(0), std::optional<EditorLayoutSlot>{EditorLayoutSlot::ToolRow});
     EXPECT_EQ(model.GetDock(1), std::optional<EditorLayoutSlot>{EditorLayoutSlot::ToolRow});
+}
+
+TEST(EditorToolRowModelTest, SettingsPanelCanStartAsAnIndependentFloatingWindow)
+{
+    EditorToolRowModel model;
+    model.AddEntry("settings", "Settings", false, std::nullopt);
+
+    ASSERT_EQ(model.GetEntryCount(), 1u);
+    EXPECT_FALSE(model.IsOpen(0));
+    EXPECT_EQ(model.GetDock(0), std::nullopt);
+
+    EXPECT_TRUE(model.ShowById("settings"));
+    EXPECT_TRUE(model.IsOpenById("settings"));
+    EXPECT_EQ(model.GetDockById("settings"), std::nullopt);
 }
 
 TEST(EditorToolRowModelTest, EntryAddressesAreStableAcrossRegistration)
@@ -283,10 +296,10 @@ TEST(EditorDockTest, MovingIntoADockJoinsItRatherThanReplacingItsMembers)
     // The rule that replaced ED3's "a drop never displaces a panel": a non-empty dock takes
     // the arrival as another tab, and nobody is evicted.
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     model.AddEntry(kToolRowViewportId, "Viewport", true, EditorLayoutSlot::Viewport);
 
-    ASSERT_TRUE(model.MoveToDockById(kToolRowLogId, EditorLayoutSlot::Viewport));
+    ASSERT_TRUE(model.MoveToDockById("log", EditorLayoutSlot::Viewport));
 
     EXPECT_EQ(IdsOf(model, model.GetDockMembers(EditorLayoutSlot::Viewport)),
               (std::vector<std::string>{"log", "viewport"}));
@@ -349,7 +362,7 @@ TEST(EditorDockTest, MovingIsInertForAnUnknownIdOrAStaleIndex)
 TEST(EditorDockTest, FloatingTakesAPanelOutOfEveryDock)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
 
     ASSERT_TRUE(model.FloatPanel(0));
 
@@ -363,7 +376,7 @@ TEST(EditorDockTest, FloatingTakesAPanelOutOfEveryDock)
 TEST(EditorDockTest, FloatingOpensAClosedPanel)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", false, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", false, EditorLayoutSlot::ToolRow);
 
     ASSERT_TRUE(model.FloatPanel(0));
 
@@ -374,7 +387,7 @@ TEST(EditorDockTest, FloatingOpensAClosedPanel)
 TEST(EditorDockTest, FloatingAnAlreadyFloatingPanelChangesNothing)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     ASSERT_TRUE(model.FloatPanel(0));
     const std::uint64_t revision = model.GetPlacementRevision();
 
@@ -408,14 +421,14 @@ TEST(EditorToolRowModelTest, MenuAndDockShareOneState)
     // The requirement this pins: a View-menu toggle and the dock's own view must never
     // disagree, because they are the same value.
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true);
+    model.AddEntry("log", "Log", true);
 
-    model.ToggleOpenById(kToolRowLogId);
-    EXPECT_FALSE(model.IsOpenById(kToolRowLogId));
+    model.ToggleOpenById("log");
+    EXPECT_FALSE(model.IsOpenById("log"));
     EXPECT_FALSE(model.IsOpen(0));
 
-    model.ToggleOpenById(kToolRowLogId);
-    EXPECT_TRUE(model.IsOpenById(kToolRowLogId));
+    model.ToggleOpenById("log");
+    EXPECT_TRUE(model.IsOpenById("log"));
     EXPECT_TRUE(model.IsOpen(0));
 }
 
@@ -424,12 +437,12 @@ TEST(EditorToolRowModelTest, ShowInRowBringsAPanelHomeFromAnywhereUnlocked)
     // The View menu is always available and must always work: a panel that cannot be
     // brought back is a panel the user has lost.
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::Viewport);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::Viewport);
     ASSERT_FALSE(model.GetDockMembers(EditorLayoutSlot::ToolRow).size());
 
-    EXPECT_TRUE(model.ShowInRowById(kToolRowLogId));
+    EXPECT_TRUE(model.ShowInRowById("log"));
 
-    EXPECT_EQ(model.GetDockById(kToolRowLogId),
+    EXPECT_EQ(model.GetDockById("log"),
               std::optional<EditorLayoutSlot>{EditorLayoutSlot::ToolRow});
     EXPECT_EQ(model.GetActiveInDock(EditorLayoutSlot::ToolRow), std::optional<std::size_t>{0u});
 }
@@ -437,9 +450,9 @@ TEST(EditorToolRowModelTest, ShowInRowBringsAPanelHomeFromAnywhereUnlocked)
 TEST(EditorToolRowModelTest, ShowInRowReopensAClosedPanelAndBringsItToTheStrip)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", false, EditorLayoutSlot::Viewport);
+    model.AddEntry("log", "Log", false, EditorLayoutSlot::Viewport);
 
-    EXPECT_TRUE(model.ShowInRowById(kToolRowLogId));
+    EXPECT_TRUE(model.ShowInRowById("log"));
 
     EXPECT_TRUE(model.IsOpen(0));
     EXPECT_EQ(model.GetDock(0), std::optional<EditorLayoutSlot>{EditorLayoutSlot::ToolRow});
@@ -457,7 +470,7 @@ TEST(EditorToolRowModelTest, ShowInRowIsInertForAnUnknownId)
 TEST(EditorToolRowModelTest, ShowOpensAndActivatesAtTheCurrentDock)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::Viewport);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::Viewport);
     model.AddEntry(kToolRowConsoleId, "Console", false, EditorLayoutSlot::Viewport);
 
     EXPECT_TRUE(model.ShowById(kToolRowConsoleId));
@@ -471,28 +484,28 @@ TEST(EditorToolRowModelTest, ShowOpensAndActivatesAtTheCurrentDock)
 TEST(EditorToolRowModelTest, FocusRequestsTheFloatingWindowWithoutMovingIt)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     ASSERT_TRUE(model.FloatPanel(0));
 
-    EXPECT_TRUE(model.FocusById(kToolRowLogId));
+    EXPECT_TRUE(model.FocusById("log"));
     EXPECT_TRUE(model.ConsumeFocusRequest(0));
     EXPECT_FALSE(model.ConsumeFocusRequest(0));
-    EXPECT_EQ(model.GetDockById(kToolRowLogId), std::nullopt);
+    EXPECT_EQ(model.GetDockById("log"), std::nullopt);
 }
 
 TEST(EditorToolRowModelTest, FocusDoesNotOpenAClosedPanel)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", false, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", false, EditorLayoutSlot::ToolRow);
 
-    EXPECT_FALSE(model.FocusById(kToolRowLogId));
+    EXPECT_FALSE(model.FocusById("log"));
     EXPECT_FALSE(model.ConsumeFocusRequest(0));
 }
 
 TEST(EditorLockTest, DockLockBelongsToTheRowContainerNotToOneTab)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::Viewport);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::Viewport);
     model.AddEntry(kToolRowConsoleId, "Console", true, EditorLayoutSlot::Viewport);
 
     model.SetDockLocked(EditorLayoutSlot::Viewport, true);
@@ -511,7 +524,7 @@ TEST(EditorLockTest, DockLockBelongsToTheRowContainerNotToOneTab)
 TEST(EditorLockTest, FloatingPanelsKeepIndependentWindowLocks)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::Viewport);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::Viewport);
     ASSERT_TRUE(model.FloatPanel(0));
 
     model.SetLocked(0, true);
@@ -525,12 +538,12 @@ TEST(EditorLockTest, ALockedPanelRefusesToBeMovedOrFloated)
     // The lock's whole job. It gates starting a drag and nothing else, so these two are
     // the only places it can be observed.
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     model.SetLocked(0, true);
     ASSERT_TRUE(model.IsLocked(0));
 
     EXPECT_FALSE(model.MoveToDock(0, EditorLayoutSlot::Viewport));
-    EXPECT_FALSE(model.MoveToDockById(kToolRowLogId, EditorLayoutSlot::Viewport));
+    EXPECT_FALSE(model.MoveToDockById("log", EditorLayoutSlot::Viewport));
     EXPECT_FALSE(model.FloatPanel(0));
 
     EXPECT_EQ(model.GetDock(0), std::optional<EditorLayoutSlot>{EditorLayoutSlot::ToolRow});
@@ -539,7 +552,7 @@ TEST(EditorLockTest, ALockedPanelRefusesToBeMovedOrFloated)
 TEST(EditorLockTest, UnlockingAllowsTheMoveAgain)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     model.SetLocked(0, true);
     ASSERT_FALSE(model.MoveToDock(0, EditorLayoutSlot::Viewport));
 
@@ -552,14 +565,14 @@ TEST(EditorLockTest, UnlockingAllowsTheMoveAgain)
 TEST(EditorLockTest, TogglingByIdFlipsTheLock)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true);
-    ASSERT_FALSE(model.IsLockedById(kToolRowLogId));
+    model.AddEntry("log", "Log", true);
+    ASSERT_FALSE(model.IsLockedById("log"));
 
-    model.ToggleLockedById(kToolRowLogId);
-    EXPECT_TRUE(model.IsLockedById(kToolRowLogId));
+    model.ToggleLockedById("log");
+    EXPECT_TRUE(model.IsLockedById("log"));
 
-    model.ToggleLockedById(kToolRowLogId);
-    EXPECT_FALSE(model.IsLockedById(kToolRowLogId));
+    model.ToggleLockedById("log");
+    EXPECT_FALSE(model.IsLockedById("log"));
 
     model.ToggleLockedById(kUnknownId);
     EXPECT_EQ(model.GetEntryCount(), 1u);
@@ -570,11 +583,11 @@ TEST(EditorLockTest, ShowInRowIgnoresTheLockBecauseItIsNotADrag)
     // Otherwise locking a panel while it floats would lose it: nothing else can bring it
     // home, and the lock would be a way to destroy a panel by accident.
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::Viewport);
-    model.SetLockedById(kToolRowLogId, true);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::Viewport);
+    model.SetLockedById("log", true);
     ASSERT_FALSE(model.MoveToDock(0, EditorLayoutSlot::ToolRow));
 
-    EXPECT_TRUE(model.ShowInRowById(kToolRowLogId));
+    EXPECT_TRUE(model.ShowInRowById("log"));
 
     EXPECT_EQ(model.GetDock(0), std::optional<EditorLayoutSlot>{EditorLayoutSlot::ToolRow});
     EXPECT_TRUE(model.IsLocked(0)) << "and it stays locked";
@@ -583,7 +596,7 @@ TEST(EditorLockTest, ShowInRowIgnoresTheLockBecauseItIsNotADrag)
 TEST(EditorLockTest, OutOfRangeAndUnknownLocksAreSafe)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true);
+    model.AddEntry("log", "Log", true);
 
     EXPECT_FALSE(model.IsLocked(99));
     EXPECT_FALSE(model.IsLockedById(kUnknownId));
@@ -599,7 +612,7 @@ TEST(EditorToolRowModelTest, TheRevisionBumpsOnPlacementAndLockChangesOnly)
     // This decides whether the layout file is rewritten, so a false positive is a write on
     // every cancelled drag and a false negative loses the arrangement.
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     model.AddEntry(kToolRowConsoleId, "Console", false, EditorLayoutSlot::ToolRow);
     const std::uint64_t baseline = model.GetPlacementRevision();
 
@@ -635,7 +648,7 @@ TEST(EditorToolRowModelTest, TheRevisionBumpsOnPlacementAndLockChangesOnly)
 TEST(EditorToolRowModelTest, ClearDropsEveryPlacementAndLock)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::Viewport);
+    model.AddEntry("log", "Log", true, EditorLayoutSlot::Viewport);
     model.SetLocked(0, true);
 
     model.Clear();
@@ -652,7 +665,7 @@ TEST(EditorToolRowModelTest, ClearDropsEveryPlacementAndLock)
 TEST(EditorToolRowModelTest, OutOfRangeIndicesAreSafe)
 {
     EditorToolRowModel model;
-    model.AddEntry(kToolRowLogId, "Log", true);
+    model.AddEntry("log", "Log", true);
 
     EXPECT_EQ(model.GetEntry(99), nullptr);
     EXPECT_FALSE(model.IsOpen(99));

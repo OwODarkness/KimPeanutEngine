@@ -14,8 +14,6 @@
 #include "editor/platform/editor_imgui_wsi.h"
 #include "editor/ui/api/ui_imgui_inline_backend_internal.h"
 #include "editor/ui/editor_theme.h"
-#include "editor/settings/editor_settings.h"
-#include "config/path.h"
 
 namespace kpengine::editor
 {
@@ -39,13 +37,7 @@ namespace kpengine::editor
             imgui_context_created_ = true;
             code_font_ = ApplyCodexTheme();
             CreateBackends(info);
-            LogColor background = info.background_color.value_or(EditorSettings{}.background_color);
-            if (!info.background_color)
-            {
-                try { background = ReadEditorSettings(GetSettingsPath()).background_color; }
-                catch (...) {}
-            }
-            renderer_->SetBackgroundColor(background);
+            renderer_->SetBackgroundColor(info.background_color.value_or(ui::UiColor{}));
 
             ui_session_ = std::make_unique<ui::UiSession>(ui::CreateImGuiInlineBackend(
                 code_font_, [this](const ui::UiImageId id, const ui::UiRect bounds,
@@ -347,13 +339,24 @@ namespace kpengine::editor
         bloom_shader_data_configured_ = true;
     }
 
-    void EditorUiHost::RegisterRenderTargetImage(
+    void EditorUiHost::SetBackgroundColor(const ui::UiColor color)
+    {
+        if (renderer_ != nullptr)
+            renderer_->SetBackgroundColor(color);
+    }
+
+    bool EditorUiHost::RegisterRenderTargetImage(
         const ui::UiImageId id, const graphics::RenderTargetView &view)
     {
         if (id == 0)
             throw std::invalid_argument("editor UI image source requires a non-zero ID");
-        if (view.IsValid()) image_sources_.insert_or_assign(id, view);
-        else image_sources_.erase(id);
+        if (!view.IsValid() || renderer_ == nullptr)
+        {
+            image_sources_.erase(id);
+            return false;
+        }
+        image_sources_.insert_or_assign(id, view);
+        return true;
     }
 
     ui::UiContext &EditorUiHost::Context()

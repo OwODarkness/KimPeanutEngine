@@ -19,6 +19,7 @@
 #include "render/render_system.h"
 #include "render_asset_preparer.h"
 #include "settings/settings_registry.h"
+#include "settings/editor_presentation_settings.h"
 #include "runtime_camera_control.h"
 #include "gameplay/actor/actor_types.h"
 
@@ -109,6 +110,8 @@ namespace kpengine
                 settings::SettingsLayerOverrides overrides);
             settings::SettingsLayerOverrides GetSessionSettingsOverrides() const;
             settings::ISettingsEditorAccess *GetSettingsEditorAccess() noexcept;
+            settings::EditorPresentationSettingsSnapshot
+            GetEditorPresentationSettings() const;
             void PumpSettingsProviders();
             // Creates the traditional scene services. Standalone application
             // hosts deliberately leave this uncalled so they do not construct
@@ -277,6 +280,9 @@ namespace kpengine
             std::unique_ptr<settings::SettingsStore> project_settings_store_;
             std::unique_ptr<settings::SettingsStore> user_settings_store_;
             std::unique_ptr<settings::RuntimeSettingsEditorAccess> settings_editor_access_;
+            std::unique_ptr<settings::EditorPresentationSettingsProvider>
+                editor_presentation_settings_provider_;
+            settings::SettingsProviderRegistration editor_presentation_settings_registration_;
             std::unique_ptr<render::RenderSettingsProvider> render_settings_provider_;
             std::vector<settings::SettingsProviderRegistration>
                 render_settings_registrations_;

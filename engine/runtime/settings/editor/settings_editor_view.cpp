@@ -3,37 +3,17 @@
 #include "editor_ui/ui_backend.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <optional>
 #include <string>
-#include <vector>
+#include <type_traits>
+#include <unordered_set>
 
 namespace kpengine::editor
 {
     namespace
     {
-        const settings::ResolvedSettingsSection *FindResolved(
-            const settings::SettingsEditorSnapshot &snapshot, const std::string_view key)
-        {
-            const auto found = std::find_if(
-                snapshot.resolved.sections.begin(), snapshot.resolved.sections.end(),
-                [key](const settings::ResolvedSettingsSection &section)
-                {
-                    return section.key == key;
-                });
-            return found == snapshot.resolved.sections.end() ? nullptr : &*found;
-        }
-
-        const char *SourceLabel(const settings::SettingValueSource source)
-        {
-            switch (source)
-            {
-            case settings::SettingValueSource::CompiledDefault: return "Default";
-            case settings::SettingValueSource::Project: return "Project";
-            case settings::SettingValueSource::User: return "User";
-            case settings::SettingValueSource::Session: return "Session";
-            }
-            return "Unknown";
-        }
-
         const char *EditStateLabel(const EditorSettingsEditState state)
         {
             switch (state)
@@ -69,15 +49,44 @@ namespace kpengine::editor
             return false;
         }
 
-        const settings::ResolvedSettingValue *FindResolvedProperty(
-            const settings::SettingsEditorSnapshot &snapshot,
-            const std::string_view section_key, const std::string_view property_key)
+        using ColorChannels = std::array<const settings::SettingPropertyDefinition *, 4>;
+
+        std::optional<ColorChannels> FindColorChannels(
+            const settings::SettingsEditorSection &section, const std::string_view category)
         {
-            const auto *const section = FindResolved(snapshot, section_key);
-            if (section == nullptr)
-                return nullptr;
-            const auto property = section->properties.find(property_key);
-            return property == section->properties.end() ? nullptr : &property->second;
+            constexpr std::array<std::string_view, 4> suffixes{
+                "_red", "_green", "_blue", "_alpha"};
+            ColorChannels channels{};
+            for (const settings::SettingPropertyDefinition &property : section.properties)
+            {
+                if (property.metadata.semantic != reflection::ReflectionWidgetSemantic::Color ||
+                    property.metadata.category != category)
+                    continue;
+                for (std::size_t index = 0; index < suffixes.size(); ++index)
+                    if (property.key.ends_with(suffixes[index]))
+                        channels[index] = &property;
+            }
+            if (std::any_of(channels.begin(), channels.end(),
+                            [](const auto *property) { return property == nullptr; }))
+                return std::nullopt;
+            return channels;
+        }
+
+        std::optional<ui::UiColor> ReadColor(
+            const ColorChannels &channels, const EditorSettingsDraft &draft)
+        {
+            std::array<float, 4> values{};
+            for (std::size_t index = 0; index < channels.size(); ++index)
+            {
+                const auto found = draft.values.find(channels[index]->key);
+                if (found == draft.values.end())
+                    return std::nullopt;
+                const double *const value = found->second.TryGet<double>();
+                if (value == nullptr || !std::isfinite(*value) || *value < 0.0 || *value > 1.0)
+                    return std::nullopt;
+                values[index] = static_cast<float>(*value);
+            }
+            return ui::UiColor{values[0], values[1], values[2], values[3]};
         }
 
         bool SavePending(const SettingsEditorModel &model)
@@ -159,76 +168,103 @@ namespace kpengine::editor
         RenderCloseConfirmation(context);
         context.Text("Changes are drafts until you apply them. Saving is a separate action.",
                      ui::UiTextRole::Muted);
-        RenderNavigation(context, snapshot);
-
-        std::size_t matching_sections = 0;
-        for (const settings::SettingsEditorSection &section : snapshot.sections)
-            matching_sections += model_.MatchesSearch(section) ? 1u : 0u;
-
         if (snapshot.sections.empty())
         {
             context.WrappedText("No settings sections are registered.");
             return;
         }
-        if (matching_sections == 0)
-        {
-            context.WrappedText("No settings match this search.");
-            if (context.Button({.id = "settings.search.clear_empty", .label = "Clear search"})
-                    .activated)
-                model_.SetSearch({});
-            return;
-        }
 
-        const auto selected = std::find_if(
-            snapshot.sections.begin(), snapshot.sections.end(),
-            [this](const settings::SettingsEditorSection &section)
-            {
-                return section.key == model_.SelectedSection();
-            });
-        if (selected != snapshot.sections.end() && model_.MatchesSearch(*selected))
-            RenderSection(context, snapshot, *selected);
-        else
-            context.WrappedText("Choose a matching section from the navigation list.");
+        const ui::UiVec2 available = context.AvailableContent();
+        constexpr float reserved_height = 96.0F;
+        const float layout_height = std::max(120.0F, available.y - reserved_height);
+        constexpr ui::UiTableColumn columns[] = {
+            {"Settings", 230.0F}, {"Details", 0.0F}};
+        const settings::SettingsEditorSection *selected_section = nullptr;
+        context.Table("settings.layout", columns, layout_height, false,
+                      [this, &context, &snapshot, &selected_section]
+        {
+            context.TableRow();
+            context.TableColumn();
+            RenderNavigation(context, snapshot);
+            context.TableColumn();
+
+            const auto selected = std::find_if(
+                snapshot.sections.begin(), snapshot.sections.end(),
+                [this](const settings::SettingsEditorSection &section)
+                {
+                    return section.key == model_.SelectedSection();
+                });
+            selected_section = selected != snapshot.sections.end() &&
+                                       model_.MatchesSearch(*selected)
+                                   ? &*selected : nullptr;
+            if (selected_section == nullptr)
+                context.WrappedText(model_.Search().empty()
+                    ? "Choose a settings section from the list."
+                    : "No settings match this search.");
+            else
+                RenderSection(context, snapshot, *selected_section);
+        }, "Settings sections and details");
+        if (selected_section != nullptr)
+        {
+            if (EditorSettingsDraft *const draft = model_.Draft(selected_section->key))
+                RenderActions(context, *selected_section, snapshot, *draft);
+        }
     }
 
     void SettingsEditorView::RenderNavigation(
         ui::UiContext &context, const settings::SettingsEditorSnapshot &snapshot)
     {
         const auto search = context.TextInput(
-            {.id = "settings.search", .label = "Search", .hint = "Search settings…"},
+            {.id = "settings.search", .label = "Search", .hint = "Filter settings…"},
             model_.Search());
         if (search.changed)
             model_.SetSearch(search.value);
         if (!model_.Search().empty())
         {
-            context.SameLine();
             if (context.Button({.id = "settings.search.clear", .label = "Clear"}).activated)
                 model_.SetSearch({});
         }
 
-        std::vector<ui::UiChoice> choices;
+        std::size_t matching_sections = 0;
         for (const settings::SettingsEditorSection &section : snapshot.sections)
         {
             if (!model_.MatchesSearch(section))
                 continue;
-            choices.push_back({section.key, section.category + " / " + section.label,
-                               ui::UiValue{section.key}});
+            ++matching_sections;
         }
-        if (choices.empty())
+        if (matching_sections == 0)
+        {
+            context.Text("No matching settings sections.", ui::UiTextRole::Muted);
             return;
+        }
 
-        const bool selection_visible = std::any_of(
-            choices.begin(), choices.end(), [this](const ui::UiChoice &choice)
+        const bool selection_visible = std::any_of(snapshot.sections.begin(), snapshot.sections.end(),
+            [this](const settings::SettingsEditorSection &section)
             {
-                return choice.key == model_.SelectedSection();
+                return section.key == model_.SelectedSection() && model_.MatchesSearch(section);
             });
         if (!selection_visible)
-            model_.SelectSection(choices.front().key);
-        const std::string selected = model_.SelectedSection();
-        const auto choice = context.Combo<std::string>(
-            {.id = "settings.section", .label = "Section"}, selected, std::move(choices));
-        if (choice.changed)
-            model_.SelectSection(choice.value);
+        {
+            const auto first = std::find_if(snapshot.sections.begin(), snapshot.sections.end(),
+                [this](const settings::SettingsEditorSection &section)
+                {
+                    return model_.MatchesSearch(section);
+                });
+            if (first != snapshot.sections.end())
+                model_.SelectSection(first->key);
+        }
+
+        context.Section("SETTINGS");
+        for (const settings::SettingsEditorSection &section : snapshot.sections)
+        {
+            if (!model_.MatchesSearch(section))
+                continue;
+            const std::string label = section.category.empty()
+                ? section.label : section.category + " / " + section.label;
+            if (context.Selectable({.id = "settings.section." + section.key, .label = label},
+                                   section.key == model_.SelectedSection()).activated)
+                model_.SelectSection(section.key);
+        }
     }
 
     void SettingsEditorView::RenderSection(
@@ -263,61 +299,104 @@ namespace kpengine::editor
 
         RenderStatus(context, draft, section, snapshot);
 
-        const auto properties = [&]
+        context.Section("Properties");
+        const std::array<ui::UiTableColumn, 2> property_columns{{
+            {"Property", 220.0F}, {"Value", 0.0F}}};
+        context.Table("settings.properties", property_columns, 0.0F, false, [&]
         {
-            for (const settings::SettingPropertyDefinition &property : section.properties)
+          std::unordered_set<std::string> rendered_color_groups;
+          for (const settings::SettingPropertyDefinition &property : section.properties)
+          {
+            const std::string property_label = property.metadata.display_name.empty()
+                ? property.key : property.metadata.display_name;
+            if (property.metadata.semantic == reflection::ReflectionWidgetSemantic::Color &&
+                !property.metadata.category.empty())
             {
-                context.TableRow();
-                context.TableColumn();
-                context.WrappedText(property.metadata.display_name.empty()
-                                        ? property.key
-                                        : property.metadata.display_name);
-                context.TableColumn();
-                const auto value = draft->values.find(property.key);
-                if (value == draft->values.end())
+                const auto channels = FindColorChannels(section, property.metadata.category);
+                if (channels)
                 {
-                    context.Text("Unavailable: value is missing", ui::UiTextRole::Warning);
-                }
-                else
-                {
-                    const ui::UiEditResult edit = SettingsPropertyFieldsView::Draw(
-                        context, section.key, property, value->second,
-                        !draft->pending_request.has_value());
+                    if (!rendered_color_groups.insert(property.metadata.category).second)
+                        continue;
+                    const std::string row_id = "settings.color.row." + section.key + "." +
+                                               property.metadata.category;
+                    context.TableRow(row_id, false, property.metadata.category);
+                    context.TableColumn();
+                    context.Text(property.metadata.category);
+                    context.TableColumn();
+                    const auto color = ReadColor(*channels, *draft);
+                    if (!color)
+                    {
+                        context.Text("Unavailable color", ui::UiTextRole::Warning);
+                        continue;
+                    }
+                    const std::string id = "settings.color." + section.key + "." +
+                                           property.metadata.category;
+                    const auto edit = context.ColorPicker(
+                        {.id = id, .label = property.metadata.category,
+                         .description = "Edit normalized RGBA color",
+                         .enabled = !draft->pending_request.has_value(),
+                         .disabled_reason = "A settings request is pending",
+                         .show_label = false},
+                        *color);
                     if (edit.changed)
                     {
-                        reflection::ReflectionValue updated = value->second;
-                        std::visit([&updated](const auto &candidate) { updated = candidate; },
-                                   edit.value);
-                        (void)model_.SetValue(property.key, updated);
+                        const std::array<float, 4> values{
+                            edit.value.r, edit.value.g, edit.value.b, edit.value.a};
+                        for (std::size_t index = 0; index < channels->size(); ++index)
+                            (void)model_.SetValue(
+                                (*channels)[index]->key,
+                                reflection::ReflectionValue{static_cast<double>(values[index])});
                     }
+                    continue;
                 }
-                context.TableColumn();
-                const settings::ResolvedSettingValue *const resolved =
-                    FindResolvedProperty(snapshot, section.key, property.key);
-                context.Text(resolved != nullptr ? SourceLabel(resolved->source) : "Unknown",
-                             ui::UiTextRole::Muted);
             }
-        };
 
-        const ui::UiVec2 available = context.AvailableContent();
-        constexpr float reserved_height = 270.0F;
-        const float table_height = std::max(120.0F, available.y - reserved_height);
-        constexpr ui::UiTableColumn columns[] = {
-            {"Setting", 0.0F}, {"Value", 0.0F}, {"Source", 86.0F}};
-        context.Table("settings.properties", columns, table_height, true, properties);
+            const auto value = draft->values.find(property.key);
+            const std::string row_id = "settings.property.row." + section.key + "." +
+                                       property.key;
+            context.TableRow(row_id, false, property_label);
+            context.TableColumn();
+            context.Text(property_label);
+            context.TableColumn();
+            if (value == draft->values.end())
+            {
+                context.Text("Unavailable value", ui::UiTextRole::Warning);
+                continue;
+            }
+            const ui::UiEditResult edit = SettingsPropertyFieldsView::Draw(
+                context, section.key, property, value->second,
+                !draft->pending_request.has_value(), false);
+            if (edit.changed)
+            {
+                reflection::ReflectionValue updated = value->second;
+                std::visit([&updated](const auto &candidate)
+                {
+                    using Candidate = std::decay_t<decltype(candidate)>;
+                    if constexpr (!std::is_same_v<Candidate, ui::UiColor>)
+                        updated = candidate;
+                }, edit.value);
+                (void)model_.SetValue(property.key, updated);
+            }
+          }
+        }, "Properties");
+    }
 
-        const bool pending = draft->pending_request.has_value();
+    void SettingsEditorView::RenderActions(
+        ui::UiContext &context, const settings::SettingsEditorSection &section,
+        const settings::SettingsEditorSnapshot &snapshot, EditorSettingsDraft &draft)
+    {
+        const bool pending = draft.pending_request.has_value();
         const bool provider_missing = section.apply_policy == settings::SettingApplyPolicy::Live &&
             (!snapshot.provider_available.contains(section.key) ||
              !snapshot.provider_available.at(section.key));
-        const bool has_changes = DraftHasChanges(*draft);
+        const bool has_changes = DraftHasChanges(draft);
         if (context.Button({.id = "settings.apply", .label = "Apply",
                             .enabled = !pending && !provider_missing && has_changes &&
-                                       draft->state != EditorSettingsEditState::Conflict})
+                                       draft.state != EditorSettingsEditState::Conflict})
                 .activated)
             (void)model_.Apply(*access_, section.key);
 
-        if (draft->state == EditorSettingsEditState::Conflict)
+        if (draft.state == EditorSettingsEditState::Conflict)
         {
             context.SameLine();
             if (context.Button({.id = "settings.rebase", .label = "Rebase draft"}).activated)

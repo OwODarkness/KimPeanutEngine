@@ -34,7 +34,6 @@ namespace kpengine::editor
     inline constexpr const char *kToolRowCameraSettingsId = "camera_settings";
     inline constexpr const char *kToolRowDebugViewerId = "debug_viewer";
     inline constexpr const char *kToolRowGpuProfilerId = "gpu_profiler";
-    inline constexpr const char *kToolRowLogId = "log";
     inline constexpr const char *kToolRowConsoleId = "console";
     inline constexpr const char *kToolRowAssetBrowserId = "asset_browser";
 
@@ -103,7 +102,8 @@ namespace kpengine::editor
         // registration can never produce two entries with one id. The default dock is the
         // bottom strip, which is where every panel started before docks existed.
         std::size_t AddEntry(std::string id, std::string title, bool open = true,
-                             EditorLayoutSlot dock = EditorLayoutSlot::ToolRow);
+                             std::optional<EditorLayoutSlot> dock =
+                                 EditorLayoutSlot::ToolRow);
 
         // Drops every entry. Used when the workspace is rebuilt, so the model cannot
         // inherit stale visibility or placement from a torn-down tree.

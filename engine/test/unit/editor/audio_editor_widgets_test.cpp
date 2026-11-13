@@ -31,6 +31,15 @@ namespace kpengine::audio_editor
                 enabled = control.enabled;
                 return {.pressed = true, .normalized_pointer = pointer};
             }
+            UiCanvasResult CanvasInteractive(
+                const UiControl &control, UiVec2 size,
+                const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build)
+                override
+            {
+                const UiCanvasResult input = Canvas(control, size, {});
+                (void)build(input);
+                return input;
+            }
             UiFrameResult EndFrame(const std::uint64_t frame) override { return {frame, true}; }
             void AbortFrame() noexcept override {}
             void Shutdown() noexcept override {}

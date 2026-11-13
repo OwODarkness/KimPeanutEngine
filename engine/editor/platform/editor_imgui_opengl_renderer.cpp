@@ -120,7 +120,7 @@ namespace kpengine::editor
         }
     }
 
-    void EditorImguiOpenglRenderer::SetBackgroundColor(const LogColor &color)
+    void EditorImguiOpenglRenderer::SetBackgroundColor(const ui::UiColor &color)
     {
         background_color_ = color;
         rhi_renderer_.SetBackgroundColor(color);

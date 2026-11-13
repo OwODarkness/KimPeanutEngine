@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "editor/asset/asset_browser_model.h"
+#include "runtime/asset/editor/asset_browser_model.h"
 
 // The browser model is ImGui-free AND Asset-library-free by design: this target compiles
 // the model source directly and links only KP::GoogleTest, so an accidental dependency on

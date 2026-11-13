@@ -26,6 +26,10 @@ namespace kpengine::editor
         void RenderSection(ui::UiContext &context,
                            const settings::SettingsEditorSnapshot &snapshot,
                            const settings::SettingsEditorSection &section);
+        void RenderActions(ui::UiContext &context,
+                           const settings::SettingsEditorSection &section,
+                           const settings::SettingsEditorSnapshot &snapshot,
+                           EditorSettingsDraft &draft);
         void RenderCloseConfirmation(ui::UiContext &context);
         void RenderStatus(ui::UiContext &context, const EditorSettingsDraft *draft,
                           const settings::SettingsEditorSection &section,

@@ -19,11 +19,31 @@ At review baseline, the inventory separated 10 removable file groups from live t
 
 ## Findings
 
-### P1 · Viewport capture can outlive panel visibility · Open
+### Execution update — 2026-11-12
 
-The viewport enters capture on a right click and releases it in its visible draw path or destructor. It is a child of a generic `EditorWindowComponent`. The host sends visibility updates to the panel wrapper, whose update does not propagate to children. Deactivating or closing the viewport without destroying it therefore skips the viewport's release path. Runtime also uses this capture flag to enable its scene input context, so the problem can affect game-side camera input as well as the cursor. This is a statically traced path. Reproduce with capture active, then switch the active dock member or close the viewport and inspect both capture states. [Viewport capture and teardown](../../../engine/editor/ui/component/editor_viewport_component.cpp#L62), [viewport construction](../../../engine/editor/ui/editor_ui.cpp#L695), [host update](../../../engine/editor/ui/component/editor_tool_row_component.cpp#L125), [window update and child drawing](../../../engine/editor/ui/component/editor_window_component.cpp#L114), [Runtime capture sink](../../../engine/runtime/runtime_global_context.cpp#L1435).
+The viewport visibility path now propagates the workspace's effective visible
+state through `EditorWindowComponent` to child content. The viewport drops
+camera capture when its host marks it hidden. `EditorWorkspace::AddPanel` also
+accepts an optional update callback and invokes it for each registered panel,
+including closed or inactive panels, so hidden upkeep is available to the next
+SceneEditor host migration. The lifecycle and workspace recording contracts
+were built and their exact CTest selections passed. Focus-loss and visible
+capture behavior remain unverified.
 
-Make the SceneEditor viewport content own capture release on visibility loss and teardown. Keep the existing camera and selection sinks, gizmo priority and `BuildSceneRay`. Verify close, tab switch, invalid or zero-sized image, focus loss, reopening and workspace teardown. A centered letterboxed image must supply the same rectangle to image drawing, gizmo hit testing and normalized pick coordinates.
+The current `EditorWorkspace` exposes closed registered panels in its Workspace
+Settings area, providing a reopen route for Audio Player; SceneEditor's View
+menu already derives reopen entries from registered panel IDs. Verify both in
+a visible session before closing the review finding. SceneEditor itself still
+uses the legacy `EditorToolRowComponent` and remains an open migration item.
+
+### P1 · Viewport capture can outlive panel visibility · Resolved in code; visible validation pending
+
+The viewport now releases camera capture when its panel becomes hidden, the
+application loses focus, the image or render target becomes invalid, or the
+component is destroyed. The fitted image rectangle is shared by rendering,
+gizmo hit testing and scene picking. Recording and headless ImGui contracts
+cover image registration, panel lifecycle and current Canvas input. A visible
+SceneEditor interaction check is still required before accepting this finding.
 
 ### P1 · Audio Player close controls can make panes unreachable · Open
 
@@ -63,11 +83,11 @@ still requests an `ImTextureID` through the native renderer and implements its
 own aspect fit. Use the existing opaque image route after verifying Canvas
 input as described below. Render still supplies target extent and scene rays.
 SceneEditor maps the fitted image rectangle to pick, capture and gizmo intents.
-[Camera view](../../../engine/editor/ui/component/editor_camera_settings_component.cpp#L15), [viewport image and input](../../../engine/editor/ui/component/editor_viewport_component.cpp#L81).
+[Camera view](../../../engine/editor/scene/scene_camera_settings_view.cpp), [viewport image and input](../../../engine/editor/scene/scene_viewport_view.cpp#L73).
 
 ### P2 · Loading tools, menu actions and native host chrome remain mixed · Open
 
-- Loading and Startup Profiler are constructed in `BuildLoadingTree` and cleared after promotion. Keep the loading surface and its model/projection with startup presentation, and place the profiler with the startup/metrics editor adapter. Both currently read the injected snapshot independently. A single frame snapshot at the loading composition boundary can keep the two views consistent. Keep the existing tested snapshot conversion and icosahedron projection local to loading. Preserve partial progress, failure display, CPU-only logo/geometry inputs and the loading/glow path before SceneEditor exists. Reuse Editor icon loading only if it resolves the same intended artwork. [Loading tree](../../../engine/editor/ui/editor_ui.cpp#L1167), [promotion](../../../engine/editor/ui/editor_ui.cpp#L923), [loading draw](../../../engine/editor/ui/component/editor_loading_component.cpp#L303), [startup profiler](../../../engine/editor/ui/component/editor_startup_profiler_component.cpp#L173).
+- Loading and Startup Profiler are constructed in `BuildLoadingTree` and cleared after promotion. Loading drawing, model projection and icosahedron geometry now live in `engine/editor/startup/EditorStartupLib`; the startup view uses neutral Canvas and reuses `EditorIconCatalog` CPU pixels. Editor composition caches one `StartupSnapshot` per UI frame for both Loading and Startup Profiler. Preserve partial progress, failure display and the loading/glow path before SceneEditor exists. The profiler's legacy window is still a compatibility host until startup workspace ownership is migrated. Visual startup sizing and bloom remain unverified. [Loading tree](../../../engine/editor/ui/editor_ui.cpp#L1398), [loading view](../../../engine/editor/startup/startup_loading_view.cpp), [startup profiler](../../../engine/editor/startup/startup_profiler_view.cpp).
 - The live menu renderer is `EditorMainMenuBarComponent`. `BuildMenuBar` creates Settings, captures screenshots through the Runtime service, toggles glow and builds View entries from the dock model. Move action wiring to composition, reuse workspace intents for visibility and keep menu mechanics in the neutral UI/backend. Preserve the main menu work-area inset, current dynamic check state and each registered tool's reopen route. Keep the screenshot service and Settings close/update behavior with their existing owners. [Menu construction](../../../engine/editor/ui/editor_ui.cpp#L347), [menu renderer](../../../engine/editor/ui/component/editor_menubar_component.cpp#L21), [neutral Settings window](../../../engine/editor/settings/editor_settings_window.cpp#L27).
 - `EditorUIComponent` includes ImGui despite exposing only render methods. `EditorWindowConfig::extra_flags` carries toolkit flags, and `EditorPanelContent` still has a parameterless draw fallback. `EditorWindowComponent` serves as a panel body, floating host and child tree. The viewport is the sole live `EditorWindowComponent::AddComponent` consumer found. Migrate the live descendants before removing the base/tree. Keep visibility, deferred close and hidden update as first-class lifecycle behavior. `InitializeViewer` and `GetCodeFont` have no in-tree callers in this snapshot. `DrawRenderTarget` has an internal image-resolver caller and can become private when its callers remain internal. [Component base](../../../engine/editor/ui/component/editor_ui_component.h), [window contract](../../../engine/editor/ui/component/editor_window_component.h#L23), [panel content](../../../engine/editor/ui/component/editor_panel_content.h#L17), [image resolver](../../../engine/editor/ui/editor_ui.cpp#L240), [legacy public methods](../../../engine/editor/ui/editor_ui.h#L131).
 
@@ -81,10 +101,10 @@ Stems refer to the `.h` and `.cpp` where both exist. References were checked by 
 | `editor_text_component`, `editor_tooltip_component` | Compiled; Tooltip includes Text. No consumer outside this group | Removed together 2026-11-11. Preserve any future tooltip need as a neutral capability with a real caller. |
 | `editor_container_component` | Compiled; no consumer; empty container underflows in `Render()` | Removed 2026-11-11; ED1 uses the live tool-row host. |
 | `editor_camera_component`, `editor_scene_component`, `editor_drag_component`, `editor_slider_component` | Header-only, no include or symbol consumer located | Removed 2026-11-11 after reference audit. The live Camera Settings and Viewport are separate files. |
-| `editor_camera_settings_component`, `editor_viewport_component` | `EditorUI::BuildCameraSettingsPanel` and `BuildViewportPanel` | Migrate to SceneEditor with current Runtime intent sinks. |
+| `editor_camera_settings_component`, `editor_viewport_component` | `EditorUI::BuildCameraSettingsPanel` and `BuildViewportPanel` | Camera Settings, Viewport input/picking and Transform Gizmo now live in `engine/editor/scene/SceneEditorLib`; the Editor components are thin legacy window hosts. SceneEditor workspace composition and visible validation remain open. |
 | `editor_console_component` | `EditorUI::BuildConsolePanel`; hidden update via tool row | Migrate to `CommandEditor`, preserving input and completion lifetime. |
 | `editor_debug_viewer_component`, `editor_gpu_profiler_component` | `EditorUI::BuildDebugViewerPanel` and `BuildGpuProfilerPanel` | Moved 2026-11-11 into `engine/runtime/render/editor/` under `RenderEditor`. SceneEditor injects frame-loop/UI timings and the Debug Viewer's host image registration; visibility still controls diagnostic-view demand. |
-| `editor_loading_component`, `editor_loading_view_model`, `editor_loading_icosahedron` | Loading tree, view-model and topology tests | Keep together under startup presentation. Neutralize drawing while retaining the existing value conversion and geometry. |
+| `editor_loading_component`, `editor_loading_view_model`, `editor_loading_icosahedron` | Loading tree, view-model and topology tests | Loading view/model/icosahedron moved to `engine/editor/startup/EditorStartupLib`; neutral Canvas preserves the loading presentation and bloom sources. Frame snapshot is shared with Startup Profiler. Visual startup acceptance remains open. |
 | `editor_startup_profiler_component` | Loading tree's auxiliary window | Move to startup metrics editor presentation. Preserve its visibility before promotion. |
 | `editor_menubar_component` | SceneEditor main menu. The tool row has its own native tab popup. | Keep live menu behavior through the neutral backend. The unimplemented `EditorMenuComponent` type and unused `AddMenu` method are removable independently. |
 | `editor_layout_model`, `editor_layout_rect`, `editor_tool_row_model` | SceneEditor, Audio workspace, layout persistence and model tests | Retain headless models in the workspace owner. Move scene IDs and preset construction to composition. `ResetToCompactViewerDefault` has no caller found and can be retired after checking persisted layout compatibility. |
@@ -100,8 +120,8 @@ The Audio mixer component already removed in the current worktree is excluded fr
 | Current owner and evidence | Proposed disposition | Behavior to preserve |
 |---|---|---|
 | `editor/profile` status bar and `CreateEditorProfileMetrics`, shared by SceneEditor and Audio Player | Keep the generic metric views and history in `editor/profile`. Move the footer drawing to neutral UI and give the workspace its height through composition. Bind Engine FPS, Render metrics and platform memory inputs in the existing composition-side factory. | The footer serves several domains and is distinct from the Render-owned GPU Profiler. Preserve metric history and optional GPU samples. [Metric factory](../../../engine/editor/profile/editor_profile_metrics.cpp#L14), [SceneEditor caller](../../../engine/editor/ui/editor_ui.cpp#L911), [Audio caller](../../../engine/module/audio/editor/audio_player_editor.cpp#L155) |
-| Loading view, icosahedron, view model and Startup Profiler | Place the four groups together in Editor startup presentation, proposed `engine/editor/startup/`. Inject Runtime's `StartupSnapshot` and memory sampling at construction. | Startup Profiler consumes asset-load phases and process memory. Both surfaces must work before SceneEditor promotion. [Startup assembly](../../../engine/editor/ui/editor_ui.cpp#L1167), [Startup Profiler](../../../engine/editor/ui/component/editor_startup_profiler_component.cpp#L173) |
-| `editor/gizmo/transform_gizmo` and the viewport | Place the gizmo with the viewport and camera settings in `engine/editor/scene/`. Keep projection, axis picking and drag policy there, and map drawing and pointer events through UI. | Preserve shared Actor selection/edit intent, one fitted image rectangle and capture release. [Gizmo render and interaction](../../../engine/editor/gizmo/transform_gizmo.cpp#L250), [viewport construction](../../../engine/editor/ui/editor_ui.cpp#L695) |
+| Loading view, icosahedron, view model and Startup Profiler | Both views and geometry now live in `engine/editor/startup/EditorStartupLib`; Loading uses neutral Canvas, and Editor composition provides one cached `StartupSnapshot` per frame. The profiler's old window component remains a compatibility host pending startup workspace ownership. | Both surfaces work before SceneEditor promotion. Recording Backend contracts cover profiler controls and animated Canvas/bloom primitives; visual sizing and lifecycle remain open. [Startup assembly](../../../engine/editor/ui/editor_ui.cpp#L1398), [Loading view](../../../engine/editor/startup/startup_loading_view.cpp), [Startup Profiler](../../../engine/editor/startup/startup_profiler_view.cpp) |
+| `editor/gizmo/transform_gizmo` and the viewport | Both now live in `SceneEditorLib`; the legacy viewport component delegates to the SceneEditor view. | Preserve shared Actor selection/edit intent, one fitted image rectangle and capture release. [Camera view](../../../engine/editor/scene/scene_camera_settings_view.cpp), [Gizmo render and interaction](../../../engine/editor/scene/scene_transform_gizmo.cpp), [viewport host](../../../engine/editor/ui/component/editor_viewport_component.cpp) |
 | `editor/actor` outliner, inspector, property view and shared model | Place the tools and model in `engine/runtime/gameplay/editor/` under the planned `GameplayEditor` target. SceneEditor owns the shared model instance and routes viewport selection to it. Keep the Runtime gameplay bridge UI-free. | Preserve outliner/inspector/gizmo sharing, revision checks and transform commits. Inspect numeric drag capture in the inspector during the same migration. [Actor source list](../../../engine/editor/actor/CMakeLists.txt), [Actor composition](../../../engine/editor/ui/editor_ui.cpp#L713), [inspector capture interface](../../../engine/editor/actor/editor_actor_inspector_component.h#L33) |
 | `editor/asset` browser/reference models and views | Move the tools to `engine/runtime/asset/editor/` under the planned `AssetEditor` target. Keep catalog access behind the existing snapshot source. | Preserve shared browser/reference selection, explicit refresh and reference export. [Asset source list](../../../engine/editor/asset/CMakeLists.txt), [browser/reference wiring](../../../engine/editor/ui/editor_ui.cpp#L801) |
 | `editor_asset_file_dialog` | Move the generic UTF-8 picker contract and OS implementation to Editor platform. The current callers are Audio Player and TTS, so this source stays outside `AssetEditor`. | Preserve file/folder selection, cancellation and multiselect. [Picker contract](../../../engine/editor/asset/editor_asset_file_dialog.h), [Audio caller](../../../engine/module/audio/editor/audio_player_editor.cpp#L328), [TTS caller](../../../engine/module/tts/editor/tts_editor_editor.cpp#L498) |
@@ -179,7 +199,7 @@ moving the scene viewport and gizmo to this route.
 
 1. The 10 unused file groups and their source entries have been removed in the current worktree. Verify the affected target closure as part of that cleanup's implementation evidence.
 2. Close the capture-release and pane-reopen gaps. Establish the ED6.3 host with explicit SceneEditor and Audio presets. Preserve stable IDs, command registration lifetime, legacy placement, deferred close and occlusion for all floaters. Confirm both consumers use the same lifecycle and can coexist independently.
-3. Extract the common production presentation entry point and verify the Canvas image/input seam. Migrate Camera Settings and Console, then the viewport/gizmo. Move the Render diagnostics adapters to SceneEditor assembly and verify the already migrated views. Move loading and startup profiler together, and migrate menu drawing after actions are bound to workspace/application owners.
+3. Extract the common production presentation entry point and verify the Canvas image/input seam. Camera Settings, Viewport input/picking and Transform Gizmo now live in SceneEditorLib; Console lives in RuntimeCommandEditor. Move Render diagnostics adapters to SceneEditor assembly and verify the migrated views. Loading and Startup Profiler now live in startup presentation. Migrate menu drawing after actions are bound to workspace/application owners.
 4. Finish scene assembly for Asset, Actor, Log and Settings and re-audit public/actual transitive dependencies. Remove compatibility entry points only after their in-tree consumers and retained extension contracts have been checked. ED6.6 owns the Runtime cycle and ED6.7 owns final compatibility removal.
 
 For implementation, map each batch to affected targets and preview the selected tests with `ctest -N` before running them. Workspace changes should exercise `EditorLayoutModelUnitTest`, `EditorToolRowModelUnitTest`, `EditorPanelCommandProviderUnitTest` and relevant `EditorUILifecycleTest` cases. Use the recording contracts for new neutral interactions. For presentation changes, verify SceneEditor and Audio Player in visible Debug Vulkan and OpenGL using the existing capture path, including promotion, close/reopen, viewport input, resize, and teardown. A render target or render behavior change also follows the Sponza fixture requirements in the [validation matrix](../../validation_matrix.md). Keep runtime timing or visual acceptance separate from static review.
@@ -187,3 +207,232 @@ For implementation, map each batch to affected targets and preview the selected 
 ## Review validation and limits
 
 Level 0. Inspected current source, CMake, tests, stage docs and the dirty baseline. Verified live constructors, source/target membership and positive/negative references. No implementation, build, CTest run, runtime reproduction, new GPU lifetime proof or performance measurement was part of this review. Findings describe current source paths and the checks needed before migration can be accepted.
+
+### Execution update — neutral Console input and Outliner
+
+The Console now draws through `UiContext::TextInput`, neutral text and virtual
+list controls. Enter submission, Tab completion, Up/Down history and caret-aware
+replacement are carried by an opt-in text callback contract. The ImGui backend
+owns callback translation and the recording backend validates declared text
+submission. Command state has since moved into `RuntimeCommandEditor`; its Editor
+view adapter no longer depends on GLFW or InputSystem. The grave-key listener
+belongs to SceneEditor composition.
+
+World Outliner now uses `UiContext` Selectable and VirtualList controls; actor
+identity is included in stable IDs and semantic descriptions, while
+`ActorEditorModel` continues to own selection policy. Both the model and Outliner
+view now compile in `runtime/gameplay/editor` as `GameplayEditor`; the remaining
+Editor component is a thin workspace window adapter. The focused UI recording
+contracts passed, and the Debug engine target built after the migration. Visible
+checks remain open.
+
+### Execution update — Command Console model ownership
+
+`CommandConsoleModel` now compiles in `RuntimeCommandEditor` under
+`runtime/command/editor`. Command history, completion candidates, submission,
+result formatting and async result draining moved out of the Editor component.
+The component is a neutral `UiContext` view adapter; no Runtime target includes
+Editor UI headers. The focused command-console model contract and full Debug
+Engine target pass. Asset, Actor Inspector, SceneEditor workspace, viewport/gizmo
+and visible acceptance remain open.
+
+### Execution update — Asset projection model ownership
+
+`AssetBrowserModel` and `AssetReferenceViewModel` now compile in the
+`AssetEditor` target at `runtime/asset/editor`. They consume the existing
+published catalog contract and do not link `AssetRuntime`; SceneEditor retains
+the shared instances. The existing ImGui browser/reference views remain Editor
+adapters, so this closes model ownership only. The engine built and all 29
+focused Asset model tests passed. Neutral view migration and platform file dialog
+ownership remain open. The file/folder picker was then moved into the separate
+`EditorFileDialogs` platform target; Audio and TTS link it directly, while the
+Asset view target no longer compiles the OS dialog implementation. The complete
+Debug Engine target built after this move; visible picker interaction remains
+unverified.
+Gameplay's snapshot/selection/edit model has since moved to
+`runtime/gameplay/editor` and the `GameplayEditor` target, which `EditorUILib`
+consumes. The Outliner view also lives there and uses the neutral `UiContext`;
+the remaining `EditorWorldOutlinerComponent` is a thin SceneEditor window-host
+adapter. Its established `kpengine::editor` model symbol namespace is retained
+for current callers. Actor Inspector still compiles under `engine/editor` and
+uses direct ImGui, so Gameplay view ownership migration is incomplete.
+
+### Execution update — Gameplay Inspector ownership
+
+Moved reflection property presentation policy and the Inspector view into
+`GameplayEditor`. The view uses neutral Table, Section, Checkbox, Combo,
+NumericInput and TextInput controls, and submits edits through the existing
+revision-checked `ActorEditorModel`. The SceneEditor component is now a window
+adapter; it preserves numeric drag capture, disables scene-camera control while
+the numeric item is active, and releases capture when the panel hides or the
+item deactivates. `UiEditResult` and typed results now report generic `active`
+state, populated by ImGui and Recording backends.
+
+Six focused Gameplay model, property-policy, Outliner and Inspector recording
+tests pass. The full Debug `KimPeanutEngine` target also builds after the move.
+Visible Vulkan/OpenGL interaction, property rejection feedback, transform axis
+group styling and light-color picker parity still need review. Stage 3 of the
+execution spec is complete; SceneEditor workspace, Viewport/Gizmo, startup/menu
+and final visual acceptance remain open.
+
+### 2026-11-13 implementation status correction
+
+The historical baseline entries above that describe SceneEditor as using the
+legacy ToolRow workspace are superseded by current code: `EditorUI::BuildWorkspace`
+creates the SceneEditor preset through `EditorWorkspaceLib`, registers its
+panels as `EditorPanelContent`, and lets the workspace own dock/floating
+containers, focus, deferred close and effective visibility. The registered
+Asset Reference Viewer has no home dock and opens as a floating panel. Legacy
+scene-layout data is converted into the workspace model. Startup Profiler now
+uses the neutral `UiContext::Window` container and no longer derives from
+`EditorWindowComponent`.
+
+These changes were Debug-built with `KimPeanutEngine`, Audio Player, TTS, Signal
+Lab, Terrain, Live2D and relevant unit targets. A previewed 23-test workspace,
+SceneEditor preset and presentation-lifecycle selection passed, as did a
+previewed three-test Startup Profiler/presentation lifecycle selection. This
+does not establish visual acceptance. The main menu still renders through
+`EditorMainMenuBarComponent` and direct ImGui calls; menu backend-neutralization,
+remaining compatibility cleanup and visible Vulkan/OpenGL acceptance are open.
+
+The unused `EditorWindowComponent` and `EditorToolRowComponent` production
+renderers have since been removed from the Editor target. `EditorToolRowModel`
+is retained only for legacy layout data/contract tests; it no longer hosts
+panels. The updated 24-test workspace, preset, Startup Profiler and presentation
+lifecycle selection passes after CTest preview. The main-menu renderer and
+visible acceptance remain open.
+
+### Execution update — neutral main menu
+
+Main-menu drawing now uses `UiContext` menu-bar, menu and menu-item scopes.
+Stable IDs, selected state, shortcut hints and action bindings are carried
+through the neutral contract; ImGui menu calls remain in `UIBackendImGui`.
+The unused direct-ImGui `EditorSplitterHandles` implementation was also
+removed after repository-wide search found no caller. Visible menu, workspace
+and startup acceptance remains open.
+
+### Execution update — Asset neutral view ownership
+
+`AssetBrowserView` and `AssetReferenceView` now compile in `AssetEditor` and use
+only the toolkit-neutral `UiContext`; their SceneEditor components are window
+host adapters. Browser catalog capture and reference projection synchronization
+run during panel update, outside UI frame drawing. The browser table follows
+available panel height. Stable asset keys are included in selectable
+descriptions, while Selectable's interaction value remains boolean. Recording
+backend tests cover both views; the scoped 31-test Asset selection passed. The
+full Debug `KimPeanutEngine` target also built after adding the view target.
+Actor Inspector, SceneEditor workspace, Viewport/Gizmo, startup/menu, and
+visible acceptance remain open.
+
+### Execution update — Shared Reflection metadata operations
+
+The Inspector and Settings property views had independent conversions for
+integer bounds and steps stored as `double` in reflection metadata. These now
+use the same checked Reflection functions, including fractional-value,
+overflow, finiteness, and positive-step rules. Actor Inspector control-ID
+composition is public in Gameplay Editor because it includes actor and
+component-instance identity. Seven focused Settings, Inspector, and Reflection
+tests passed after Debug target builds. This closes duplicated metadata
+conversion logic only; the remaining ED6.5 migration and visible acceptance
+items stay open.
+
+### Execution update — Scene viewport and Transform Gizmo Canvas path
+
+The viewport draws the borrowed Scene render target through neutral Canvas and
+opaque image registration. Render extent follows available panel content; the
+fitted image rectangle is shared by drawing, picking and gizmo projection. A
+new `CanvasInteractive` operation obtains same-frame pointer state, builds and
+validates normalized primitives, then draws them in the same clipped canvas.
+The ImGui backend performs native input/draw conversion; Recording captures the
+generated primitives for tests. Transform Gizmo now uses this path and contains
+no ImGui types or calls. It retains SceneEditor projection, hit testing, drag
+state and revision-checked edit submission. Capture releases on panel hide,
+focus loss, invalid/zero-sized image and teardown.
+
+Built Debug `KimPeanutEngine`, `UiRecordingContractTest`, `EditorUILifecycleTest`,
+`AudioEditorWidgetsTest` and `EditorWorkspaceUnitTest`. Previewed and passed 32
+focused lifecycle, Canvas, Audio-widget and workspace interaction tests. The
+initial run exposed a test assumption about operation ordering; the assertion
+now selects the Canvas operation by kind and passes. Visible Vulkan/OpenGL gizmo
+dragging remains unverified. Camera Settings, loading/startup, menu composition
+and the legacy SceneEditor workspace remain open.
+
+### Execution update — generic workspace locks
+
+The generic workspace now captures and persists floating-panel and dock-region
+locks, exposes effective lock state in its structured snapshot, and treats
+missing lock fields in existing v1 layout files as unlocked. Both the UI action
+path and model API enforce placement locks, preventing Float/Move commands from
+bypassing a locked dock. Captured dock lock entries are sorted for deterministic
+layout comparisons. Debug `KimPeanutEngine` and `EditorWorkspaceUnitTest` built;
+the six workspace and settings cases passed after CTest preview. Visible lock
+interaction remains pending. SceneEditor's legacy ToolRow host is still an
+open migration item.
+
+### Execution update — Scene Camera Settings owner
+
+Camera Settings control state and drawing now live in `engine/editor/scene` as
+`SceneEditorLib`, independent of the legacy Editor window component. The view
+uses only `UIWidgets` and the borrowed Runtime camera-control seam; its neutral
+Recording Backend test checks the stable control ID, current speed and bounded
+range. Debug `SceneCameraSettingsViewTest`, `EditorUILib` and the full Engine
+build passed; its focused CTest case passed after preview. The compatibility
+window, viewport/gizmo ownership, menu and generic SceneEditor workspace
+adoption remain open.
+
+### Execution update — profile footer neutral Plot
+
+The shared profile footer now renders through `UiContext`; its metrics retain
+their existing sampling/history owner, while sparklines reuse generic Plot in
+axis-free mode. Chart observations and change detection include axis/grid
+visibility so the structured view matches the rendered chart. The Debug engine
+and UI recording test target built, and all 21 `UiRecordingContractTest` cases
+passed after preview. Added `EditorProfileBarUnitTest` to verify metric sampling,
+history points and neutral chart observation; its focused case passed. The
+footer's visible spacing and fit at different window sizes still need runtime
+validation.
+
+### Execution update — SceneEditor diagnostic panel adapters
+
+Debug Viewer and Performance Profiler adapters now live in `SceneEditorLib`,
+not `EditorUI`. SceneEditor supplies frame/UI timings and opaque image
+registration to RenderEditor views; the Debug Viewer receives effective panel
+visibility so it can acquire or release diagnostic demand. The SceneEditor
+workspace preset test checks both panel registrations and visibility updates.
+The Debug engine and preset test targets build, and the 25 targeted Recording UI
+and SceneEditor preset cases pass. Visible Vulkan/OpenGL interaction, startup
+layout/bloom, workspace drag/float/restore behavior, and failure recovery remain
+unverified; the prior authorized launch exited before its command endpoint was
+available.
+
+### Execution update — remove unused renderer-exposing extension registry
+
+Repository-wide search found no callers registering an extension factory.
+The sole reader was `EditorUI::BuildRegisteredWorkspaceExtensions`, and that
+factory returned a generic component without the identity required by the
+workspace while exposing `IEditorImguiRenderer`. The registry, reader and CMake
+source entry are removed. Current feature-owned Editor view directories contain
+no ImGui headers/API calls, GLFW widget/input constants or native texture IDs.
+Debug engine/lifecycle builds and five presentation-lifecycle/SceneEditor
+preset tests pass. Optional-target combinations and visible runtime checks remain
+open.
+
+### Execution update — workspace chrome visual correction
+
+Compared the current host to the historical `EditorToolRowComponent` chrome.
+Dock locks now render as right-aligned neutral Canvas controls, tabs have an
+independent close affordance, and active tab fill and splitter strokes use
+neutral slate colors. The old per-panel Float/Close/Move action row has been
+removed from feature content. Workspace commands and the Workspace Settings
+surface remain the management entry points. The ImGui backend implements the
+neutral next-item right-alignment operation; Workspace does not use native
+ImGui cursor APIs.
+
+Built Debug `KimPeanutEngine` and `EditorWorkspaceUnitTest`. Previewed and
+passed the exact six Workspace Settings and ImGui interaction CTest cases. A
+visible Debug Vulkan capture on the `Default` desktop is recorded at
+`save/screenshots/validation/ed65-workspace-chrome-vulkan-final.png`; it
+confirms the lock placement, close markers, and dark neutral panel/splitter
+borders. This closes the chrome appearance discrepancy. Other ED6.5 visible
+interaction checks, including lock toggling, tab close/reopen and OpenGL, are
+still pending.

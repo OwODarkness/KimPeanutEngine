@@ -70,12 +70,30 @@ namespace kpengine::editor::ui::detail
                 throw std::logic_error(message);
         }
 
+        bool IsNormalizedColor(const UiColor color)
+        {
+            const auto normalized = [](const float channel)
+            {
+                return std::isfinite(channel) && channel >= 0.0F && channel <= 1.0F;
+            };
+            return normalized(color.r) && normalized(color.g) &&
+                   normalized(color.b) && normalized(color.a);
+        }
+
         void ValidateButtonInput(const UiControl &control)
         {
             Require(std::holds_alternative<bool>(control.value),
                     "button controls require a bool result value");
             Require(HasAction(control, UiActionKind::Activate),
                     "button controls must declare the activate action");
+        }
+
+        void ValidateMenuItemInput(const UiControl &control)
+        {
+            Require(std::holds_alternative<bool>(control.value),
+                    "menu items require a bool selected value");
+            Require(HasAction(control, UiActionKind::Activate),
+                    "menu items must declare the activate action");
         }
 
         void ValidateCheckboxInput(const UiControl &control)
@@ -131,6 +149,18 @@ namespace kpengine::editor::ui::detail
                         HasAction(control, UiActionKind::Commit) &&
                         HasAction(control, UiActionKind::Cancel),
                     "text controls must declare edit, commit and cancel actions");
+            Require(control.text_submit_on_enter == HasAction(control, UiActionKind::Activate),
+                    "text submit behavior must match the declared activate action");
+        }
+
+        void ValidateColorPickerInput(const UiControl &control)
+        {
+            Require(std::holds_alternative<UiColor>(control.value) &&
+                        IsNormalizedColor(std::get<UiColor>(control.value)),
+                    "color picker requires normalized finite RGBA values");
+            Require(HasAction(control, UiActionKind::Edit) &&
+                        HasAction(control, UiActionKind::Commit),
+                    "color pickers must declare edit and commit actions");
         }
 
         void ValidateComboInput(const UiControl &control)
@@ -152,17 +182,21 @@ namespace kpengine::editor::ui::detail
             switch (control.role)
             {
             case UiRole::Button: ValidateButtonInput(control); break;
+            case UiRole::MenuItem: ValidateMenuItemInput(control); break;
             case UiRole::CheckBox: ValidateCheckboxInput(control); break;
             case UiRole::Selectable: ValidateSelectableInput(control); break;
             case UiRole::NumericInput: ValidateNumericInput(control); break;
             case UiRole::Slider: ValidateSliderInput(control); break;
             case UiRole::TextInput: ValidateTextInput(control); break;
             case UiRole::Combo: ValidateComboInput(control); break;
+            case UiRole::ColorPicker: ValidateColorPickerInput(control); break;
             case UiRole::Window:
             case UiRole::Generic:
             case UiRole::Group:
             case UiRole::Image:
             case UiRole::Canvas: break;
+            case UiRole::MenuBar:
+            case UiRole::Menu:
             case UiRole::Session:
             case UiRole::Panel:
             case UiRole::TabBar:
@@ -266,6 +300,12 @@ namespace kpengine::editor::ui::detail
                             !result.committed && result.action == UiActionKind::Cancel,
                         "cancelled text results must restore the original value");
             }
+            else if (result.activated)
+            {
+                Require(control.text_submit_on_enter &&
+                            result.action == UiActionKind::Activate,
+                        "submitted text results require the declared activate action");
+            }
             else if (result.committed)
             {
                 Require(result.action == UiActionKind::Commit,
@@ -280,7 +320,6 @@ namespace kpengine::editor::ui::detail
             {
                 Require(!result.action, "unchanged text results cannot return an action");
             }
-            Require(!result.activated, "text inputs cannot return activate state");
         }
 
         void ValidateComboResult(const UiControl &control, const UiEditResult &result)
@@ -299,22 +338,45 @@ namespace kpengine::editor::ui::detail
                 Require(!result.action, "unchanged combos cannot return an action");
         }
 
+        void ValidateColorPickerResult(const UiControl &control, const UiEditResult &result)
+        {
+            Require(std::holds_alternative<UiColor>(result.value) &&
+                        IsNormalizedColor(std::get<UiColor>(result.value)),
+                    "color picker returned invalid RGBA values");
+            Require(result.changed == (result.value != control.value),
+                    "color picker changed flag must match the returned color");
+            if (result.committed)
+                Require(result.action == UiActionKind::Commit,
+                        "committed color picker results require commit action");
+            else if (result.changed)
+                Require(result.action == UiActionKind::Edit,
+                        "changed color picker results require edit action");
+            else
+                Require(!result.action, "unchanged color picker results cannot return an action");
+            Require(!result.cancelled && !result.activated,
+                    "color pickers cannot return cancel or activate state");
+        }
+
         void ValidateResultForRole(const UiControl &control, const UiEditResult &result)
         {
             switch (control.role)
             {
-            case UiRole::Button: ValidateButtonResult(control, result); break;
+            case UiRole::Button:
+            case UiRole::MenuItem: ValidateButtonResult(control, result); break;
             case UiRole::CheckBox: ValidateCheckboxResult(control, result); break;
             case UiRole::Selectable: ValidateSelectableResult(control, result); break;
             case UiRole::NumericInput: ValidateNumericResult(control, result); break;
             case UiRole::Slider: ValidateNumericResult(control, result); break;
             case UiRole::TextInput: ValidateTextResult(control, result); break;
             case UiRole::Combo: ValidateComboResult(control, result); break;
+            case UiRole::ColorPicker: ValidateColorPickerResult(control, result); break;
             case UiRole::Window:
             case UiRole::Generic:
             case UiRole::Group:
             case UiRole::Image:
             case UiRole::Canvas:
+            case UiRole::MenuBar:
+            case UiRole::Menu:
             case UiRole::Session:
             case UiRole::Panel:
             case UiRole::TabBar:
@@ -359,7 +421,8 @@ namespace kpengine::editor::ui::detail
             {
                 return std::isfinite(point.x) && std::isfinite(point.y);
             };
-            Require(finite_point(primitive.first) && finite_point(primitive.second),
+            Require(finite_point(primitive.first) && finite_point(primitive.second) &&
+                        finite_point(primitive.third),
                     "canvas primitive coordinates must be finite");
             Require(std::isfinite(primitive.color.r) && std::isfinite(primitive.color.g) &&
                         std::isfinite(primitive.color.b) && std::isfinite(primitive.color.a) &&

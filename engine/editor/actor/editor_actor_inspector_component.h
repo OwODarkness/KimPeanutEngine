@@ -1,10 +1,9 @@
 #ifndef KPENGINE_EDITOR_ACTOR_EDITOR_ACTOR_INSPECTOR_COMPONENT_H
 #define KPENGINE_EDITOR_ACTOR_EDITOR_ACTOR_INSPECTOR_COMPONENT_H
 
-#include <unordered_map>
-
-#include "editor/actor/actor_editor_model.h"
-#include "editor/ui/component/editor_window_component.h"
+#include "runtime/gameplay/editor/actor_editor_model.h"
+#include "runtime/gameplay/editor/actor_inspector_view.h"
+#include "editor/ui/component/editor_panel_content.h"
 
 namespace kpengine
 {
@@ -21,7 +20,7 @@ namespace kpengine
 
 namespace kpengine::editor
 {
-    class EditorActorInspectorComponent final : public EditorWindowComponent
+    class EditorActorInspectorComponent final : public EditorPanelContent
     {
     public:
         EditorActorInspectorComponent(ActorEditorModel &model,
@@ -30,19 +29,18 @@ namespace kpengine::editor
                                       runtime::ISceneCameraControlSink *camera_control_sink);
         ~EditorActorInspectorComponent() override;
 
-        void RenderContent() override;
+        void DrawContent(ui::UiContext &context) override;
 
     private:
+        void Update(bool visible) override;
         void UpdateValueMouseCapture(bool transform_drag_active);
         void ReleaseValueMouseCapture();
 
-        ActorEditorModel &model_;
+        gameplay::editor::ActorInspectorView view_;
         WindowSystem *window_system_ = nullptr;
         input::InputSystem *input_system_ = nullptr;
         runtime::ISceneCameraControlSink *camera_control_sink_ = nullptr;
         bool value_mouse_captured_ = false;
-        std::unordered_map<ActorEditorPropertyKey, double, ActorEditorPropertyKeyHash>
-            numeric_drafts_;
     };
 }
 

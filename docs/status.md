@@ -33,7 +33,30 @@
   region layout, tabs, floating panels and reopen actions; it no longer links
   `EditorUILib`. Splitter drag, persisted workspace state, floating-window
   occlusion, visible Canvas input and SceneEditor migration remain open, along
-  with remaining tool ownership and visual acceptance.
+  with remaining tool ownership and visual acceptance. Console and Asset now
+  draw through neutral UI views; Asset catalog capture runs outside UI frame
+  drawing. Gameplay Outliner and Inspector now also use views in `GameplayEditor`;
+  the Inspector host retains numeric drag capture. SceneEditor workspace and
+  gizmo, startup and visual acceptance remain open; the main menu now draws
+  through neutral `UiContext` menu roles. The viewport
+  image, picking and gizmo overlay now use neutral Canvas; the backend owns
+  native input and draw conversion, while SceneEditor supplies gizmo geometry
+  from same-frame Canvas input. SceneEditor now composes its preset through
+  `EditorWorkspaceLib`; the host owns dock/floating containers, focus, deferred
+  close and effective visibility. Generic workspace dock/panel locks persist
+  and appear in semantic snapshots. The shared profile footer now draws through neutral UI and
+  generic Plot. Startup Profiler and Loading presentation now live in
+  `EditorStartupLib`; both use neutral UI/Canvas, and Editor composition shares
+  one startup snapshot per frame. Startup Profiler now draws inside a neutral
+  Editor UI window container.
+  Camera Settings, Viewport interaction and Transform Gizmo policy now live in
+  `SceneEditorLib`; legacy Editor components only host them. Viewport input and
+  drawing use neutral Canvas. Visible Vulkan/OpenGL interaction, startup
+  acceptance and menu/workspace interaction checks remain open. SceneEditor
+  now registers RenderEditor's Debug Viewer and Performance Profiler, injecting
+  frame/UI timing and opaque image registration; Debug Viewer demand follows
+  effective panel visibility. The unused extension registry that exposed the
+  ImGui renderer has been removed; no in-tree registration callers existed.
   Audio Player now pilots agent-readable `ui.sessions` and `ui.snapshot` over
   immutable submitted-frame observations, workspace layout and declared themes;
   the semantic interface pins one completed frame across tree/detail/style

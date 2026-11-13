@@ -123,13 +123,33 @@ namespace kpengine::editor
                 }, CommandThread::Game}))
             goto fail;
 
+        if (!register_one({"editor.workspace.set_lock", kOwner,
+                "Set a dock lock by region ID or a floating-panel lock by panel ID",
+                CommandCategory::Debug, write,
+                {{{"id", CommandValueType::String, true, {}, {}},
+                  {"locked", CommandValueType::Boolean, true, {}, {}}}},
+                [enqueue](const CommandCall &call, const CommandContext &context)
+                {
+                    const auto id = call.arguments.find("id");
+                    const auto locked = call.arguments.find("locked");
+                    const auto *target = id == call.arguments.end()
+                        ? nullptr : std::get_if<std::string>(&id->second);
+                    const auto *value = locked == call.arguments.end()
+                        ? nullptr : std::get_if<bool>(&locked->second);
+                    if (target == nullptr || target->empty() || value == nullptr)
+                        return CommandResult{CommandStatus::InvalidArguments,
+                            "workspace id and boolean locked are required",
+                            context.request_id, {}};
+                    return Queue(context, enqueue, {.kind = EditorWorkspaceCommandKind::SetLock,
+                        .id = *target, .locked = *value});
+                }, CommandThread::Game}))
+            goto fail;
+
         if (!register_one({"editor.workspace.move_panel", kOwner,
                 "Move a workspace panel to a dock or float it",
                 CommandCategory::Debug, write,
                 {{{"id", CommandValueType::String, true, {}, {}},
-                  {"location", CommandValueType::Enum, true, {},
-                   {"float", "tool_row", "world_outliner", "actor_inspector",
-                    "viewport", "camera_settings", "debug_viewer", "gpu_profiler"}}}},
+                  {"location", CommandValueType::String, true, {}, {}}}},
                 [enqueue](const CommandCall &call, const CommandContext &context)
                 {
                     const auto id = call.arguments.find("id");

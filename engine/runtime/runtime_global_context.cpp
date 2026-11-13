@@ -59,6 +59,14 @@ namespace kpengine
             return settings_editor_access_.get();
         }
 
+        settings::EditorPresentationSettingsSnapshot
+        RuntimeContext::GetEditorPresentationSettings() const
+        {
+            return editor_presentation_settings_provider_ != nullptr
+                ? editor_presentation_settings_provider_->Snapshot()
+                : settings::EditorPresentationSettingsSnapshot{};
+        }
+
         void RuntimeContext::InitializeSettings()
         {
             if (settings_registry_ != nullptr)
@@ -73,6 +81,14 @@ namespace kpengine
             {
                 throw std::runtime_error(
                     "Could not register Render settings: " + registration.diagnostic);
+            }
+            const settings::SettingsResult editor_registration =
+                settings::RegisterEditorPresentationSettings(*registry);
+            if (!editor_registration)
+            {
+                throw std::runtime_error(
+                    "Could not register Editor appearance settings: " +
+                    editor_registration.diagnostic);
             }
             if (const settings::SettingsResult sealed = registry->Seal(); !sealed)
             {
@@ -133,6 +149,22 @@ namespace kpengine
             user_settings_store_ = std::move(user_store);
             settings_editor_access_ = std::make_unique<settings::RuntimeSettingsEditorAccess>(
                 *settings_registry_, *project_settings_store_, *user_settings_store_);
+            editor_presentation_settings_provider_ =
+                std::make_unique<settings::EditorPresentationSettingsProvider>();
+            editor_presentation_settings_provider_->Initialize(
+                settings_registry_->GetResolvedSnapshot());
+            auto editor_presentation_binding = settings_registry_->BindProvider(
+                settings::kEditorAppearanceSection,
+                *editor_presentation_settings_provider_);
+            if (!editor_presentation_binding)
+            {
+                editor_presentation_settings_provider_.reset();
+                throw std::runtime_error(
+                    "Could not bind Editor appearance settings provider: " +
+                    editor_presentation_binding.result.diagnostic);
+            }
+            editor_presentation_settings_registration_ =
+                std::move(editor_presentation_binding.registration);
             pending_session_settings_overrides_.clear();
         }
 
@@ -144,7 +176,12 @@ namespace kpengine
                 pending_session_settings_overrides_ = std::move(overrides);
                 return {};
             }
-            return settings_registry_->SetSessionOverrides(std::move(overrides));
+            const settings::SettingsResult result =
+                settings_registry_->SetSessionOverrides(std::move(overrides));
+            if (result && editor_presentation_settings_provider_ != nullptr)
+                editor_presentation_settings_provider_->Initialize(
+                    settings_registry_->GetResolvedSnapshot());
+            return result;
         }
 
         settings::SettingsLayerOverrides RuntimeContext::GetSessionSettingsOverrides() const
@@ -1522,6 +1559,8 @@ namespace kpengine
             path_trace_failure_command_registration_ = {};
             render_settings_registrations_.clear();
             render_settings_provider_.reset();
+            editor_presentation_settings_registration_ = {};
+            editor_presentation_settings_provider_.reset();
             screenshot_service_.reset();
             settings_editor_access_.reset();
             report_progress(3, "Releasing renderer");

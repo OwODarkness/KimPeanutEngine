@@ -9,23 +9,14 @@
 
 namespace kpengine::editor
 {
-    class EditorMenuComponent : public EditorUIComponent
-    {
-    public:
-        virtual void Render() override;
-    };
     struct MenuItem
     {
-
         std::string title;
         std::string short_cut;
         bool enabled = true;
-        // Command binding: invoked once when the item is activated.
         std::function<void()> on_click;
-        // Live checkmark binding, queried every frame so the menu cannot drift out
-        // of sync with the state it reflects (a tab close, a panel's own X). Empty
-        // renders unchecked.
         std::function<bool()> is_selected;
+        std::string id;
     };
 
     struct Menu
@@ -33,26 +24,18 @@ namespace kpengine::editor
         std::string title;
         std::vector<MenuItem> items;
         bool enabled = true;
+        std::string id;
     };
 
-    class EditorMenuBarComponent : public EditorUIComponent
+    class EditorMainMenuBarComponent final : public EditorUIComponent
     {
     public:
-        EditorMenuBarComponent(const std::vector<Menu> &menus);
-        ~EditorMenuBarComponent();
-        void AddMenu(const Menu &menu);
-        virtual void Render() override;
+        explicit EditorMainMenuBarComponent(const std::vector<Menu> &menus);
+        void Render() override;
+        void RenderWithContext(ui::UiContext &context) override;
 
     private:
         std::vector<Menu> menus_;
-    };
-
-    class EditorMainMenuBarComponent : public EditorMenuBarComponent
-    {
-    public:
-        EditorMainMenuBarComponent(const std::vector<Menu> &menus);
-
-        void Render() override;
     };
 }
 

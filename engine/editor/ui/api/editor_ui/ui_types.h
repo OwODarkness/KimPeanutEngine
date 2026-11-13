@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <functional>
 
 namespace kpengine::editor::ui
 {
@@ -55,16 +56,38 @@ namespace kpengine::editor::ui
     enum class UiRole : std::uint8_t
     {
         Generic, Button, CheckBox, Selectable, TextInput, NumericInput, Slider, Combo,
-        Window, Group, Image, Canvas, Session, Panel, TabBar, Tab, Table, Row, Heading,
-        Text, VirtualList, Splitter, Chart
+        Window, Group, Image, Canvas, Session, Panel, MenuBar, Menu, MenuItem,
+        TabBar, Tab, Table, Row, Heading,
+        Text, VirtualList, Splitter, Chart, ColorPicker
     };
     enum class UiGeometryProvenance : std::uint8_t
     { Unavailable, TestFixture, ActualBackend, DerivedFromChildren };
     enum class UiActionKind : std::uint8_t { Activate, Toggle, Select, Edit, Commit, Cancel, Close };
-    using UiValue = std::variant<bool, std::int64_t, std::uint64_t, double, std::string>;
+    enum class UiPointerCursor : std::uint8_t { Arrow, ResizeHorizontal, ResizeVertical, Hand, TextInput };
+    using UiValue = std::variant<bool, std::int64_t, std::uint64_t, double, std::string, UiColor>;
     struct UiChoice { std::string key; std::string label; UiValue value{false}; };
 
     enum class UiTextRole : std::uint8_t { Primary, Muted, Accent, Warning, Error, Success };
+
+    enum class UiTextInputEvent : std::uint8_t
+    { Complete, HistoryPrevious, HistoryNext, Edited };
+
+    struct UiTextInputRequest
+    {
+        UiTextInputEvent event = UiTextInputEvent::Edited;
+        std::string_view text;
+        std::size_t cursor = 0;
+        std::size_t selection_start = 0;
+        std::size_t selection_end = 0;
+    };
+
+    struct UiTextInputReplacement
+    {
+        std::string text;
+        std::size_t cursor = 0;
+        std::size_t selection_start = 0;
+        std::size_t selection_end = 0;
+    };
 
     struct UiIconMask
     {
@@ -114,6 +137,8 @@ namespace kpengine::editor::ui
         std::vector<UiChartSeriesObservation> series;
         std::string empty_label;
         bool truncated = false;
+        bool draw_axes = true;
+        bool draw_grid = true;
     };
 
     struct UiListRange
@@ -153,6 +178,8 @@ namespace kpengine::editor::ui
         bool window_no_bring_to_front = false;
         bool window_no_inputs = false;
         bool window_padding_zero = false;
+        bool window_lock_toggle = false;
+        bool window_locked = false;
         std::optional<UiRole> semantic_role;
         bool semantic_selected = false;
         struct SelectionDecoration
@@ -162,11 +189,19 @@ namespace kpengine::editor::ui
             float emission_strength = 0.0F;
         };
         std::optional<SelectionDecoration> selection_decoration;
+        bool show_label = true;
+        bool text_submit_on_enter = false;
+        bool text_complete_on_tab = false;
+        bool text_history_navigation = false;
+        bool request_focus = false;
+        std::uint64_t text_revision = 0;
+        std::function<std::optional<UiTextInputReplacement>(
+            const UiTextInputRequest &)> text_input_handler;
     };
 
     enum class UiCanvasPrimitiveKind : std::uint8_t
     {
-        Line, FilledRect, Rect, Circle, Text, Image
+        Line, Triangle, FilledRect, Rect, Circle, Text, Image
     };
 
     struct UiCanvasTextRun
@@ -190,6 +225,7 @@ namespace kpengine::editor::ui
         UiImageId image = 0;
         // Backend-neutral request for the renderer's optional bloom pass.
         float emission_strength = 0.0F;
+        UiVec2 third{}; // Used by Triangle.
     };
 
     struct UiCanvas
@@ -208,6 +244,7 @@ namespace kpengine::editor::ui
         UiVec2 pointer_delta{};
         float wheel_delta = 0.0F;
         bool secondary_dragging = false;
+        bool secondary_pressed = false;
         UiRect bounds{};
         UiGeometryProvenance geometry = UiGeometryProvenance::Unavailable;
         bool released = false;
@@ -224,6 +261,7 @@ namespace kpengine::editor::ui
         bool activated = false;
         std::optional<UiActionKind> action;
         bool hovered = false;
+        bool active = false;
     };
 
     template <typename T>
@@ -236,13 +274,15 @@ namespace kpengine::editor::ui
         bool activated = false;
         std::optional<UiActionKind> action;
         bool hovered = false;
+        bool active = false;
     };
 
     template <typename T>
     UiTypedEditResult<T> MakeTypedEditResult(UiEditResult result)
     {
         return {std::get<T>(result.value), result.changed, result.committed,
-                result.cancelled, result.activated, result.action, result.hovered};
+                result.cancelled, result.activated, result.action, result.hovered,
+                result.active};
     }
 
     struct UiControl
@@ -279,7 +319,17 @@ namespace kpengine::editor::ui
         bool window_no_bring_to_front = false;
         bool window_no_inputs = false;
         bool window_padding_zero = false;
+        bool window_lock_toggle = false;
+        bool window_locked = false;
         std::optional<UiControlDescriptor::SelectionDecoration> selection_decoration;
+        bool show_label = true;
+        bool text_submit_on_enter = false;
+        bool text_complete_on_tab = false;
+        bool text_history_navigation = false;
+        bool request_focus = false;
+        std::uint64_t text_revision = 0;
+        std::function<std::optional<UiTextInputReplacement>(
+            const UiTextInputRequest &)> text_input_handler;
     };
 
     struct UiNodeObservation
@@ -326,6 +376,7 @@ namespace kpengine::editor::ui
         // True only when emitted in this frame and intersecting its active clip.
         // Higher-window occlusion is not measured by the current backend.
         std::optional<bool> visible;
+        std::string hint;
     };
 }
 

@@ -60,15 +60,7 @@ namespace kpengine::editor
         RefreshCleanDrafts();
         if (selected_section_.empty() && !snapshot_.sections.empty())
         {
-            const auto path_tracing = std::find_if(
-                snapshot_.sections.begin(), snapshot_.sections.end(),
-                [](const settings::SettingsEditorSection &section)
-                {
-                    return section.key == "render.path_tracing";
-                });
-            selected_section_ = path_tracing != snapshot_.sections.end()
-                                    ? path_tracing->key
-                                    : snapshot_.sections.front().key;
+            selected_section_ = snapshot_.sections.front().key;
         }
         Poll(access);
     }

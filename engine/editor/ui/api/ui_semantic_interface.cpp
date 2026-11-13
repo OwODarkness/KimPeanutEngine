@@ -35,7 +35,7 @@ namespace kpengine::editor::ui
             std::uint16_t fields = 0;
             if (a.parent != b.parent) fields |= Field(UiChangeField::Structure);
             if (a.role != b.role || a.label != b.label || a.description != b.description ||
-                a.semantic_key != b.semantic_key || a.unit != b.unit ||
+                a.semantic_key != b.semantic_key || a.hint != b.hint || a.unit != b.unit ||
                 a.domain_summary != b.domain_summary || a.disabled_reason != b.disabled_reason)
                 fields |= Field(UiChangeField::Semantics);
             if (a.enabled != b.enabled || a.selected != b.selected || a.active != b.active ||
@@ -61,7 +61,9 @@ namespace kpengine::editor::ui
             if (a.chart.has_value() != b.chart.has_value()) fields |= Field(UiChangeField::Chart);
             else if (a.chart && b.chart && (a.chart->x.minimum != b.chart->x.minimum ||
                 a.chart->x.maximum != b.chart->x.maximum || a.chart->y.minimum != b.chart->y.minimum ||
-                a.chart->y.maximum != b.chart->y.maximum || a.chart->series.size() != b.chart->series.size()))
+                a.chart->y.maximum != b.chart->y.maximum || a.chart->draw_axes != b.chart->draw_axes ||
+                a.chart->draw_grid != b.chart->draw_grid ||
+                a.chart->series.size() != b.chart->series.size()))
                 fields |= Field(UiChangeField::Chart);
             return fields;
         }
@@ -80,7 +82,7 @@ namespace kpengine::editor::ui
 
         bool HasSelectionState(const UiRole role) noexcept
         {
-            return role == UiRole::Selectable || role == UiRole::Tab ||
+            return role == UiRole::Selectable || role == UiRole::MenuItem || role == UiRole::Tab ||
                    role == UiRole::Panel || role == UiRole::Row;
         }
 
@@ -89,8 +91,9 @@ namespace kpengine::editor::ui
             switch (role)
             {
             case UiRole::Button: case UiRole::CheckBox: case UiRole::Selectable:
+            case UiRole::MenuItem:
             case UiRole::TextInput: case UiRole::NumericInput: case UiRole::Slider:
-            case UiRole::Combo: case UiRole::Tab: case UiRole::Panel:
+            case UiRole::Combo: case UiRole::ColorPicker: case UiRole::Tab: case UiRole::Panel:
                 return true;
             default:
                 return false;
@@ -106,6 +109,7 @@ namespace kpengine::editor::ui
             element.role = node.role;
             element.title = node.label;
             element.description = node.description;
+            element.hint = node.hint;
             element.value = node.value;
             element.enabled = node.enabled;
             element.disabled_reason = node.disabled_reason;

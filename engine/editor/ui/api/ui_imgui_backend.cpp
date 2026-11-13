@@ -43,6 +43,53 @@ namespace kpengine::editor::ui
             return {color.r, color.g, color.b, color.a};
         }
 
+        struct TextInputCallbackState
+        {
+            const UiControl *control = nullptr;
+        };
+
+        int HandleTextInputCallback(ImGuiInputTextCallbackData *data)
+        {
+            auto *const state = static_cast<TextInputCallbackState *>(data->UserData);
+            if (state == nullptr || state->control == nullptr ||
+                !state->control->text_input_handler)
+                return 0;
+
+            UiTextInputEvent event{};
+            if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion)
+                event = UiTextInputEvent::Complete;
+            else if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory)
+                event = data->EventKey == ImGuiKey_UpArrow
+                    ? UiTextInputEvent::HistoryPrevious : UiTextInputEvent::HistoryNext;
+            else
+                event = UiTextInputEvent::Edited;
+
+            const UiTextInputRequest request{event,
+                std::string_view{data->Buf, static_cast<std::size_t>(data->BufTextLen)},
+                static_cast<std::size_t>(std::max(0, data->CursorPos)),
+                static_cast<std::size_t>(std::max(0, data->SelectionStart)),
+                static_cast<std::size_t>(std::max(0, data->SelectionEnd))};
+            const auto replacement = state->control->text_input_handler(request);
+            if (!replacement || event == UiTextInputEvent::Edited)
+                return 0;
+
+            data->DeleteChars(0, data->BufTextLen);
+            const std::size_t maximum = static_cast<std::size_t>(std::max(0, data->BufSize - 1));
+            const std::size_t length = std::min(maximum, replacement->text.size());
+            data->InsertChars(0, replacement->text.data(), replacement->text.data() + length);
+            const int text_length = data->BufTextLen;
+            const auto clamp_position = [text_length](const std::size_t position)
+            {
+                return static_cast<int>(std::min(position,
+                    static_cast<std::size_t>(std::max(0, text_length))));
+            };
+            data->CursorPos = clamp_position(replacement->cursor);
+            data->SelectionStart = clamp_position(replacement->selection_start);
+            data->SelectionEnd = clamp_position(replacement->selection_end);
+            data->BufDirty = true;
+            return 0;
+        }
+
         struct ImGuiInlineBackend final : IUiBackend
         {
             explicit ImGuiInlineBackend(ImFont *code_font,
@@ -118,6 +165,7 @@ namespace kpengine::editor::ui
             bool DrawWindow(const UiControl &window, bool *open)
             {
                 window_id_ = window.id;
+                window_lock_toggled_ = false;
                 char suffix[24]{};
                 std::snprintf(suffix, sizeof(suffix), "###ui_%016llx",
                               static_cast<unsigned long long>(window.id));
@@ -131,9 +179,11 @@ namespace kpengine::editor::ui
                 if (window.window_no_saved_settings) flags |= ImGuiWindowFlags_NoSavedSettings;
                 if (window.window_no_bring_to_front) flags |= ImGuiWindowFlags_NoBringToFrontOnFocus;
                 if (window.window_no_inputs) flags |= ImGuiWindowFlags_NoInputs;
+                if (window.request_focus) ImGui::SetNextWindowFocus();
                 if (window.window_padding_zero) ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
                 if (window.window_no_border) ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
                 const bool visible = ImGui::Begin(internal_name.c_str(), open, flags);
+                DrawWindowLockToggle(window);
                 window_padding_open_ = window.window_padding_zero;
                 window_border_open_ = window.window_no_border;
                 const ImVec2 position = ImGui::GetWindowPos();
@@ -151,6 +201,11 @@ namespace kpengine::editor::ui
                 observation.role = window.role;
                 observation.label = window.label;
                 observation.description = window.description;
+                if (window.window_lock_toggle)
+                {
+                    observation.value = UiValue{window.window_locked};
+                    observation.actions = window.actions;
+                }
                 observation.enabled = window.enabled;
                 observation.disabled_reason = window.disabled_reason;
                 observation.focused = ImGui::IsWindowFocused();
@@ -164,6 +219,50 @@ namespace kpengine::editor::ui
                 return visible;
             }
 
+            void DrawWindowLockToggle(const UiControl &window)
+            {
+                if (!window.window_lock_toggle || window.window_no_title_bar) return;
+
+                const ImVec2 window_position = ImGui::GetWindowPos();
+                const float title_height = ImGui::GetFrameHeight();
+                const ImVec2 clip_max(window_position.x + ImGui::GetWindowWidth(),
+                                      window_position.y + title_height);
+                ImGui::PushClipRect(window_position, clip_max, false);
+
+                const ImVec2 content_cursor = ImGui::GetCursorScreenPos();
+                const ImGuiStyle &style = ImGui::GetStyle();
+                const float button_size = ImGui::GetFontSize();
+                const float right_padding = style.FramePadding.x + button_size +
+                                            style.ItemInnerSpacing.x;
+                const ImVec2 button_position(
+                    window_position.x + ImGui::GetWindowWidth() - right_padding - button_size,
+                    window_position.y + style.FramePadding.y);
+                const ImVec2 button_extent(button_size, button_size);
+                ImGui::SetCursorScreenPos(button_position);
+                window_lock_toggled_ = ImGui::Button("##window_lock", button_extent);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", window.window_locked
+                        ? "Unlock (drag to a dock)" : "Lock (cannot be dragged)");
+
+                ImDrawList *const draw = ImGui::GetWindowDrawList();
+                const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+                const ImVec2 center(button_position.x + button_extent.x * 0.5f,
+                                    button_position.y + button_extent.y * 0.58f);
+                const float radius = button_extent.x * 0.30f;
+                const float shackle_y = center.y - radius *
+                    (window.window_locked ? 0.95f : 1.4f);
+                draw->AddCircle({center.x, shackle_y}, radius * 0.55f, color, 0, 2.0f);
+                const ImVec2 body_min(center.x - radius, center.y - radius * 0.6f);
+                const ImVec2 body_max(center.x + radius, center.y + radius);
+                if (window.window_locked)
+                    draw->AddRectFilled(body_min, body_max, color, radius * 0.5f);
+                else
+                    draw->AddRect(body_min, body_max, color, radius * 0.5f, 0, 2.0f);
+
+                ImGui::PopClipRect();
+                ImGui::SetCursorScreenPos(content_cursor);
+            }
+
             std::optional<UiRect> WindowBounds(const UiNodeId id) const noexcept override
             {
                 const auto found = window_bounds_.find(id);
@@ -171,10 +270,38 @@ namespace kpengine::editor::ui
                     std::optional<UiRect>{found->second};
             }
 
+            bool WindowLockToggled() const noexcept override
+            {
+                return window_lock_toggled_;
+            }
+
             UiVec2 PointerPosition() const noexcept override
             {
                 const ImVec2 mouse = ImGui::GetIO().MousePos;
                 return {mouse.x, mouse.y};
+            }
+
+            void SetPointerCursor(const UiPointerCursor cursor) override
+            {
+                switch (cursor)
+                {
+                case UiPointerCursor::ResizeHorizontal:
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+                    break;
+                case UiPointerCursor::ResizeVertical:
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+                    break;
+                case UiPointerCursor::Hand:
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    break;
+                case UiPointerCursor::TextInput:
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
+                    break;
+                case UiPointerCursor::Arrow:
+                default:
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+                    break;
+                }
             }
 
             void EndWindow() override
@@ -225,6 +352,37 @@ namespace kpengine::editor::ui
             void EndTabItem() override
             {
                 ImGui::EndTabItem();
+                PopUiId();
+            }
+
+            bool BeginMenuBar(const UiControl &control) override
+            {
+                PushUiId(control.id);
+                if (ImGui::BeginMainMenuBar()) return true;
+                PopUiId();
+                return false;
+            }
+
+            void EndMenuBar() override
+            {
+                ImGui::EndMainMenuBar();
+                PopUiId();
+            }
+
+            bool BeginMenu(const UiControl &control) override
+            {
+                PushUiId(control.id);
+                const bool open = ImGui::BeginMenu(control.label.c_str(), control.enabled);
+                Observe(control, window_id_);
+                if (observe_) observations_.back().visible = true;
+                if (open) return true;
+                PopUiId();
+                return false;
+            }
+
+            void EndMenu() override
+            {
+                ImGui::EndMenu();
                 PopUiId();
             }
 
@@ -314,6 +472,8 @@ namespace kpengine::editor::ui
                     static_cast<std::uint32_t>(id_bits >> 32U)));
                 ImGui::PushID(std::bit_cast<std::int32_t>(
                     static_cast<std::uint32_t>(id_bits)));
+                const char *const widget_label = control.show_label
+                    ? control.label.c_str() : "##value";
                 if (!control.enabled) ImGui::BeginDisabled();
                 const bool tinted = control.text_role != UiTextRole::Primary && !theme_stack_.empty();
                 if (tinted) ImGui::PushStyleColor(ImGuiCol_Text, Color(TextColor(control.text_role)));
@@ -346,10 +506,18 @@ namespace kpengine::editor::ui
                     if (result.activated) result.action = UiActionKind::Activate;
                     break;
                 }
+                case UiRole::MenuItem:
+                {
+                    result.activated = ImGui::MenuItem(control.label.c_str(),
+                        control.hint.empty() ? nullptr : control.hint.c_str(),
+                        std::get<bool>(control.value), control.enabled);
+                    if (result.activated) result.action = UiActionKind::Activate;
+                    break;
+                }
                 case UiRole::CheckBox:
                 {
                     bool value = std::get<bool>(control.value);
-                    result.changed = ImGui::Checkbox(control.label.c_str(), &value);
+                    result.changed = ImGui::Checkbox(widget_label, &value);
                     result.value = value;
                     result.committed = result.changed;
                     if (result.changed) result.action = UiActionKind::Toggle;
@@ -425,7 +593,7 @@ namespace kpengine::editor::ui
                     if (control.width > 0.0F) ImGui::SetNextItemWidth(control.width);
                     UiValue value = control.value;
                     result.changed = std::visit(
-                        [&control](auto &typed)
+                        [&control, widget_label](auto &typed)
                         {
                             using ValueType = std::decay_t<decltype(typed)>;
                             if constexpr (std::is_arithmetic_v<ValueType> &&
@@ -438,9 +606,9 @@ namespace kpengine::editor::ui
                                                           ? std::get_if<ValueType>(&*control.maximum)
                                                           : nullptr;
                                 if (control.role == UiRole::Slider)
-                                    return ImGui::SliderScalar(control.label.c_str(),
+                                    return ImGui::SliderScalar(widget_label,
                                         DataType(control.value), &typed, minimum, maximum);
-                                return ImGui::DragScalar(control.label.c_str(), DataType(control.value),
+                                return ImGui::DragScalar(widget_label, DataType(control.value),
                                     &typed, WidgetSpeed(control.step), minimum, maximum);
                             }
                             else
@@ -457,20 +625,43 @@ namespace kpengine::editor::ui
                     if (control.width > 0.0F) ImGui::SetNextItemWidth(control.width);
                     const std::string &source = std::get<std::string>(control.value);
                     auto [buffer, inserted] = text_buffers_.try_emplace(control.id, source);
+                    auto [revision, revision_inserted] = text_revisions_.try_emplace(
+                        control.id, control.text_revision);
                     const bool was_active = text_active_[control.id];
                     if (!inserted && !was_active && buffer->second != source)
                         buffer->second = source;
+                    if (!revision_inserted && revision->second != control.text_revision)
+                        buffer->second = source;
+                    revision->second = control.text_revision;
                     buffer->second.resize(4096, '\0');
+                    if (control.request_focus) ImGui::SetKeyboardFocusHere();
+                    ImGuiInputTextFlags flags = ImGuiInputTextFlags_None;
+                    if (control.text_submit_on_enter)
+                        flags |= ImGuiInputTextFlags_EnterReturnsTrue;
+                    if (control.text_input_handler)
+                    {
+                        flags |= ImGuiInputTextFlags_CallbackEdit;
+                        if (control.text_complete_on_tab)
+                            flags |= ImGuiInputTextFlags_CallbackCompletion;
+                        if (control.text_history_navigation)
+                            flags |= ImGuiInputTextFlags_CallbackHistory;
+                    }
+                    TextInputCallbackState callback_state{&control};
+                    const ImGuiInputTextCallback callback = control.text_input_handler
+                        ? HandleTextInputCallback : nullptr;
+                    bool submitted = false;
                     if (control.multiline)
                     {
-                        (void)ImGui::InputTextMultiline(control.label.c_str(),
+                        submitted = ImGui::InputTextMultiline(widget_label,
                             buffer->second.data(), buffer->second.size(),
-                            ImVec2(control.width, control.height));
+                            ImVec2(control.width, control.height), flags, callback,
+                            &callback_state);
                     }
                     else
                     {
-                        (void)ImGui::InputTextWithHint(control.label.c_str(), control.hint.c_str(),
-                            buffer->second.data(), buffer->second.size());
+                        submitted = ImGui::InputTextWithHint(widget_label, control.hint.c_str(),
+                            buffer->second.data(), buffer->second.size(), flags, callback,
+                            &callback_state);
                     }
                     const std::size_t text_length = buffer->second.find('\0');
                     if (text_length != std::string::npos)
@@ -489,8 +680,10 @@ namespace kpengine::editor::ui
                     else
                     {
                         result.value = buffer->second;
+                        result.activated = submitted;
                         result.committed = ImGui::IsItemDeactivatedAfterEdit();
-                        if (result.committed) result.action = UiActionKind::Commit;
+                        if (submitted) result.action = UiActionKind::Activate;
+                        else if (result.committed) result.action = UiActionKind::Commit;
                         else if (result.changed) result.action = UiActionKind::Edit;
                     }
                     break;
@@ -510,7 +703,7 @@ namespace kpengine::editor::ui
                         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                             {padding.x, std::max(padding.y, (control.height - ImGui::GetFontSize()) * 0.5F)});
                     }
-                    const bool open = ImGui::BeginCombo(control.label.c_str(), preview);
+                    const bool open = ImGui::BeginCombo(widget_label, preview);
                     if (control.height > 0.0F) ImGui::PopStyleVar();
                     if (open)
                     {
@@ -529,11 +722,25 @@ namespace kpengine::editor::ui
                     }
                     break;
                 }
+                case UiRole::ColorPicker:
+                {
+                    if (control.width > 0.0F) ImGui::SetNextItemWidth(control.width);
+                    UiColor color = std::get<UiColor>(control.value);
+                    result.changed = ImGui::ColorEdit4(
+                        widget_label, &color.r,
+                        ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreviewHalf);
+                    result.value = color;
+                    result.committed = ImGui::IsItemDeactivatedAfterEdit();
+                    if (result.committed) result.action = UiActionKind::Commit;
+                    else if (result.changed) result.action = UiActionKind::Edit;
+                    break;
+                }
                 default:
                     ImGui::TextDisabled("Unsupported neutral control: %s", control.label.c_str());
                     break;
                 }
                 result.hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+                result.active = ImGui::IsItemActive();
                 if (tinted) ImGui::PopStyleColor();
                 if (!control.enabled) ImGui::EndDisabled();
                 if (!control.enabled && !control.disabled_reason.empty() && ImGui::IsItemHovered())
@@ -551,6 +758,16 @@ namespace kpengine::editor::ui
 
             UiCanvasResult Canvas(const UiControl &control, const UiVec2 requested_size,
                                   const std::span<const UiCanvasPrimitive> primitives) override
+            {
+                const std::vector<UiCanvasPrimitive> copy(primitives.begin(), primitives.end());
+                return CanvasInteractive(control, requested_size,
+                    [&copy](const UiCanvasResult &) { return copy; });
+            }
+
+            UiCanvasResult CanvasInteractive(
+                const UiControl &control, const UiVec2 requested_size,
+                const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build)
+                override
             {
                 const ImVec2 size{requested_size.x, requested_size.y};
                 ImGui::PushID(std::bit_cast<std::int32_t>(
@@ -579,6 +796,8 @@ namespace kpengine::editor::ui
                 if (result.released || result.cancelled) active_canvas_id_ = 0;
                 result.secondary_dragging = result.hovered &&
                     ImGui::IsMouseDragging(ImGuiMouseButton_Right);
+                result.secondary_pressed = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+                result.cancelled = result.cancelled || ImGui::GetIO().AppFocusLost;
                 ImDrawList *const draw = ImGui::GetWindowDrawList();
                 const float width = maximum.x - minimum.x;
                 const float height = maximum.y - minimum.y;
@@ -599,6 +818,17 @@ namespace kpengine::editor::ui
                     result.normalized_pointer = {
                         std::clamp((mouse.x - minimum.x) / width, 0.0F, 1.0F),
                         std::clamp((mouse.y - minimum.y) / height, 0.0F, 1.0F)};
+                }
+                std::vector<UiCanvasPrimitive> primitives;
+                try
+                {
+                    primitives = build(result);
+                }
+                catch (...)
+                {
+                    ImGui::PopID();
+                    ImGui::PopID();
+                    throw;
                 }
                 draw->PushClipRect(minimum, maximum, true);
                 const bool has_emission = std::any_of(primitives.begin(), primitives.end(),
@@ -626,11 +856,16 @@ namespace kpengine::editor::ui
                     case UiCanvasPrimitiveKind::Line:
                         draw->AddLine(first, second, color, primitive.thickness);
                         break;
+                    case UiCanvasPrimitiveKind::Triangle:
+                        draw->AddTriangleFilled(first, second, point(primitive.third), color);
+                        break;
                     case UiCanvasPrimitiveKind::FilledRect:
-                        draw->AddRectFilled(first, second, color);
+                        draw->AddRectFilled(first, second, color, primitive.radius,
+                                            ImDrawFlags_RoundCornersAll);
                         break;
                     case UiCanvasPrimitiveKind::Rect:
-                        draw->AddRect(first, second, color, 0.0F, 0, primitive.thickness);
+                        draw->AddRect(first, second, color, primitive.radius,
+                                      ImDrawFlags_RoundCornersAll, primitive.thickness);
                         break;
                     case UiCanvasPrimitiveKind::Circle:
                         draw->AddCircle(first, primitive.radius * std::min(width, height),
@@ -698,6 +933,11 @@ namespace kpengine::editor::ui
             }
 
             void SameLine() override { ImGui::SameLine(); }
+
+            void RightAlignNextItem(const float width) override
+            {
+                ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - width);
+            }
 
             UiVec2 AvailableContent() const noexcept override
             {
@@ -815,7 +1055,8 @@ namespace kpengine::editor::ui
                     throw std::logic_error("ImGui UI backend virtual lists cannot be nested");
                 PushUiId(id);
                 virtual_list_open_ = true;
-                const bool visible = ImGui::BeginChild(
+                virtual_list_child_open_ = !table_active_;
+                const bool visible = !virtual_list_child_open_ || ImGui::BeginChild(
                     "##virtual-list", {0.0F, 0.0F}, false,
                     ImGuiWindowFlags_HorizontalScrollbar);
                 if (!visible || item_count == 0)
@@ -841,7 +1082,9 @@ namespace kpengine::editor::ui
                     list_clipper_.End();
                     list_clipper_started_ = false;
                 }
-                ImGui::EndChild();
+                if (virtual_list_child_open_)
+                    ImGui::EndChild();
+                virtual_list_child_open_ = false;
                 PopUiId();
                 virtual_list_open_ = false;
             }
@@ -917,6 +1160,8 @@ namespace kpengine::editor::ui
             {
                 text_buffers_.clear();
                 text_active_.clear();
+                text_revisions_.clear();
+                text_active_.clear();
                 while (!theme_stack_.empty())
                     PopTheme();
             }
@@ -943,6 +1188,7 @@ namespace kpengine::editor::ui
                 observation.role = control.role;
                 observation.label = control.label;
                 observation.description = control.description;
+                observation.hint = control.hint;
                 if (HasIntrinsicValue(control.role)) observation.value = control.value;
                 observation.enabled = control.enabled;
                 observation.disabled_reason = control.disabled_reason;
@@ -961,7 +1207,7 @@ namespace kpengine::editor::ui
                 observation.step = control.step;
                 observation.choices = control.choices;
                 observation.style_id = control.style_id;
-                if (control.role == UiRole::Selectable)
+                if (control.role == UiRole::Selectable || control.role == UiRole::MenuItem)
                     observation.selected = std::get<bool>(control.value);
                 observation.visible = ImGui::IsItemVisible() && clipped_bounds.has_value();
                 observation.clipped_bounds = clipped_bounds;
@@ -999,6 +1245,7 @@ namespace kpengine::editor::ui
             static bool HasIntrinsicValue(const UiRole role) noexcept
             {
                 return role == UiRole::CheckBox || role == UiRole::Selectable ||
+                    role == UiRole::MenuItem ||
                     role == UiRole::TextInput || role == UiRole::NumericInput ||
                     role == UiRole::Slider || role == UiRole::Combo;
             }
@@ -1016,12 +1263,14 @@ namespace kpengine::editor::ui
             UiSessionId session_ = 0;
             std::uint64_t frame_ = 0;
             UiNodeId window_id_ = 0;
+            bool window_lock_toggled_ = false;
             UiNodeId active_canvas_id_ = 0;
             std::uint32_t next_glow_region_id_ = 1;
             bool observe_ = false;
             bool window_padding_open_ = false;
             bool window_border_open_ = false;
             bool virtual_list_open_ = false;
+            bool virtual_list_child_open_ = false;
             bool table_active_ = false;
             bool list_clipper_started_ = false;
             ImVec2 table_origin_{};
@@ -1033,6 +1282,7 @@ namespace kpengine::editor::ui
             std::unordered_map<UiNodeId, UiViewportInfo> window_viewports_;
             std::unordered_map<UiNodeId, UiRect> window_bounds_;
             std::unordered_map<UiNodeId, std::string> text_buffers_;
+            std::unordered_map<UiNodeId, std::uint64_t> text_revisions_;
             std::unordered_map<UiNodeId, bool> text_active_;
             std::vector<UiNodeObservation> observations_;
             UiImageDrawCallback draw_image_;

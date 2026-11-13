@@ -110,6 +110,8 @@ namespace kpengine::editor::ui
             observation.emplace();
             observation->x = axis(descriptor.x_axis);
             observation->y = axis(descriptor.y_axis);
+            observation->draw_axes = style.draw_axes;
+            observation->draw_grid = style.draw_axes && style.draw_grid;
         }
         std::vector<UiCanvasPrimitive> primitives;
         primitives.reserve(8 + descriptor.x_axis.ticks.size() * 2 +
@@ -202,10 +204,13 @@ namespace kpengine::editor::ui
                                                                     : UiVec2{0.0F, 0.5F});
             }
         };
-        draw_axis(descriptor.x_axis, true);
-        draw_axis(descriptor.y_axis, false);
-        line({left, top}, {left, bottom}, style.axis, 1.2F);
-        line({left, bottom}, {right, bottom}, style.axis, 1.2F);
+        if (style.draw_axes)
+        {
+            draw_axis(descriptor.x_axis, true);
+            draw_axis(descriptor.y_axis, false);
+            line({left, top}, {left, bottom}, style.axis, 1.2F);
+            line({left, bottom}, {right, bottom}, style.axis, 1.2F);
+        }
 
         bool has_points = false;
         for (const UiPlotSeries &series : descriptor.series)

@@ -1,36 +1,27 @@
 #ifndef KPENGINE_EDITOR_ASSET_REFERENCE_COMPONENT_H
 #define KPENGINE_EDITOR_ASSET_REFERENCE_COMPONENT_H
 
-#include <functional>
 #include <string_view>
 
-#include "editor/asset/asset_reference_view_model.h"
-#include "editor/ui/component/editor_window_component.h"
+#include "runtime/asset/editor/asset_reference_view.h"
+#include "editor/ui/component/editor_panel_content.h"
+#include <functional>
 
 namespace kpengine::editor
 {
-    class EditorAssetReferenceComponent final : public EditorWindowComponent
+    class EditorAssetReferenceComponent final : public EditorPanelContent
     {
     public:
-        explicit EditorAssetReferenceComponent(AssetReferenceViewModel &model,
-                                               EditorWindowConfig config = {});
+        explicit EditorAssetReferenceComponent(AssetReferenceViewModel &model);
 
         using LocateInBrowser = std::function<void(std::string_view stable_key)>;
         void SetLocateInBrowser(LocateInBrowser locate_in_browser);
 
-        bool HasCloseButton() const override { return true; }
-        void RenderContent() override;
+        void DrawContent(ui::UiContext &context) override;
 
     private:
-        void RenderToolbar();
-        void RenderTree();
-        void RenderText();
-        void RenderDetails();
-        void RenderEmptyState();
-
-        AssetReferenceViewModel &model_;
-        LocateInBrowser locate_in_browser_;
-        bool copied_{false};
+        void Update(bool visible) override { view_.Update(visible); }
+        AssetReferenceView view_;
     };
 }
 

@@ -2,10 +2,9 @@
 #define KPENGINE_EDITOR_STARTUP_PROFILER_COMPONENT_H
 
 #include <functional>
-#include <cstdint>
 
-#include "editor/ui/component/editor_window_component.h"
-#include "runtime/runtime_startup.h"
+#include "editor/startup/startup_profiler_view.h"
+#include "editor/ui/component/editor_panel_content.h"
 
 namespace kpengine
 {
@@ -14,40 +13,18 @@ namespace kpengine
 
 namespace kpengine::editor
 {
-    enum class StartupProfilerSortMode : uint8_t
-    {
-        Completion,
-        TotalTime,
-        SourceTime,
-        Memory,
-    };
-
-    class EditorStartupProfilerComponent final : public EditorWindowComponent
+    class EditorStartupProfilerComponent final : public EditorPanelContent
     {
     public:
         EditorStartupProfilerComponent(
             std::function<runtime::StartupSnapshot()> snapshot_source,
             MemoryStatsSampler *memory_sampler);
 
-        void RenderContent() override;
-
-        const runtime::StartupSnapshot &GetLastSnapshot() const noexcept
-        {
-            return last_snapshot_;
-        }
-
-        double GetPeakProcessMemoryMb() const noexcept
-        {
-            return peak_process_memory_mb_;
-        }
+        void DrawContent(ui::UiContext &context) override;
 
     private:
-        std::function<runtime::StartupSnapshot()> snapshot_source_;
-        MemoryStatsSampler *memory_sampler_ = nullptr;
-        runtime::StartupSnapshot last_snapshot_{};
-        double peak_process_memory_mb_ = 0.0;
-        StartupProfilerSortMode sort_mode_ = StartupProfilerSortMode::TotalTime;
+        startup::StartupProfilerView view_;
     };
 }
 
-#endif // KPENGINE_EDITOR_STARTUP_PROFILER_COMPONENT_H
+#endif

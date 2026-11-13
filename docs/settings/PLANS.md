@@ -184,8 +184,11 @@ its preferences. Do not overwrite malformed or newer-version input silently.
 Write to a same-directory temporary file and replace only after successful
 flush/close. A failed save leaves the previous file intact and the page unsaved.
 
-Existing `config/settings.json` is Editor palette/log configuration, not this
-new store. TTS/Live2D configuration files remain authoritative until an explicit
+Editor palette and Log colors now use the `editor.appearance` section in the
+central User settings store. `config/settings.json` is read only as a legacy
+import source when the central section has no explicit values; importing does
+not write either file, and the user saves through Settings to persist the new
+section. TTS/Live2D configuration files remain authoritative until an explicit
 migration stage; do not create two writers for one preference. Secret values,
 asset content, runtime statistics, capture paths, exit-after-capture and fixture
 inputs are outside the first persisted schema.
@@ -210,10 +213,14 @@ One Settings window has searchable left navigation (Project/User, category,
 section) and a property form on the right. A section's metadata supplies labels,
 groups, tooltips, enums and numeric bounds. Editor owns widget choice and stable
 IDs built from section/property keys. Runtime providers never implement DrawUI.
+Color-semantic scalar properties sharing a category and RGBA channel suffixes
+are presented as one color swatch/picker; stored settings remain four normalized
+scalar values so the provider contract and persistence format stay unchanged.
 
 The window displays draft, pending, applied, unsupported, restart-required,
 validation-error and save-error states separately. Show desired and active
-values when different, plus value source. Use Apply, Revert, Restore Defaults
+values when different. Property titles occupy the left column and editors align
+in the right column. Use Apply, Revert, Restore Defaults
 and an explicit Save destination. Search has a no-results state; unavailable
 systems retain visible configured values with an explanation. Preserve drafts
 across page navigation and refresh; flag conflicts instead of silently replacing

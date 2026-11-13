@@ -70,11 +70,17 @@ namespace kpengine::editor::ui
         }
         virtual void EndWindow() = 0;
         virtual std::optional<UiRect> WindowBounds(UiNodeId) const noexcept { return std::nullopt; }
+        virtual bool WindowLockToggled() const noexcept { return false; }
         virtual UiVec2 PointerPosition() const noexcept { return {}; }
+        virtual void SetPointerCursor(UiPointerCursor) {}
         virtual bool BeginTabBar(const UiControl &) { return true; }
         virtual void EndTabBar() {}
         virtual bool BeginTabItem(const UiControl &) { return true; }
         virtual void EndTabItem() {}
+        virtual bool BeginMenuBar(const UiControl &) { return true; }
+        virtual void EndMenuBar() {}
+        virtual bool BeginMenu(const UiControl &) { return true; }
+        virtual void EndMenu() {}
         virtual void PushTheme(const UiTheme &) {}
         virtual void PopTheme() {}
         virtual void SetHostContainer(const UiControl &container) = 0;
@@ -87,9 +93,16 @@ namespace kpengine::editor::ui
             (void)primitives;
             return {};
         }
+        // Resolve the Canvas item and input first, invoke build once, then draw
+        // its primitives inside that item's clipped region.
+        virtual UiCanvasResult CanvasInteractive(
+            const UiControl &control, UiVec2 size,
+            const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build)
+            = 0;
         virtual void Text(std::string_view text) = 0;
         virtual void StyledText(std::string_view text, UiTextRole) { Text(text); }
         virtual void SameLine() {}
+        virtual void RightAlignNextItem(float) {}
         virtual UiEditResult IconControl(const UiControl &control, UiIconMask)
         {
             return Control(control);
@@ -123,6 +136,8 @@ namespace kpengine::editor::ui
         class ThemeScope;
         class TabBarScope;
         class TabItemScope;
+        class MenuBarScope;
+        class MenuScope;
         class NodeScope;
         UiContext(UiSessionId session, IUiBackend &backend) noexcept;
         void BeginFrame(std::uint64_t frame, const UiFrameInfo &info);
@@ -138,6 +153,8 @@ namespace kpengine::editor::ui
                            UiVec2 first_use_position = {}, UiVec2 first_use_size = {});
         TabBarScope TabBar(const UiControlDescriptor &descriptor);
         TabItemScope TabItem(const UiControlDescriptor &descriptor);
+        MenuBarScope MenuBar(const UiControlDescriptor &descriptor);
+        MenuScope Menu(const UiControlDescriptor &descriptor);
         NodeScope Node(const UiControlDescriptor &descriptor, UiRole role,
                        bool selected = false);
         ThemeScope Theme(const UiTheme &theme);
@@ -145,11 +162,17 @@ namespace kpengine::editor::ui
         void PopTheme() noexcept;
         void EndWindow();
         std::optional<UiRect> WindowBounds(std::string_view id) const;
+        bool WindowLockToggled() const noexcept { return backend_.WindowLockToggled(); }
+        void SetPointerCursor(UiPointerCursor cursor) { backend_.SetPointerCursor(cursor); }
         UiVec2 PointerPosition() const noexcept { return backend_.PointerPosition(); }
         bool BeginTabBar(const UiControl &tab_bar);
         void EndTabBar();
         bool BeginTabItem(const UiControl &tab_item);
         void EndTabItem();
+        bool BeginMenuBar(const UiControl &menu_bar);
+        void EndMenuBar();
+        bool BeginMenu(const UiControl &menu);
+        void EndMenu();
         void BeginNode(const UiControl &node, bool selected);
         void EndNode();
         void SetHostContainer(const UiControl &container);
@@ -157,9 +180,17 @@ namespace kpengine::editor::ui
         UiCanvasResult Canvas(const UiControlDescriptor &descriptor, UiVec2 size,
                               std::vector<UiCanvasPrimitive> primitives,
                               std::optional<UiChartObservation> chart = {});
+        UiCanvasResult CanvasInteractive(
+            const UiControlDescriptor &descriptor, UiVec2 size,
+            const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build,
+            std::optional<UiChartObservation> chart = {});
         UiEditResult Button(const UiControlDescriptor &descriptor);
+        UiTypedEditResult<bool> MenuItem(const UiControlDescriptor &descriptor,
+                                         bool selected = false);
         UiTypedEditResult<bool> Checkbox(const UiControlDescriptor &descriptor, bool checked);
         UiTypedEditResult<bool> Selectable(const UiControlDescriptor &descriptor, bool selected);
+        UiTypedEditResult<UiColor> ColorPicker(const UiControlDescriptor &descriptor,
+                                               UiColor color);
         template <typename T>
         UiTypedEditResult<T> Combo(const UiControlDescriptor &descriptor, T selected,
                                    std::vector<UiChoice> choices)
@@ -211,6 +242,7 @@ namespace kpengine::editor::ui
         void Text(std::string_view text);
         void Text(std::string_view text, UiTextRole role);
         void SameLine();
+        void RightAlignNextItem(float width);
         UiVec2 AvailableContent() const;
         void Section(std::string_view text);
         void WrappedText(std::string_view text);
@@ -242,6 +274,8 @@ namespace kpengine::editor::ui
         unsigned int theme_depth_ = 0;
         unsigned int tab_bar_depth_ = 0;
         unsigned int tab_item_depth_ = 0;
+        unsigned int menu_bar_depth_ = 0;
+        unsigned int menu_depth_ = 0;
         unsigned int node_depth_ = 0;
         bool in_frame_ = false;
         bool in_table_ = false;
@@ -301,6 +335,34 @@ namespace kpengine::editor::ui
         bool visible_ = false;
     };
 
+    class UiContext::MenuBarScope final
+    {
+    public:
+        MenuBarScope(UiContext &context, const UiControl &control);
+        ~MenuBarScope() noexcept;
+        MenuBarScope(const MenuBarScope &) = delete;
+        MenuBarScope &operator=(const MenuBarScope &) = delete;
+        MenuBarScope(MenuBarScope &&other) noexcept;
+        bool Visible() const noexcept { return visible_; }
+    private:
+        UiContext *context_ = nullptr;
+        bool visible_ = false;
+    };
+
+    class UiContext::MenuScope final
+    {
+    public:
+        MenuScope(UiContext &context, const UiControl &control);
+        ~MenuScope() noexcept;
+        MenuScope(const MenuScope &) = delete;
+        MenuScope &operator=(const MenuScope &) = delete;
+        MenuScope(MenuScope &&other) noexcept;
+        bool Visible() const noexcept { return visible_; }
+    private:
+        UiContext *context_ = nullptr;
+        bool visible_ = false;
+    };
+
     class UiContext::NodeScope final
     {
     public:
@@ -341,6 +403,8 @@ namespace kpengine::editor::ui
         WindowScope(WindowScope &&other) noexcept;
         WindowScope &operator=(WindowScope &&) = delete;
         bool ContentVisible() const noexcept { return visible_; }
+        bool LockToggled() const noexcept
+        { return context_ != nullptr && context_->WindowLockToggled(); }
     private:
         UiContext *context_ = nullptr;
         bool visible_ = false;

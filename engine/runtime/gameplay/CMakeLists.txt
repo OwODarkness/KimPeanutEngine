@@ -27,3 +27,4 @@ target_link_libraries(Gameplay PUBLIC Core Render Input)
 
 add_subdirectory(reflection)
 add_subdirectory(editor_bridge)
+add_subdirectory(editor)

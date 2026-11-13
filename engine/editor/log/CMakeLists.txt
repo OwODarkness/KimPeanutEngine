@@ -1,3 +1,2 @@
-target_sources(EditorUILib PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_component.cpp
-)
+# The generic EditorUI target must not know the Log feature. Its host adapter is
+# compiled into EditorLib, where Editor composes it as a generic workspace panel.

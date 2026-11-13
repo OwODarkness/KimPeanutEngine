@@ -37,6 +37,7 @@ TEST(EditorWorkspaceCommandProviderTest, RegistersCommandsAndReleasesThemWithThe
         ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
         EXPECT_TRUE(registry.Find("editor.workspace.query").has_value());
         EXPECT_TRUE(registry.Find("editor.workspace.set_split").has_value());
+        EXPECT_TRUE(registry.Find("editor.workspace.set_lock").has_value());
         EXPECT_TRUE(registry.Find("editor.workspace.move_panel").has_value());
         EXPECT_TRUE(registry.Find("editor.workspace.reset").has_value());
     }
@@ -114,5 +115,68 @@ TEST(EditorWorkspaceCommandProviderTest, InvalidSplitDoesNotReachTheWorkspaceQue
     const std::optional<CommandResult> result = registry.TakeCompletion(pending.request_id);
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->status, CommandStatus::InvalidArguments);
+    EXPECT_TRUE(queue.requests.empty());
+}
+
+TEST(EditorWorkspaceCommandProviderTest, MovePanelAcceptsFeatureOwnedRegionIds)
+{
+    CommandRegistry registry;
+    Queue queue;
+    auto registration = RegisterEditorWorkspaceCommands(registry,
+        [&queue](EditorWorkspaceCommandRequest request)
+        { return queue.Enqueue(std::move(request)); });
+    ASSERT_TRUE(registration.succeeded);
+
+    const CommandResult pending = registry.Execute(
+        CommandCall{"editor.workspace.move_panel",
+            {{"id", std::string{"audio.waveform"}},
+             {"location", std::string{"audio.preview"}}}},
+        CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
+                       CommandCapability::Mutating});
+    ASSERT_EQ(pending.status, CommandStatus::Pending);
+    ASSERT_EQ(registry.PumpGameThread(), 1u);
+    ASSERT_EQ(queue.requests.size(), 1U);
+    EXPECT_EQ(queue.requests.front().kind, EditorWorkspaceCommandKind::MovePanel);
+    EXPECT_EQ(queue.requests.front().id, "audio.waveform");
+    EXPECT_EQ(queue.requests.front().location, "audio.preview");
+}
+
+TEST(EditorWorkspaceCommandProviderTest, SetLockAcceptsFeatureOwnedRegionIds)
+{
+    CommandRegistry registry;
+    Queue queue;
+    auto registration = RegisterEditorWorkspaceCommands(registry,
+        [&queue](EditorWorkspaceCommandRequest request)
+        { return queue.Enqueue(std::move(request)); });
+    ASSERT_TRUE(registration.succeeded);
+
+    const CommandResult pending = registry.Execute(
+        CommandCall{"editor.workspace.set_lock",
+            {{"id", std::string{"audio.preview"}}, {"locked", true}}},
+        CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
+                       CommandCapability::Mutating});
+    ASSERT_EQ(pending.status, CommandStatus::Pending);
+    ASSERT_EQ(registry.PumpGameThread(), 1u);
+    ASSERT_EQ(queue.requests.size(), 1U);
+    EXPECT_EQ(queue.requests.front().kind, EditorWorkspaceCommandKind::SetLock);
+    EXPECT_EQ(queue.requests.front().id, "audio.preview");
+    EXPECT_TRUE(queue.requests.front().locked);
+}
+
+TEST(EditorWorkspaceCommandProviderTest, InvalidLockRequestDoesNotReachTheWorkspaceQueue)
+{
+    CommandRegistry registry;
+    Queue queue;
+    auto registration = RegisterEditorWorkspaceCommands(registry,
+        [&queue](EditorWorkspaceCommandRequest request)
+        { return queue.Enqueue(std::move(request)); });
+    ASSERT_TRUE(registration.succeeded);
+
+    const CommandResult result = registry.Execute(
+        CommandCall{"editor.workspace.set_lock",
+            {{"id", std::string{"audio.preview"}}, {"locked", std::string{"true"}}}},
+        CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
+                       CommandCapability::Mutating});
+    EXPECT_EQ(result.status, CommandStatus::InvalidArguments);
     EXPECT_TRUE(queue.requests.empty());
 }

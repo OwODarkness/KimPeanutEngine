@@ -1,6 +1,5 @@
 target_sources(EditorUILib PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/editor_ui.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/editor_extension_registry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/editor_panel_command_provider.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/editor_workspace_command_provider.cpp
 )
@@ -21,8 +20,7 @@ target_include_directories(EditorUiHostLib PUBLIC
     ${CMAKE_SOURCE_DIR}/engine/runtime)
 target_link_libraries(EditorUiHostLib
     PUBLIC UIWidgets
-    PRIVATE UIPresentation UIBackendImGui EditorUIPlatform EditorSettingsConfigLib
-            Config KP::ImGui)
+    PRIVATE UIPresentation UIBackendImGui EditorUIPlatform KP::ImGui)
 
 add_subdirectory(component)
 add_subdirectory(api)

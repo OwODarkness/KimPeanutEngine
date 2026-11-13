@@ -53,6 +53,7 @@ namespace kpengine::editor::ui
         // Zero preserves the existing hard-edged axis behavior.
         float horizontal_edge_fade_fraction = 0.0F;
         bool draw_grid = true;
+        bool draw_axes = true;
     };
 
     struct UiPlotDescriptor

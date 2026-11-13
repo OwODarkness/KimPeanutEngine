@@ -1,17 +1,11 @@
 #ifndef KPENGINE_EDITOR_ASSET_BROWSER_COMPONENT_H
 #define KPENGINE_EDITOR_ASSET_BROWSER_COMPONENT_H
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <functional>
-#include <string>
 #include <string_view>
-#include <unordered_map>
-#include <vector>
 
-#include "editor/asset/asset_browser_model.h"
-#include "editor/ui/component/editor_window_component.h"
+#include "runtime/asset/editor/asset_browser_view.h"
+#include "editor/ui/component/editor_panel_content.h"
+#include <functional>
 
 namespace kpengine::editor
 {
@@ -19,9 +13,8 @@ namespace kpengine::editor
     // window geometry: the dock host places it, and movability comes from being dragged
     // between docks.
     //
-    // Catalog and filtering decisions live in AssetBrowserModel. This class owns only
-    // presentation state such as icon pixels, splitter width, and ImGui drawing.
-    class EditorAssetBrowserComponent final : public EditorWindowComponent
+    // SceneEditor supplies the host window; AssetEditor owns the neutral view.
+    class EditorAssetBrowserComponent final : public EditorPanelContent
     {
     public:
         explicit EditorAssetBrowserComponent(AssetBrowserModel &model);
@@ -31,27 +24,11 @@ namespace kpengine::editor
         using OpenReferences = std::function<void(std::string_view stable_key)>;
         void SetOpenReferences(OpenReferences open_references);
 
-        void RenderContent() override;
+        void DrawContent(ui::UiContext &context) override;
 
     private:
-        void RenderUnavailable();
-        void RenderToolbar();
-        void RenderFolderList();
-        void RenderTable();
-        void RenderTiles();
-        void RenderDetails();
-        void RenderStatus();
-        void LoadIconImages();
-
-        AssetBrowserModel &model_;
-        OpenReferences open_references_;
-        float folder_width_{168.0f};
-        std::unordered_map<std::string, std::vector<std::uint32_t>> icon_pixels_{};
-        bool initial_refresh_attempted_{false};
-        // Persistent because ImGui edits a buffer in place; the model holds the canonical
-        // string and this mirrors it. The location filter has no such buffer — it is read
-        // straight from the query, so there is no second copy to fall out of step.
-        std::array<char, 128> search_{};
+        void Update(bool visible) override { view_.Update(visible); }
+        AssetBrowserView view_;
     };
 }
 

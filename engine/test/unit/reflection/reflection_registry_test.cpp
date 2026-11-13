@@ -427,3 +427,23 @@ TEST(ReflectionRegistry, EnforcesOwnerThreadForLiveObjectAccess)
     EXPECT_EQ(status, ReflectionResultStatus::InvalidObject);
     system.Shutdown();
 }
+
+TEST(ReflectionPropertyMetadata, ConvertsIntegerBoundsAndStepsWithoutOverflow)
+{
+    EXPECT_EQ(ReflectionSignedIntegerMetadataValue(-12.0), -12);
+    EXPECT_EQ(ReflectionUnsignedIntegerMetadataValue(12.0), 12U);
+    EXPECT_FALSE(ReflectionSignedIntegerMetadataValue(1.5).has_value());
+    EXPECT_FALSE(ReflectionUnsignedIntegerMetadataValue(-1.0).has_value());
+    EXPECT_FALSE(ReflectionSignedIntegerMetadataValue(
+        9223372036854775808.0).has_value());
+    EXPECT_FALSE(ReflectionUnsignedIntegerMetadataValue(
+        18446744073709551616.0).has_value());
+    EXPECT_FALSE(ReflectionUnsignedIntegerMetadataValue(
+        std::numeric_limits<double>::infinity()).has_value());
+    EXPECT_EQ(ReflectionSignedIntegerMetadataStep(2.0), 2);
+    EXPECT_FALSE(ReflectionSignedIntegerMetadataStep(0.0).has_value());
+    EXPECT_EQ(ReflectionUnsignedIntegerMetadataStep(3.0), 3U);
+    EXPECT_FALSE(ReflectionUnsignedIntegerMetadataStep(-3.0).has_value());
+    EXPECT_EQ(ReflectionFloatingPointMetadataStep(0.25), 0.25);
+    EXPECT_FALSE(ReflectionFloatingPointMetadataStep(0.0).has_value());
+}

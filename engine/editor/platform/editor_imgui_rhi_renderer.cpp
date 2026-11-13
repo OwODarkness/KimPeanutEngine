@@ -255,7 +255,7 @@ namespace kpengine::editor
         fragment_shader_identity_ = fragment;
     }
 
-    void EditorImguiRhiRenderer::SetBackgroundColor(const LogColor &color)
+    void EditorImguiRhiRenderer::SetBackgroundColor(const ui::UiColor &color)
     {
         background_color_ = {SrgbToLinear(color.r), SrgbToLinear(color.g),
                              SrgbToLinear(color.b), color.a};

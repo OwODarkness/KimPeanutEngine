@@ -40,7 +40,8 @@ namespace kpengine::editor
         }
 
         // A color is a 4-element number array; anything else keeps the fallback.
-        LogColor ParseColor(const nlohmann::json &node, const LogColor &fallback)
+        template <typename Color>
+        Color ParseColor(const nlohmann::json &node, const Color &fallback)
         {
             if (!node.is_array() || node.size() != 4)
             {
@@ -53,7 +54,7 @@ namespace kpengine::editor
                     return fallback;
                 }
             }
-            LogColor color;
+            Color color;
             color.r = node[0].get<float>();
             color.g = node[1].get<float>();
             color.b = node[2].get<float>();
@@ -126,4 +127,5 @@ namespace kpengine::editor
 
         return settings;
     }
+
 }

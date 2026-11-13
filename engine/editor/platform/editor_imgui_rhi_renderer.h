@@ -34,7 +34,7 @@ namespace kpengine::editor
         void Shutdown();
         void SetBloomShaders(const data::ShaderData *vertex,
                             const data::ShaderData *fragment);
-        void SetBackgroundColor(const LogColor &color);
+        void SetBackgroundColor(const ui::UiColor &color);
         void RegisterTexture(ImTextureID id, const graphics::RenderTargetView &view);
         bool Render(ImDrawData *draw_data, const std::array<float, 4> &clear_color,
                     std::string *diagnostic = nullptr);

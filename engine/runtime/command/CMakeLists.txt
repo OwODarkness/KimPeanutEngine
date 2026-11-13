@@ -14,6 +14,8 @@ target_link_libraries(RuntimeCommand
     PRIVATE KP::NlohmannJson ws2_32
 )
 
+add_subdirectory(editor)
+
 add_executable(KimPeanutCommand
     command_headless_main.cpp
 )

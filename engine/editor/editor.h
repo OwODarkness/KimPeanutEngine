@@ -2,6 +2,7 @@
 #define KPENGINE_EDITOR_H
 
 #include <memory>
+#include <cstdint>
 #include "editor/ui/api/editor_ui/ui_snapshot.h"
 #include "editor/ui/editor_ui_session_commands.h"
 
@@ -15,6 +16,7 @@ namespace runtime{
 namespace kpengine::editor{
 
     class EditorUI;
+    class EditorLogComponent;
 
     class Editor{
     public:
@@ -35,6 +37,8 @@ namespace kpengine::editor{
         kpengine::runtime::Engine* engine_ = nullptr;
         bool initialized_ = false;
         std::shared_ptr<EditorUI> editor_ui_;
+        EditorLogComponent *log_component_ = nullptr;
+        std::uint64_t presentation_settings_revision_ = 0;
         ui::UiSnapshotStore ui_snapshot_store_;
         EditorUiSessionRegistration ui_session_registration_;
     };

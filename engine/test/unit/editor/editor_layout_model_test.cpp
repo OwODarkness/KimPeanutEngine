@@ -39,7 +39,6 @@ namespace
     using kpengine::editor::EditorPlacementRecord;
     using kpengine::editor::kToolRowGpuProfilerId;
     using kpengine::editor::kToolRowViewportId;
-    using kpengine::editor::kToolRowLogId;
     using kpengine::editor::ReadEditorLayoutState;
     using kpengine::editor::SnapEdgesToPixels;
     using kpengine::editor::WriteEditorLayoutState;
@@ -851,9 +850,9 @@ TEST(EditorDockRegionTest, AResolvedDockIsAHitAndADegenerateOneIsNot)
 TEST(EditorLayoutPersistenceTest, PlacementsRoundTripThroughAFile)
 {
     EditorToolRowModel row;
-    row.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    row.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     row.AddEntry(kToolRowViewportId, "Viewport", true, EditorLayoutSlot::Viewport);
-    ASSERT_TRUE(row.MoveToDockById(kToolRowLogId, EditorLayoutSlot::Viewport));
+    ASSERT_TRUE(row.MoveToDockById("log", EditorLayoutSlot::Viewport));
     row.SetLockedById(kToolRowViewportId, true);
 
     EditorLayoutState written = CaptureLayoutState(EditorLayoutModel{});
@@ -867,7 +866,7 @@ TEST(EditorLayoutPersistenceTest, PlacementsRoundTripThroughAFile)
 
     // Applied to a model with the same panels registered, the arrangement is restored.
     EditorToolRowModel restored;
-    restored.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    restored.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     restored.AddEntry(kToolRowViewportId, "Viewport", true, EditorLayoutSlot::Viewport);
 
     std::string diagnostic;
@@ -878,7 +877,7 @@ TEST(EditorLayoutPersistenceTest, PlacementsRoundTripThroughAFile)
         << "both panels came back into the one dock";
     EXPECT_TRUE(restored.GetDockMembers(EditorLayoutSlot::ToolRow).empty());
     EXPECT_TRUE(restored.IsLockedById(kToolRowViewportId)) << "the container lock round-tripped too";
-    EXPECT_TRUE(restored.IsLockedById(kToolRowLogId))
+    EXPECT_TRUE(restored.IsLockedById("log"))
         << "every tab in the restored container shares its lock";
 
     std::error_code ignored;
@@ -953,7 +952,7 @@ TEST(EditorLayoutPersistenceTest, PlacementFailuresAreReportedNotApplied)
     EXPECT_EQ(state.placements.size(), 3u);
 
     EditorToolRowModel row;
-    row.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    row.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     row.AddEntry(kToolRowViewportId, "Viewport", true, EditorLayoutSlot::Viewport);
 
     std::string diagnostic;
@@ -961,7 +960,7 @@ TEST(EditorLayoutPersistenceTest, PlacementFailuresAreReportedNotApplied)
 
     EXPECT_NE(diagnostic.find("no_such_panel"), std::string::npos)
         << "a panel this build does not have is reported";
-    EXPECT_EQ(row.GetDockById(kToolRowLogId),
+    EXPECT_EQ(row.GetDockById("log"),
               std::optional<EditorLayoutSlot>{EditorLayoutSlot::ToolRow})
         << "the bad record changed nothing";
     EXPECT_EQ(row.GetDockById(kToolRowViewportId),
@@ -977,7 +976,7 @@ TEST(EditorLayoutPersistenceTest, FloatingIsAPlacementAndSurvivesTheRoundTrip)
     // Skipping a floating panel would silently return it to its default dock on the next
     // launch, which reads as the editor undoing an arrangement by itself.
     EditorToolRowModel row;
-    row.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    row.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     ASSERT_TRUE(row.FloatPanel(0));
 
     EditorLayoutState written = CaptureLayoutState(EditorLayoutModel{});
@@ -989,7 +988,7 @@ TEST(EditorLayoutPersistenceTest, FloatingIsAPlacementAndSurvivesTheRoundTrip)
     ASSERT_NO_THROW(WriteEditorLayoutState(path, written));
 
     EditorToolRowModel restored;
-    restored.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    restored.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     ASSERT_TRUE(restored.GetDock(0).has_value());
 
     std::string diagnostic;
@@ -1016,7 +1015,7 @@ TEST(EditorLayoutPersistenceTest, AVersionTwoFileIsConvertedRatherThanDropped)
 
     EXPECT_TRUE(diagnostic.empty()) << diagnostic;
     ASSERT_EQ(state.placements.size(), 1u);
-    EXPECT_EQ(state.placements[0].panel_id, kToolRowLogId);
+    EXPECT_EQ(state.placements[0].panel_id, "log");
     EXPECT_EQ(state.placements[0].dock_key, "viewport");
     EXPECT_FALSE(state.placements[0].locked) << "v2 had no lock, so nothing is locked";
 
@@ -1046,10 +1045,10 @@ TEST(EditorLayoutPersistenceTest, ApplyingALockDoesNotBlockTheMoveItArrivesWith)
     // The lock gates dragging, and ApplyPlacementState moves through the same API. Applying
     // the lock first would make a locked panel impossible to restore.
     EditorToolRowModel row;
-    row.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    row.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
 
     EditorLayoutState state;
-    state.placements.push_back(EditorPlacementRecord{kToolRowLogId, "viewport", true});
+    state.placements.push_back(EditorPlacementRecord{"log", "viewport", true});
 
     std::string diagnostic;
     ApplyPlacementState(state, row, &diagnostic);
@@ -1064,9 +1063,9 @@ TEST(EditorLayoutPersistenceTest, TwoPanelsInOneDockAreBothRecorded)
     // A dock holds several panels, so the file must be able to say so. Keying by dock — as
     // ED3's format did — could not have expressed this at all.
     EditorToolRowModel row;
-    row.AddEntry(kToolRowLogId, "Log", true, EditorLayoutSlot::ToolRow);
+    row.AddEntry("log", "Log", true, EditorLayoutSlot::ToolRow);
     row.AddEntry(kToolRowViewportId, "Viewport", true, EditorLayoutSlot::Viewport);
-    ASSERT_TRUE(row.MoveToDockById(kToolRowLogId, EditorLayoutSlot::Viewport));
+    ASSERT_TRUE(row.MoveToDockById("log", EditorLayoutSlot::Viewport));
     ASSERT_TRUE(row.MoveToDockById(kToolRowViewportId, EditorLayoutSlot::Viewport));
 
     EditorLayoutState state = CaptureLayoutState(EditorLayoutModel{});
@@ -1101,12 +1100,12 @@ TEST(EditorLayoutPersistenceTest, CaptureRecordsEveryPanelWhateverItsVisibility)
     // Visibility is not part of a placement, so a closed panel still has one. Skipping it
     // would move a panel the user had closed back to its default dock on relaunch.
     EditorToolRowModel row;
-    row.AddEntry(kToolRowLogId, "Log", false, EditorLayoutSlot::ToolRow);
+    row.AddEntry("log", "Log", false, EditorLayoutSlot::ToolRow);
 
     EditorLayoutState state = CaptureLayoutState(EditorLayoutModel{});
     CapturePlacementState(row, state);
     ASSERT_EQ(state.placements.size(), 1u);
-    EXPECT_EQ(state.placements[0].panel_id, kToolRowLogId);
+    EXPECT_EQ(state.placements[0].panel_id, "log");
     EXPECT_EQ(state.placements[0].dock_key, "tool_row");
 
     // Capture replaces rather than appends, so calling it twice cannot duplicate a record.

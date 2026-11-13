@@ -95,6 +95,11 @@ namespace kpengine::editor
     {
     }
 
+    void LogEditorView::SetColors(LogEditorColorTable colors)
+    {
+        colors_ = colors;
+    }
+
     void LogEditorView::RenderContent(ui::UiContext &ui, LogSystem *log_system)
     {
         const std::vector<program::LogEntry> logs =

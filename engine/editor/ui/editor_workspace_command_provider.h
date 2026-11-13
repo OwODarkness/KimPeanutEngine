@@ -15,6 +15,7 @@ namespace kpengine::editor
         OpenSettings,
         SetSplit,
         SetPanel,
+        SetLock,
         MovePanel,
         Save,
         Reset,
@@ -27,6 +28,7 @@ namespace kpengine::editor
         std::string location;
         double fraction = 0.0;
         bool open = false;
+        bool locked = false;
         runtime::command::CommandCompletionSink completion;
     };
 

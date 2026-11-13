@@ -3,9 +3,8 @@
 
 #include <imgui.h>
 #include "data/shader.h"
-#include "editor/settings/editor_settings.h"
+#include "editor/ui/api/editor_ui/ui_color.h"
 
-#include "editor/settings/editor_settings.h"
 #include "editor/ui/editor_ui_frame_packet.h"
 #include "graphics/backend/common/editor_presentation_bridge.h"
 #include "graphics/backend/common/render_target.h"
@@ -19,7 +18,7 @@ namespace kpengine::editor{
 
         virtual void NewFrame() = 0;
         virtual void Render() = 0;
-        virtual void SetBackgroundColor(const LogColor &color) = 0;
+        virtual void SetBackgroundColor(const ui::UiColor &color) = 0;
         virtual void SetBloomShaders(const data::ShaderData *vertex,
                                      const data::ShaderData *fragment) = 0;
         virtual ImTextureID GetTextureID(const graphics::RenderTargetView &view) = 0;

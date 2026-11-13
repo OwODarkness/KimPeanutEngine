@@ -18,14 +18,17 @@ namespace kpengine::editor
     }
 
     EditorLogComponent::EditorLogComponent(
-        LogSystem *log_system, const LogLevelColorTable &colors,
-        EditorWindowConfig config)
-        : EditorWindowComponent("OutputLog", config),
-          log_system_(log_system), view_(ToViewColors(colors))
+        LogSystem *log_system, const LogLevelColorTable &colors)
+        : log_system_(log_system), view_(ToViewColors(colors))
     {
     }
 
-    void EditorLogComponent::RenderContent(ui::UiContext &context)
+    void EditorLogComponent::SetColors(const LogLevelColorTable &colors)
+    {
+        view_.SetColors(ToViewColors(colors));
+    }
+
+    void EditorLogComponent::DrawContent(ui::UiContext &context)
     {
         view_.RenderContent(context, log_system_);
     }

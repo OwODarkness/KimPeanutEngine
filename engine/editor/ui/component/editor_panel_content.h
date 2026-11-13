@@ -19,7 +19,7 @@ namespace kpengine::editor
     public:
         virtual ~EditorPanelContent() = default;
         virtual void Update(bool visible) { (void)visible; }
-        virtual void DrawContent() = 0;
+        virtual void DrawContent() {}
         virtual void DrawContent(ui::UiContext &context)
         {
             (void)context;

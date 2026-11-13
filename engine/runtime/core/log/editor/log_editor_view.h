@@ -29,6 +29,7 @@ namespace kpengine
         public:
             LogEditorView();
             explicit LogEditorView(LogEditorColorTable colors);
+            void SetColors(LogEditorColorTable colors);
             void RenderContent(ui::UiContext &ui, LogSystem *log_system);
 
         private:

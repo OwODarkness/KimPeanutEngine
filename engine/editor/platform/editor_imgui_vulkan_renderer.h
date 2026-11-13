@@ -26,7 +26,7 @@ namespace kpengine::editor
 
         void NewFrame() override;
         void Render() override;
-        void SetBackgroundColor(const LogColor &color) override;
+        void SetBackgroundColor(const ui::UiColor &color) override;
         void SetBloomShaders(const data::ShaderData *vertex,
                              const data::ShaderData *fragment) override;
         ImTextureID GetTextureID(const graphics::RenderTargetView &view) override;
@@ -49,7 +49,7 @@ namespace kpengine::editor
         // buffer and may reference different views in one frame.
         std::unordered_map<uintptr_t, VkDescriptorSet> scene_textures_;
         bool imgui_backend_initialized_ = false;
-        LogColor background_color_{0.1f, 0.1f, 0.1f, 1.f};
+        ui::UiColor background_color_{0.1f, 0.1f, 0.1f, 1.f};
         std::string last_glow_diagnostic_;
         std::string last_rhi_diagnostic_;
     };

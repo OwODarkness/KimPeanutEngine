@@ -75,7 +75,7 @@ engine/editor/
                                      hosted as a tab by the tool row)
   settings/
     CMakeLists.txt                   explicit sources → EditorUILib
-    editor_settings.*                config/settings.json loader (log colors; EditorUI-only)
+    editor_settings.*                legacy config/settings.json palette importer
     editor_layout_settings.*         save/editor_layout.json read/write (ImGui-free)
   profile/
     CMakeLists.txt                   explicit sources → EditorUILib
@@ -136,16 +136,17 @@ Both seams live behind one virtual interface each and are selected once, by `Gra
 
 The scene viewport uses a separate injected `WindowSystem` seam for mouse
 capture. Right-clicking the scene image enters capture and hides the OS cursor;
-right-clicking again exits capture. `EditorViewportComponent` owns only this
-transient UI state and sends `ISceneCameraControlSink` notifications. The
-adjacent `Camera Settings` panel edits the free-camera move speed through the
-same sink; it does not access the possessed camera or Gameplay objects.
-Runtime applies capture and speed requests on the game thread before ticking
-the world.
+right-clicking again exits capture. `SceneViewportView` in `SceneEditorLib` owns
+this transient state and sends `ISceneCameraControlSink` notifications. The
+adjacent `CameraSettingsView` edits free-camera move speed through the same
+sink; neither view accesses the possessed camera or Gameplay objects. Runtime
+applies capture and speed requests on the game thread before ticking the world.
+`EditorViewportComponent` remains a legacy window host that delegates to the
+SceneEditor view until workspace composition migrates.
 
-`EditorTransformGizmo` lives under `engine/editor/gizmo/` because a gizmo is an
-editor interaction tool: it owns translate-mode visuals, hit testing, drag
-state, and value-only reflection edits. It consumes immutable
+`TransformGizmo` lives under `engine/editor/scene/` in the SceneEditor target:
+it owns translate-mode visuals, hit testing, drag state, and value-only
+reflection edits. It consumes immutable
 `ActorEditorSnapshot` data and never stores a Gameplay component pointer. The
 viewport asks Render only for `ProjectScenePoint()`, which returns NDC values
 while keeping the active camera private to Render. This is intentionally an
@@ -161,9 +162,17 @@ Runtime.
 
 The seam's value: swapping GL ↔ Vulkan, or GLFW ↔ SDL, is a one-line change in the factory. No component or `EditorLib` tool logic is affected. Vulkan headers and `Vk*` values remain private to `EditorUILib`'s Vulkan renderer implementation.
 
-## Project settings (`config/settings.json`)
+## Editor appearance settings
 
-Editor-wide preferences live in `config/settings.json` (beside `bootstrap.json`) so UI behavior isn't hard-coded in components. `EditorSettings` ([editor_settings.h](../../engine/editor/settings/editor_settings.h)) carries the OpenGL default-framebuffer `background_color` (`[r, g, b, a]`, default Codex surface `[0.035294, 0.043137, 0.078431, 1.00]`) and a per-`LogLevel` color table. `EditorUI` applies the editor-owned dark Codex-inspired ImGui palette from [editor_theme.cpp](../../engine/editor/ui/editor_theme.cpp), including 15 px Segoe UI chrome and 14 px Cascadia Mono console text; the configurable background fills any uncovered framebuffer pixels. `ReadEditorSettings(path)` ([editor_settings.cpp](../../engine/editor/settings/editor_settings.cpp)) parses it with the same tolerant posture as `ReadBootstrap` — a missing file throws, malformed colors retain defaults, and unknown level names are ignored. `GetSettingsPath()` ([config/path.h](../../engine/runtime/core/config/path.h)) resolves the path, and `EditorUI::Initialize` loads the settings once (catching failures into the defaults), then injects the background color into the selected ImGui renderer before building the panels. The loader lives in `settings/` under EditorLib because `Bootstrap` is deliberately engine-scoped — the editor can't use it.
+The Editor background and per-Log-level colors live in the central Settings
+catalog as `editor.appearance` and persist through the User settings store.
+Their schema and neutral provider snapshot are in
+[`editor_presentation_settings.cpp`](../../engine/runtime/settings/editor_presentation_settings.cpp).
+Editor composition applies the snapshot to the generic UI host and Log panel;
+neither `EditorUI` nor `EditorUiHost` reads domain configuration. Existing
+`config/settings.json` files are supported as a read-only migration source when
+the central section has no explicit values. The imported Session values become
+persistent only when the user explicitly saves them in Settings.
 
 ## Component UI design
 
@@ -209,7 +218,7 @@ the bottom output log without overlap.
 
 ### Editor-specific panels
 - **`EditorCameraControlComponent`** — camera config window (fov, move/rotate speed, near/far, reset) over a `RenderCamera*`.
-- **`EditorLogComponent`** — the log window (`log/`). Created by `EditorUI` with the context's `LogSystem*` plus the `LogLevelColorTable` and rendered through the component tree; each entry uses its level's color from `config/settings.json` ([Project settings](#project-settings-configsettingsjson)). The panel filters by one log level or an ASCII case-insensitive substring across category, message, source path, and level. Drag across rows to select a range and press Ctrl+C to copy it, double-click a row to copy it immediately, or use `Copy filtered` to copy every matching row, including rows outside the visible scroll area.
+- **`EditorLogComponent`** — the log window (`log/`). Created by Editor composition with Runtime's `LogSystem*` plus the `LogLevelColorTable` from `editor.appearance`, then transferred through the generic workspace contribution API. The panel filters by one log level or an ASCII case-insensitive substring across category, message, source path, and level. Drag across rows to select a range and press Ctrl+C to copy it, double-click a row to copy it immediately, or use `Copy filtered` to copy every matching row, including rows outside the visible scroll area.
 - **RenderEditor diagnostics** (`engine/runtime/render/editor`) — `GpuProfilerView` consumes Render's published performance snapshot; SceneEditor supplies frame-loop plus UI build/submit timings. It presents per-pass CPU/GPU metrics and offers text/JSON snapshot copying. `DebugViewerView` preserves the per-panel-visible request/release behavior for diagnostic outputs and draws the borrowed Render target through the neutral canvas image contract. The Editor host registers the target image but owns neither the target nor demand aggregation.
 - **`EditorStartupProfilerComponent`** — the loading-only AP1.0 profiler. It consumes copied Runtime startup snapshots and shows Asset phase costs, bytes, a completion-indexed operation ledger sortable by index/time/source/memory, type attribution, and sampled peak process memory without touching AssetManager state.
 - **Loading wireframe (`ED4`, planned)** — [ED4](.plan/ED4.md) adds a loading-safe, CPU-projected wireframe icosahedron to the unused left visual rail. It submits only ImGui lines, remains owned by `EditorLoadingComponent`, and deliberately creates no Render/Graphics resource or scene-readiness dependency. Shader-driven full-image glitch processing is deferred until its ownership and early-startup availability justify a separate stage.
@@ -229,7 +238,7 @@ ImGui is not thread-safe and its backends require a live GL/Vulkan context, so *
 
 ## Current state
 
-- **Minimal UI.** Today the tree is a **top menu bar** (`File`/`Edit`/`View`/`Tool`/`Help`), a **tabbed Tools row** in the bottom band hosting the log, console, Debug Viewer, and Performance Profiler as switchable tabs (each closable, and either isolatable into its own floating window or **dragged into a free workspace region**, with the **View** menu sharing one state with the tab strip), a detachable **`~` command console** (now a tab in that row rather than its own window), an **80%-wide left-and-centre column** holding the **Viewport**, a separate **20%-wide right column** holding Camera Settings above the **two free regions** the Debug Viewer and Performance Profiler left behind — drawn as dashed *drop a panel here* targets — and the **profile bar** (bottom status bar: FPS, frame ms, memory, graphics API, render resolution, GPU utilization when supplied by the backend, and submitted triangle count, with optional plots for frame time and memory). Both images preserve the render-target aspect ratio. Workspace panels are placed by [the layout model](.plan/ED2.md), so their rects come from the resolved regions and the seams between regions are draggable; they carry no padlock, because the layout owns their geometry. Only the windows that place themselves — the loading-tree Startup Profiler and the Live2D viewer's log panel — keep the title-bar lock control, where locked keeps their initial geometry and unlocked allows moving and resizing. `EditorViewportComponent` keeps the main Scene Color render target independent from the Debug Viewer. The Debug Viewer selects Scene Color, G-buffer, selection-mask, and shadow diagnostic outputs; selection is requested at the Render frame boundary, Render reuses its GPU conversion pass, and the editor borrows the resulting `RenderTargetView` without owning targets or registrations. A left click over the scene image selects an object unless it hits the editor-owned translate gizmo; the gizmo draws thick triangle-backed X/Y/Z handles plus a center pivot, updates the selected transform through the asynchronous editor bridge while dragging, and flushes the final axis value when the left button is released. A right click toggles mouse capture for camera traversal. The OpenGL renderer presents the color-texture token now; Vulkan presentation waits for its ImGui descriptor bridge. Log entry colors are configured in `config/settings.json` (per level, with in-code defaults as fallback). The console is a frontend over Runtime's command registry; it owns only text input, history, completion, and result presentation.
+- **Minimal UI.** Today the tree is a **top menu bar** (`File`/`Edit`/`View`/`Tool`/`Help`), a **tabbed Tools row** in the bottom band hosting the log, console, Debug Viewer, and Performance Profiler as switchable tabs (each closable, and either isolatable into its own floating window or **dragged into a free workspace region**, with the **View** menu sharing one state with the tab strip), a detachable **`~` command console** (now a tab in that row rather than its own window), an **80%-wide left-and-centre column** holding the **Viewport**, a separate **20%-wide right column** holding Camera Settings above the **two free regions** the Debug Viewer and Performance Profiler left behind — drawn as dashed *drop a panel here* targets — and the **profile bar** (bottom status bar: FPS, frame ms, memory, graphics API, render resolution, GPU utilization when supplied by the backend, and submitted triangle count, with optional plots for frame time and memory). Both images preserve the render-target aspect ratio. Workspace panels are placed by [the layout model](.plan/ED2.md), so their rects come from the resolved regions and the seams between regions are draggable; they carry no padlock, because the layout owns their geometry. Only the windows that place themselves — the loading-tree Startup Profiler and the Live2D viewer's log panel — keep the title-bar lock control, where locked keeps their initial geometry and unlocked allows moving and resizing. `EditorViewportComponent` keeps the main Scene Color render target independent from the Debug Viewer. The Debug Viewer selects Scene Color, G-buffer, selection-mask, and shadow diagnostic outputs; selection is requested at the Render frame boundary, Render reuses its GPU conversion pass, and the editor borrows the resulting `RenderTargetView` without owning targets or registrations. A left click over the scene image selects an object unless it hits the editor-owned translate gizmo; the gizmo draws thick triangle-backed X/Y/Z handles plus a center pivot, updates the selected transform through the asynchronous editor bridge while dragging, and flushes the final axis value when the left button is released. A right click toggles mouse capture for camera traversal. The OpenGL renderer presents the color-texture token now; Vulkan presentation waits for its ImGui descriptor bridge. Log entry colors come from the central `editor.appearance` settings section; `config/settings.json` is only a legacy import source. The console is a frontend over Runtime's command registry; it owns only text input, history, completion, and result presentation.
 - **Deleted seeds (2026-08-13 restructure).** `EditorSceneManager`, `EditorActorControlPanel`, and the scene/camera component implementations were all-comment files and were **removed** during the directory restructure. They are the resurrection seeds for scene-picking + gizmos + the actor transform panel — recover them from git history, don't expect them in the tree.
 - **Vulkan editor presentation** — `EditorImguiVulkanRenderer` records through `VulkanEditorBridge`, which brackets the swapchain UI pass and returns the image to present layout. The bridge is valid only during the active backend frame; Vulkan device/swapchain ownership and submit/present remain in graphics.
 - **GL renderer owns the frame clear** — a stopgap until the render-module reconstruction restores the scene renderer.

@@ -1,12 +1,23 @@
 #include "editor/profile/editor_profile_bar.h"
 
-#include <cstdio>
+#include <algorithm>
+#include <cmath>
+#include <string>
 #include <utility>
-#include <imgui.h>
+
+#include "editor_ui/ui_plot.h"
+#include "editor_ui/ui_backend.h"
 #include "editor/profile/editor_metric.h"
 
 namespace kpengine::editor
 {
+    namespace
+    {
+        constexpr float kPreferredHeight = 36.0F;
+        constexpr float kSparklineWidth = 64.0F;
+        constexpr float kSparklineHeight = 20.0F;
+    }
+
     EditorProfileBarComponent::EditorProfileBarComponent(
         std::vector<std::unique_ptr<EditorMetric>> metrics)
         : metrics_(std::move(metrics))
@@ -15,8 +26,7 @@ namespace kpengine::editor
 
     float EditorProfileBarComponent::MeasurePreferredHeightPx() noexcept
     {
-        // One text row plus the window's vertical padding, so content never clips.
-        return ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y * 2.0f;
+        return kPreferredHeight;
     }
 
     std::optional<EditorLayoutSlot> EditorProfileBarComponent::GetLayoutSlot() const noexcept
@@ -31,64 +41,72 @@ namespace kpengine::editor
 
     void EditorProfileBarComponent::Render()
     {
-        // Bottom-anchored status bar via public ImGui API only. WorkPos/WorkSize already
-        // exclude the top menu bar, so the bottom of the work area is the right anchor.
-        // (ImVec2 has no +/- operators unless IMGUI_DEFINE_MATH_OPERATORS — build coords by hand.)
-        ImGuiViewport *viewport = ImGui::GetMainViewport();
-        const float bar_height = MeasurePreferredHeightPx();
+        // Production EditorUI submits components through RenderWithContext.
+    }
 
-        ImVec2 bar_pos;
-        ImVec2 bar_size;
-        if (layout_rect_.has_value())
-        {
-            // The layout owns the strip; fall back to the measured height only if the
-            // layout has not resolved yet this frame.
-            const EditorRect snapped = SnapEdgesToPixels(*layout_rect_);
-            bar_pos = ImVec2(snapped.x, snapped.y);
-            bar_size = ImVec2(snapped.width, snapped.height > 0.0f ? snapped.height : bar_height);
-        }
-        else
-        {
-            bar_pos = ImVec2(viewport->WorkPos.x,
-                             viewport->WorkPos.y + viewport->WorkSize.y - bar_height);
-            bar_size = ImVec2(viewport->WorkSize.x, bar_height);
-        }
-        ImGui::SetNextWindowPos(bar_pos, ImGuiCond_Always);
-        ImGui::SetNextWindowSize(bar_size, ImGuiCond_Always);
+    void EditorProfileBarComponent::RenderWithContext(ui::UiContext &context)
+    {
+        const ui::UiViewportInfo &viewport = context.Viewport();
+        const EditorRect area = layout_rect_
+            ? SnapEdgesToPixels(*layout_rect_)
+            : EditorRect{viewport.logical_origin.x,
+                viewport.logical_origin.y + viewport.logical_extent.y - kPreferredHeight,
+                viewport.logical_extent.x, kPreferredHeight};
+        auto window = context.Window({.id = "editor.profile_bar", .label = "Status",
+            .fixed_geometry = true, .window_no_title_bar = true,
+            .window_no_collapse = true, .window_no_saved_settings = true,
+            .window_no_bring_to_front = true, .window_padding_zero = true},
+            {area.x, area.y}, {area.width, area.height});
+        if (!window.ContentVisible()) return;
 
-        const ImGuiWindowFlags flags =
-            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse |
-            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
-            ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav;
-        if (ImGui::Begin("##EditorProfileBar", nullptr, flags))
+        for (std::size_t index = 0; index < metrics_.size(); ++index)
         {
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.f, 2.f));
-            for (size_t i = 0; i < metrics_.size(); ++i)
+            EditorMetric &metric = *metrics_[index];
+            const std::string value = metric.Sample();
+            if (index > 0) context.SameLine();
+            context.Text(metric.Name(), ui::UiTextRole::Muted);
+            context.SameLine();
+            context.Text(value);
+
+            if (!metric.HasPlot() || metric.History().size() < 2) continue;
+            std::vector<ui::UiPlotPoint> points;
+            points.reserve(metric.History().size());
+            for (const float sample : metric.History())
+                if (std::isfinite(sample))
+                    points.push_back({static_cast<double>(points.size()), sample});
+            if (points.size() < 2) continue;
+
+            const auto [minimum, maximum] = std::minmax_element(points.begin(), points.end(),
+                [](const ui::UiPlotPoint &left, const ui::UiPlotPoint &right)
+                { return left.y < right.y; });
+            double low = minimum->y;
+            double high = maximum->y;
+            if (low == high)
             {
-                EditorMetric &metric = *metrics_[i];
-                const std::string value = metric.Sample();
-                if (i > 0)
-                {
-                    ImGui::SameLine();
-                }
-                ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), "%s",
-                                   metric.Name());
-                ImGui::SameLine();
-                ImGui::Text("%s", value.c_str());
-                if (metric.HasPlot() && metric.History().size() >= 2)
-                {
-                    ImGui::SameLine();
-                    char plot_id[24];
-                    std::snprintf(plot_id, sizeof(plot_id), "##plot%zu", i);
-                    ImGui::PlotLines(plot_id, metric.History().data(),
-                                     static_cast<int>(metric.History().size()), 0, nullptr,
-                                     FLT_MAX, FLT_MAX,
-                                     ImVec2(64.f, ImGui::GetFrameHeight()));
-                }
+                low -= 0.5;
+                high += 0.5;
             }
-            ImGui::PopStyleVar();
+            const ui::UiPlotSeries series{.label = metric.Name(), .points = points,
+                .color = {0.52F, 0.72F, 0.82F, 1.0F}, .thickness = 1.2F};
+            ui::UiPlotStyle style{};
+            style.background.a = 0.0F;
+            style.border.a = 0.0F;
+            style.left_margin = style.top_margin = 0.0F;
+            style.right_margin = style.bottom_margin = 0.0F;
+            style.draw_grid = false;
+            style.draw_axes = false;
+            context.SameLine();
+            (void)ui::Plot(context, {.control = {
+                .id = "editor.profile.metric." + std::to_string(index),
+                .label = "Metric history", .description = metric.Name()},
+                .size = {kSparklineWidth, kSparklineHeight},
+                .x_axis = {.minimum = 0.0,
+                    .maximum = static_cast<double>(points.size() - 1),
+                    .semantic_label = "Sample"},
+                .y_axis = {.minimum = low, .maximum = high,
+                    .semantic_label = metric.Name()},
+                .series = std::span<const ui::UiPlotSeries>{&series, 1},
+                .style = style});
         }
-        ImGui::End();
     }
 }

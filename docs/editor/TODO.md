@@ -134,19 +134,24 @@ and independent ED5/SET3 acceptance.
   registered dock in amber, drawn by dock/panel identity so adjacent geometry cannot match
   accidentally and the settings window stays above it.
   SceneEditor placement records now persist panel visibility alongside dock and lock state.
-  Terrain now uses `EditorWorkspaceLib` as the second feature consumer. Float bounds are
-  clamped into the current viewport. SceneEditor still uses its legacy tool-row host;
+  Terrain now uses `EditorWorkspaceLib` as the second feature consumer. SceneEditor
+  has since adopted it with its own preset and persisted workspace. Float bounds are
+  clamped into the current viewport. Legacy scene layouts convert into the workspace;
   a visible Vulkan Terrain capture confirms toolbar placement and readable Canvas tabs.
   Debug builds passed for Editor, Audio, Terrain, workspace tests, and the full Engine;
   60 ED6.3 CTest cases and 9 editor lifecycle cases passed. Headless ImGui verifies
   splitter occlusion by two overlapping floaters, and the versioned codec restores state
-  after repeated writes. ED6.3 remains open for the SceneEditor legacy-layout adapter,
+  after repeated writes. ED6.3 remains open for
   live splitter/tab drag acceptance, hover-outline verification after identity matching,
   Audio/Terrain process-restart checks, and OpenGL host acceptance.
   See the [ED6.3 interaction review](.review/ED6.3.md).
-- [ ] **ED6.4 — Log and Settings.** Move complete model/view/action ownership to
-  feature editor targets; generic UI/workspace contains no concrete Log/Settings
-  types. Preserve their domain request/save/close semantics and actual consumers.
+- [x] **ED6.4 — Log and Settings.** Log and Settings panels are composed by
+  Editor into the generic workspace; `EditorUILib` no longer owns concrete
+  Log/Settings services or Settings lifecycle. Background and Log colors live
+  in Runtime Settings `editor.appearance`, with a read-only legacy import path
+  from `config/settings.json` and explicit save to the central User store.
+  Focused ownership, provider, Settings, and workspace checks pass; visible UI
+  acceptance remains part of the broader ED6 validation.
 - [ ] **ED6.5 — Other features and SceneEditor.** Migrate Console, Asset,
   Gameplay, Audio and diagnostics by owner; SceneEditor composes its preset and
   viewport/selection tools. Feature addition/removal does not edit generic UI.
@@ -154,11 +159,52 @@ and independent ED5/SET3 acceptance.
   focused custom-canvas/image/input contracts; retire direct ImGui usage there.
   The production `EditorUiHostLib` now serves Audio, TTS, Signal Lab, Terrain,
   Live2D and the UI smoke. Audio and Terrain use `EditorWorkspaceLib`; SceneEditor
-  still uses its legacy docked component workspace. Canvas image submission no
-  longer creates a second ImGui item. Visible Canvas
-  input behavior, SceneEditor workspace migration, Console/Asset/Gameplay
-  ownership, Viewport/Gizmo migration and final visual acceptance remain open.
-  [Component migration review](.review/ED6.5.md)
+  use `EditorWorkspaceLib`, with SceneEditor supplying its own preset and
+  workspace persistence. Canvas image submission no longer creates a second
+  ImGui item. Visible Canvas
+  input behavior remains open. Console now uses the neutral text-input contract
+  for submit, completion and history; its hotkey is SceneEditor-owned. World
+  Outliner uses neutral list and selection controls. `ActorEditorModel` and the Outliner view now live in the
+  `GameplayEditor` target. Console history, completion, execution, result
+  formatting and async completion draining now live in
+  `RuntimeCommandEditor`; its Editor component only translates neutral text
+  events and draws the view. `AssetBrowserModel`, `AssetReferenceViewModel` and
+  both neutral `UiContext` views now compile in `runtime/asset/editor` as
+  `AssetEditor`; Editor components are window-host adapters. Catalog capture
+  and reference-index sync happen during panel update, outside draw frames.
+  Recording-backend contracts cover both views. UTF-8 file
+  and folder pickers now live in the toolkit-independent `EditorFileDialogs`
+  platform target, used directly by Audio and TTS. Actor Inspector model,
+  property policy and view now compile in `GameplayEditor`; its Editor window
+  adapter only hosts the neutral view and preserves numeric drag mouse capture.
+  SceneEditor now composes its preset through `EditorWorkspaceLib`; registered
+  panel bodies implement `EditorPanelContent`, and the host owns dock/floating
+  containers, focus, deferred close and effective visibility. Asset Reference
+  Viewer is a floating-only registered panel, and legacy scene layouts convert
+  into the workspace model. Camera Settings, Viewport picking/capture and
+  Transform Gizmo policy live in `SceneEditorLib`; Viewport drawing/input uses
+  neutral Canvas and the backend owns native input/drawing conversion. Startup
+  Profiler is a neutral `EditorPanelContent` in its own movable UI window. The
+  Main-menu drawing now uses neutral `UiContext` menu scopes, stable IDs,
+  semantic menu roles and Recording Backend coverage. The unused legacy ImGui
+  splitter renderer has been removed. SceneEditor now registers the
+  RenderEditor Debug Viewer and Performance Profiler, injecting frame/UI timing
+  and opaque image registration; Debug Viewer demand follows effective panel
+  visibility. The unused extension registry that exposed the ImGui renderer
+  has been removed after a repository-wide search found no registration callers.
+  Visible menu/workspace interaction and startup acceptance remain open.
+  Generic workspace panel/dock locks persist
+  in the v1 workspace codec, appear in semantic snapshots, and gate drag and
+  menu/API placement paths. The shared profile footer now uses neutral `UiContext`
+  and generic Plot for axis-free metric sparklines; visible layout acceptance
+  remains open. Startup Profiler formatting, sorting, and tables now live in a
+  separate `EditorStartupLib` using neutral `UiContext`; Loading presentation,
+  its model and icosahedron also moved there and draw through neutral Canvas.
+  Editor composition shares one `StartupSnapshot` per frame across both views.
+  Visual Startup Profiler layout/bloom and menu/workspace interaction acceptance
+  remain open.
+  [Execution spec](../../.spec/specs/editor-ed6-5-scene-composition.md) tracks
+  the owner-based implementation batches. [Component migration review](.review/ED6.5.md)
   records live owners and acceptance gaps.
 - [ ] **ED6.6 — Runtime boundary.** Application composition supplies optional
   presentation through neutral host lifecycle; remove Engine's concrete Editor

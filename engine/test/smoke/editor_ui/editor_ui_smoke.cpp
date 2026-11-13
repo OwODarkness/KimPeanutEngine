@@ -9,7 +9,7 @@
 #include "base/type.h"
 #include "editor/ui/host/editor_ui_host.h"
 #if defined(KPENGINE_EDITOR_UI_SMOKE_SETTINGS_FIELDS)
-#include "editor/settings/settings_property_fields_view.h"
+#include "settings_property_fields_view.h"
 #endif
 #include "graphics/backend/common/render_backend.h"
 #include "window/window_system.h"

@@ -133,3 +133,5 @@ add_library(Asset STATIC
     asset_compatibility.cpp
 )
 target_link_libraries(Asset PUBLIC AssetRuntime)
+
+add_subdirectory(editor)

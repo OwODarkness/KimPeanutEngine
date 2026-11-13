@@ -1,11 +1,10 @@
 #ifndef KPENGINE_EDITOR_VIEWPORT_COMPONENT_H
 #define KPENGINE_EDITOR_VIEWPORT_COMPONENT_H
 
-#include <memory>
+#include <functional>
 
-#include "editor/ui/component/editor_ui_component.h"
-#include "graphics/backend/common/render_target.h"
-#include "spatial/ray.h"
+#include "editor/scene/scene_viewport_view.h"
+#include "editor/ui/component/editor_panel_content.h"
 
 namespace kpengine::render
 {
@@ -28,39 +27,27 @@ namespace kpengine
 
 namespace kpengine::editor
 {
-    class IEditorImguiRenderer;
     class ActorEditorModel;
-    class EditorTransformGizmo;
 
-    // Draws the render system's borrowed scene-output view. It owns neither the
-    // render target nor the ImGui texture registration.
-    class EditorViewportComponent final : public EditorUIComponent
+    // Draws the borrowed scene output through Editor's opaque image registration.
+    class EditorViewportComponent final : public EditorPanelContent
     {
     public:
         EditorViewportComponent(render::RenderSystem *render_system,
-                                IEditorImguiRenderer *imgui_renderer,
                                 WindowSystem *window_system,
                                 input::InputSystem *input_system,
                                 runtime::ISceneCameraControlSink *camera_control_sink,
                                 runtime::ISceneSelectionSink *scene_selection_sink,
-                                ActorEditorModel *actor_model);
+                                ActorEditorModel *actor_model,
+                                std::function<bool(ui::UiImageId,
+                                    const graphics::RenderTargetView &)> register_image);
         ~EditorViewportComponent() override;
 
-        void Render() override;
+        void DrawContent(ui::UiContext &context) override;
 
     private:
-        void SetCameraCapture(bool captured);
-        void RequestScenePick(const ImVec2 &image_min, const ImVec2 &image_size,
-                             const graphics::RenderTargetView &view) const;
-
-        render::RenderSystem *render_system_ = nullptr;
-        IEditorImguiRenderer *imgui_renderer_ = nullptr;
-        WindowSystem *window_system_ = nullptr;
-        input::InputSystem *input_system_ = nullptr;
-        runtime::ISceneCameraControlSink *camera_control_sink_ = nullptr;
-        runtime::ISceneSelectionSink *scene_selection_sink_ = nullptr;
-        std::unique_ptr<EditorTransformGizmo> transform_gizmo_;
-        bool camera_capture_active_ = false;
+        void Update(bool visible) override;
+        scene::SceneViewportView view_;
     };
 }
 

@@ -11,7 +11,7 @@
 #include "base/type.h"
 #include "editor/ui/api/editor_ui/ui_session.h"
 #include "editor/ui/api/editor_ui/ui_snapshot.h"
-#include "editor/settings/editor_settings.h"
+#include "editor/ui/api/editor_ui/ui_color.h"
 #include "graphics/backend/common/editor_presentation_bridge.h"
 #include "graphics/backend/common/render_target.h"
 
@@ -30,7 +30,7 @@ namespace kpengine::editor
         graphics::IEditorPresentationBridge *presentation_bridge = nullptr;
         std::function<std::unique_ptr<IEditorImguiRenderer>(GraphicsAPIType)> renderer_factory;
         std::function<std::unique_ptr<IEditorImguiWSI>()> wsi_factory;
-        std::optional<LogColor> background_color;
+        std::optional<ui::UiColor> background_color;
     };
 
     class EditorUiHost final
@@ -56,10 +56,11 @@ namespace kpengine::editor
         void BeginClosing();
         void Close();
 
-        void RegisterRenderTargetImage(ui::UiImageId id,
+        bool RegisterRenderTargetImage(ui::UiImageId id,
                                        const graphics::RenderTargetView &view);
         void SetBloomShaderData(std::shared_ptr<data::ShaderData> vertex,
                                 std::shared_ptr<data::ShaderData> fragment);
+        void SetBackgroundColor(ui::UiColor color);
         void ClearFrameImages() noexcept { image_sources_.clear(); }
         void ClearLastObservation() noexcept { last_ui_observation_.clear(); }
         ui::UiContext &Context();

@@ -39,6 +39,7 @@ namespace kpengine::editor
             for (const WorkspacePanelLayoutState &panel : state.panels)
             {
                 Json item{{"id", panel.id}, {"open", panel.open},
+                          {"locked", panel.locked},
                           {"bounds", {panel.floating_bounds.x, panel.floating_bounds.y,
                                        panel.floating_bounds.width, panel.floating_bounds.height}}};
                 item["region"] = panel.region ? Json(*panel.region) : Json(nullptr);
@@ -47,9 +48,13 @@ namespace kpengine::editor
 
             Json active = Json::object();
             for (const auto &[region, panel] : state.active_tabs) active[region] = panel;
+            Json locked_regions = Json::object();
+            for (const auto &[region, locked] : state.locked_regions)
+                locked_regions[region] = locked;
             return {{"version", state.version}, {"workspace", workspace_id},
                     {"splits", std::move(splits)}, {"panels", std::move(panels)},
-                    {"active_tabs", std::move(active)}};
+                    {"active_tabs", std::move(active)},
+                    {"locked_regions", std::move(locked_regions)}};
         }
 
         WorkspaceLayoutState FromJson(const Json &json, const std::string_view workspace_id)
@@ -71,6 +76,7 @@ namespace kpengine::editor
                     WorkspacePanelLayoutState panel;
                     panel.id = item["id"].get<std::string>();
                     panel.open = item.value("open", true);
+                    panel.locked = item.value("locked", false);
                     if (item.contains("region") && item["region"].is_string())
                         panel.region = item["region"].get<std::string>();
                     if (item.contains("bounds") && item["bounds"].is_array() &&
@@ -89,6 +95,11 @@ namespace kpengine::editor
                 for (auto it = found->begin(); it != found->end(); ++it)
                     if (it.value().is_string())
                         state.active_tabs.emplace_back(it.key(), it.value().get<std::string>());
+            if (const auto found = json.find("locked_regions");
+                found != json.end() && found->is_object())
+                for (auto it = found->begin(); it != found->end(); ++it)
+                    if (it.value().is_boolean())
+                        state.locked_regions.emplace_back(it.key(), it.value().get<bool>());
             return state;
         }
 

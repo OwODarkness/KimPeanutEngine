@@ -28,6 +28,7 @@ namespace kpengine::editor::ui
     {
         enum class Kind : std::uint8_t
         { BeginWindow, EndWindow, BeginTabBar, EndTabBar, BeginTabItem, EndTabItem,
+          BeginMenuBar, EndMenuBar, BeginMenu, EndMenu,
           Control, Text, StyledText, SameLine, Canvas, PushTheme, PopTheme };
         Kind kind;
         UiControl control{};
@@ -49,6 +50,10 @@ namespace kpengine::editor::ui
         void EndTabBar() override;
         bool BeginTabItem(const UiControl &control) override;
         void EndTabItem() override;
+        bool BeginMenuBar(const UiControl &control) override;
+        void EndMenuBar() override;
+        bool BeginMenu(const UiControl &control) override;
+        void EndMenu() override;
         void PushTheme(const UiTheme &theme) override;
         void PopTheme() override;
         void EndWindow() override;
@@ -56,6 +61,10 @@ namespace kpengine::editor::ui
         UiEditResult Control(const UiControl &control) override;
         UiCanvasResult Canvas(const UiControl &control, UiVec2 size,
                               std::span<const UiCanvasPrimitive> primitives) override;
+        UiCanvasResult CanvasInteractive(
+            const UiControl &control, UiVec2 size,
+            const std::function<std::vector<UiCanvasPrimitive>(const UiCanvasResult &)> &build)
+            override;
         void Text(std::string_view text) override;
         void StyledText(std::string_view text, UiTextRole role) override;
         void SameLine() override;
@@ -73,6 +82,7 @@ namespace kpengine::editor::ui
         std::vector<UiOperation> operations_;
         std::vector<UiNodeObservation> observations_;
         std::vector<UiNodeObservation> pending_observations_;
+        std::vector<UiNodeId> menu_parent_stack_;
         std::unordered_map<UiNodeId, UiRect> fixture_bounds_;
         UiSessionId session_ = 0;
         std::uint64_t frame_ = 0;

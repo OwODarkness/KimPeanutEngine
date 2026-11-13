@@ -206,6 +206,47 @@ namespace kpengine::reflection
         std::vector<ReflectionEnumOption> enum_options;
     };
 
+    inline std::optional<int64_t> ReflectionSignedIntegerMetadataValue(
+        const std::optional<double> value) noexcept
+    {
+        if (!value || !std::isfinite(*value) || std::trunc(*value) != *value)
+            return std::nullopt;
+        constexpr double lower = -9223372036854775808.0;
+        constexpr double upper = 9223372036854775808.0;
+        if (*value < lower || *value >= upper) return std::nullopt;
+        return static_cast<int64_t>(*value);
+    }
+
+    inline std::optional<uint64_t> ReflectionUnsignedIntegerMetadataValue(
+        const std::optional<double> value) noexcept
+    {
+        if (!value || !std::isfinite(*value) || std::trunc(*value) != *value || *value < 0.0)
+            return std::nullopt;
+        constexpr double upper = 18446744073709551616.0;
+        if (*value >= upper) return std::nullopt;
+        return static_cast<uint64_t>(*value);
+    }
+
+    inline std::optional<int64_t> ReflectionSignedIntegerMetadataStep(
+        const std::optional<double> value) noexcept
+    {
+        const auto step = ReflectionSignedIntegerMetadataValue(value);
+        return step && *step > 0 ? step : std::nullopt;
+    }
+
+    inline std::optional<uint64_t> ReflectionUnsignedIntegerMetadataStep(
+        const std::optional<double> value) noexcept
+    {
+        const auto step = ReflectionUnsignedIntegerMetadataValue(value);
+        return step && *step > 0 ? step : std::nullopt;
+    }
+
+    inline std::optional<double> ReflectionFloatingPointMetadataStep(
+        const std::optional<double> value) noexcept
+    {
+        return value && std::isfinite(*value) && *value > 0.0 ? value : std::nullopt;
+    }
+
     enum class ReflectionResultStatus : uint8_t
     {
         Success,

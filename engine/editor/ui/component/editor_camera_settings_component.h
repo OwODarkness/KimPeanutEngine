@@ -1,7 +1,8 @@
 #ifndef KPENGINE_EDITOR_CAMERA_SETTINGS_COMPONENT_H
 #define KPENGINE_EDITOR_CAMERA_SETTINGS_COMPONENT_H
 
-#include "editor/ui/component/editor_window_component.h"
+#include "editor/ui/component/editor_panel_content.h"
+#include "editor/scene/scene_camera_settings_view.h"
 
 namespace kpengine::runtime
 {
@@ -10,18 +11,16 @@ namespace kpengine::runtime
 
 namespace kpengine::editor
 {
-    class EditorCameraSettingsComponent final : public EditorWindowComponent
+    class EditorCameraSettingsComponent final : public EditorPanelContent
     {
     public:
         explicit EditorCameraSettingsComponent(
             runtime::ISceneCameraControlSink *camera_control_sink);
 
-        void RenderContent() override;
+        void DrawContent(ui::UiContext &context) override;
 
     private:
-        runtime::ISceneCameraControlSink *camera_control_sink_ = nullptr;
-        float move_speed_ = 0.0f;
-        bool initialized_ = false;
+        scene::CameraSettingsView view_;
     };
 }
 

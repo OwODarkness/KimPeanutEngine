@@ -26,6 +26,7 @@ namespace kpengine::editor
     {
         for (std::size_t i = 0; i < preset_.regions.size(); ++i)
         {
+            locked_by_region_.emplace(preset_.regions[i].id, false);
             if (preset_.regions[i].id.empty())
                 throw std::invalid_argument("workspace region IDs must be nonempty and unique");
             for (std::size_t j = i + 1; j < preset_.regions.size(); ++j)
@@ -81,11 +82,17 @@ namespace kpengine::editor
 
         state.panels.reserve(panels_.size());
         for (const WorkspacePanelState &panel : panels_)
-            state.panels.push_back({panel.id, panel.region, panel.open, panel.floating_bounds});
+            state.panels.push_back({panel.id, panel.region, panel.open,
+                                    panel.floating_bounds, panel.locked});
 
         state.active_tabs.reserve(active_by_region_.size());
         for (const auto &[region, panel] : active_by_region_)
             state.active_tabs.emplace_back(region, panel);
+        state.locked_regions.reserve(locked_by_region_.size());
+        for (const auto &[region, locked] : locked_by_region_)
+            state.locked_regions.emplace_back(region, locked);
+        std::sort(state.locked_regions.begin(), state.locked_regions.end(),
+            [](const auto &left, const auto &right) { return left.first < right.first; });
         return state;
     }
 
@@ -114,12 +121,20 @@ namespace kpengine::editor
             if (saved.region && !known_region(*saved.region)) continue;
             panel->region = saved.region;
             panel->open = saved.open;
+            panel->locked = saved.locked;
             if (!saved.floating_bounds.IsEmpty() &&
                 std::isfinite(saved.floating_bounds.x) && std::isfinite(saved.floating_bounds.y) &&
                 std::isfinite(saved.floating_bounds.width) &&
                 std::isfinite(saved.floating_bounds.height))
                 panel->floating_bounds = saved.floating_bounds;
             saved_order.push_back(panel->id);
+        }
+
+        for (auto &[region, locked] : locked_by_region_)
+        {
+            const auto saved = std::find_if(state.locked_regions.begin(), state.locked_regions.end(),
+                [&region](const auto &entry) { return entry.first == region; });
+            locked = saved != state.locked_regions.end() && saved->second;
         }
 
         std::unordered_map<std::string, std::size_t> order;
@@ -146,13 +161,15 @@ namespace kpengine::editor
         return true;
     }
 
-    bool EditorWorkspaceModel::AddPanel(std::string id, std::string title, std::string region)
+    bool EditorWorkspaceModel::AddPanel(std::string id, std::string title,
+                                        std::optional<std::string> region)
     {
-        const bool known = std::any_of(preset_.regions.begin(), preset_.regions.end(),
-            [&region](const WorkspaceRegion &candidate) { return candidate.id == region; });
+        const bool known = !region || std::any_of(preset_.regions.begin(), preset_.regions.end(),
+            [&region](const WorkspaceRegion &candidate) { return candidate.id == *region; });
         if (id.empty() || title.empty() || FindPanel(id) != nullptr || !known) return false;
         panels_.push_back({std::move(id), std::move(title), std::move(region), true});
-        active_by_region_.try_emplace(*panels_.back().region, panels_.back().id);
+        if (panels_.back().region)
+            active_by_region_.try_emplace(*panels_.back().region, panels_.back().id);
         return true;
     }
 
@@ -192,6 +209,39 @@ namespace kpengine::editor
         return false;
     }
 
+    bool EditorWorkspaceModel::IsLocked(const std::string_view id) const noexcept
+    {
+        const WorkspacePanelState *const panel = FindPanel(id);
+        if (panel == nullptr) return false;
+        return panel->region ? IsRegionLocked(*panel->region) : panel->locked;
+    }
+
+    bool EditorWorkspaceModel::SetPanelLocked(const std::string_view id,
+                                              const bool locked) noexcept
+    {
+        WorkspacePanelState *const panel = FindPanel(id);
+        if (panel == nullptr) return false;
+        panel->locked = locked;
+        return true;
+    }
+
+    bool EditorWorkspaceModel::IsRegionLocked(const std::string_view region) const noexcept
+    {
+        const auto found = std::find_if(locked_by_region_.begin(), locked_by_region_.end(),
+            [region](const auto &entry) { return entry.first == region; });
+        return found != locked_by_region_.end() && found->second;
+    }
+
+    bool EditorWorkspaceModel::SetRegionLocked(const std::string_view region,
+                                                const bool locked) noexcept
+    {
+        const auto found = std::find_if(locked_by_region_.begin(), locked_by_region_.end(),
+            [region](const auto &entry) { return entry.first == region; });
+        if (found == locked_by_region_.end()) return false;
+        found->second = locked;
+        return true;
+    }
+
     bool EditorWorkspaceModel::Select(const std::string_view id)
     {
         auto *panel = FindPanel(id);
@@ -212,7 +262,7 @@ namespace kpengine::editor
         const bool known = std::any_of(preset_.regions.begin(), preset_.regions.end(),
             [&region](const WorkspaceRegion &candidate) { return candidate.id == region; });
         auto *panel = FindPanel(id);
-        if (!known || panel == nullptr) return false;
+        if (!known || panel == nullptr || IsLocked(id) || IsRegionLocked(region)) return false;
         if (panel->region)
         {
             const WorkspaceRect *old_bounds = RegionBounds(*panel->region);
@@ -243,7 +293,7 @@ namespace kpengine::editor
     bool EditorWorkspaceModel::Float(const std::string_view id)
     {
         auto *panel = FindPanel(id);
-        if (panel == nullptr) return false;
+        if (panel == nullptr || IsLocked(id)) return false;
         if (panel->region)
         {
             const WorkspaceRect *bounds = RegionBounds(*panel->region);
