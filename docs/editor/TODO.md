@@ -206,10 +206,14 @@ and independent ED5/SET3 acceptance.
   [Execution spec](../../.spec/specs/editor-ed6-5-scene-composition.md) tracks
   the owner-based implementation batches. [Component migration review](.review/ED6.5.md)
   records live owners and acceptance gaps.
-- [ ] **ED6.6 — Runtime boundary.** Application composition supplies optional
-  presentation through neutral host lifecycle; remove Engine's concrete Editor
-  ownership/include and the RuntimeLib-to-EditorLib edge. Preserve core Scene3D,
-  CLI, loading/promotion/closing order and standalone modes.
+- [x] **ED6.6 — Runtime boundary.** Runtime keeps responsibility for lifecycle
+  ordering but knows only the neutral `IApplicationHost` presentation contract.
+  Application composition owns the optional SceneEditor adapter; remove
+  Engine's concrete Editor ownership/include and the RuntimeLib-to-EditorLib
+  edge. Preserve core Scene3D, CLI, loading/promotion/closing order and
+  standalone modes. Runtime still schedules presentation through the neutral
+  host contract; it has no knowledge of Editor implementation details. See
+  [stage design](.plan/ED6.6.md) and [execution record](../../.spec/journal/2026-11-13-editor-ed6-6-runtime-boundary.md).
 - [ ] **ED6.7 — Final acceptance.** Remove compatibility paths; verify acyclic
   targets, UI-only/runtime-only links, legacy layouts and commands, optional
   builds, all enabled hosts and visible Vulkan/OpenGL lifecycle. Record matched

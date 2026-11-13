@@ -5,6 +5,7 @@
 # the exe entry (root CMakeLists.txt) and deliberately stays out of both libs.
 add_library(EditorLib STATIC
     editor.cpp
+    editor_application_host.cpp
     log/editor_log_component.cpp
 )
 

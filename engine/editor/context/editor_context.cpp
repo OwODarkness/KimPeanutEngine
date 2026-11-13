@@ -4,9 +4,6 @@
 #include "runtime/core/log/log_system.h"
 namespace kpengine{
     namespace editor{
-        EditorContext global_editor_context;
-
-
         void EditorContext::Initialize(const EditorContextInitInfo& init_info)
         {
             window_system_ = init_info.window_system;
@@ -21,7 +18,14 @@ namespace kpengine{
 
         void EditorContext::Clear()
         {
+            window_system_ = nullptr;
+            render_system_ = nullptr;
+            log_system_ = nullptr;
+            input_system_ = nullptr;
+            runtime_engine_ = nullptr;
+            memory_sampler_ = nullptr;
             editor = nullptr;
+            graphics_api_type_ = {};
         }
 
 

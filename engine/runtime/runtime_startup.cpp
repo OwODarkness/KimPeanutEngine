@@ -293,8 +293,8 @@ namespace kpengine::runtime
         case StartupPhase::PromotingSceneRenderer:
             return to == StartupPhase::InstantiatingLevel;
         case StartupPhase::InstantiatingLevel:
-            return to == StartupPhase::ActivatingEditorWorkspace;
-        case StartupPhase::ActivatingEditorWorkspace:
+            return to == StartupPhase::ActivatingApplicationPresentation;
+        case StartupPhase::ActivatingApplicationPresentation:
             return to == StartupPhase::Ready;
         case StartupPhase::Ready:
             return to == StartupPhase::Closing;

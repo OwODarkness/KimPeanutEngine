@@ -26,7 +26,7 @@ namespace kpengine::editor::startup
             case runtime::StartupPhase::PreparingCpuArtifacts: return "Preparing CPU artifacts";
             case runtime::StartupPhase::PromotingSceneRenderer: return "Promoting scene renderer";
             case runtime::StartupPhase::InstantiatingLevel: return "Instantiating level";
-            case runtime::StartupPhase::ActivatingEditorWorkspace: return "Activating editor workspace";
+            case runtime::StartupPhase::ActivatingApplicationPresentation: return "Activating application presentation";
             case runtime::StartupPhase::Ready: return "Ready";
             case runtime::StartupPhase::Closing: return "Closing engine";
             case runtime::StartupPhase::Failed: return "Startup failed";

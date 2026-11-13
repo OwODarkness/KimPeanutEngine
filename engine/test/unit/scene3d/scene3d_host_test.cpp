@@ -41,3 +41,18 @@ TEST(Scene3DHostTest, RejectsAnotherApplicationMode)
     EXPECT_FALSE(host.Initialize(engine, diagnostic));
     EXPECT_EQ(diagnostic, "3DSceneHost can only initialize in scene3d mode");
 }
+
+TEST(Scene3DHostTest, PresentationLifecycleIsOptional)
+{
+    kpengine::runtime::Engine engine;
+    kpengine::runtime::application::Scene3DHost host;
+    std::string diagnostic;
+
+    EXPECT_TRUE(host.InitializePresentationServices(engine, diagnostic));
+    EXPECT_TRUE(host.ActivatePresentation(diagnostic));
+    EXPECT_TRUE(host.InitializePresentation(engine, diagnostic));
+    EXPECT_TRUE(host.PromotePresentation(diagnostic));
+    EXPECT_TRUE(host.RenderPresentation(diagnostic));
+    host.BeginPresentationClosing();
+    host.ShutdownRenderThread();
+}

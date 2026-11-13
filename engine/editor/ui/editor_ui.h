@@ -127,10 +127,6 @@ namespace kpengine::editor
         ~EditorUI();
 
         void Initialize(const EditorUIInitInfo &init_info);
-        void InitializeViewer(const EditorUIInitInfo &init_info,
-                              std::function<void()> viewer_content);
-        void InitializeUiViewer(const EditorUIInitInfo &init_info,
-                                std::function<void(ui::UiContext &)> viewer_content);
         void InitializePresentation(const EditorUIInitInfo &init_info);
         void SetActorInspectionServices(
             const reflection::IReflectionCatalog *reflection_catalog,
@@ -232,11 +228,8 @@ namespace kpengine::editor
         bool ui_observation_enabled_ = false;
         bool workspace_promoted_ = false;
         bool closing_ = false;
-        bool viewer_mode_ = false;
         bool glow_enabled_ = true;
         EditorUIInitInfo init_info_{};
-        std::function<void()> viewer_content_;
-        std::function<void(ui::UiContext &)> ui_viewer_content_;
         double last_render_time_ms_ = 0.0;
         double last_imgui_build_time_ms_ = 0.0;
         double last_imgui_submit_time_ms_ = 0.0;

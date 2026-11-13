@@ -44,7 +44,7 @@ engine/editor/
   editor.h/.cpp                      Editor — the core center
   context/
     CMakeLists.txt                   explicit sources → EditorLib
-    editor_context.h/.cpp            EditorContext + global_editor_context (the hub)
+    editor_context.h/.cpp            instance-owned borrowed Runtime services
   ui/
     CMakeLists.txt                   explicit sources → EditorUILib; add_subdirectory(component)
     editor_ui.h/.cpp                 EditorUI — the UI manager
@@ -86,11 +86,11 @@ engine/editor/
 
 Headers sit beside their sources, and everything is included via the **engine root** (`"editor/..."` paths), matching how runtime code is included. Both editor targets expose `${CMAKE_SOURCE_DIR}/engine` only as their project include root; their native UI dependencies remain private.
 
-**Build structure.** [engine/editor/CMakeLists.txt](../../engine/editor/CMakeLists.txt) defines two STATIC targets. `EditorLib` contains `Editor` and `EditorContext`, links `RuntimeLib` + `EditorUILib`, and has no native graphics/UI dependency. `EditorUILib` contains `ui/`, `platform/`, `log/`, `settings/`, and `profile/`; it privately links `RuntimeLib`, ImGui, glad, `VulkanSDK`, and nlohmann. Every subdirectory has its own small `CMakeLists.txt` that adds sources explicitly with `target_sources` — no `file(GLOB)`, so a stray `.cpp` cannot silently join the build. `main.cpp` is deliberately in neither library: the root [CMakeLists.txt](../../CMakeLists.txt) compiles it into `KimPeanutEngine` itself.
+**Build structure.** [engine/editor/CMakeLists.txt](../../engine/editor/CMakeLists.txt) defines two STATIC targets. `EditorLib` contains `Editor`, instance-owned `EditorContext`, the SceneEditor application-host adapter, and Log composition; it links `RuntimeLib` + `EditorUILib`, with no native graphics/UI dependency of its own. `EditorUILib` contains `ui/`, `platform/`, `log/`, `settings/`, and `profile/`; it privately links Runtime services, ImGui, glad, `VulkanSDK`, and nlohmann. Every subdirectory has its own small `CMakeLists.txt` that adds sources explicitly with `target_sources` — no `file(GLOB)`, so a stray `.cpp` cannot silently join the build. `main.cpp` is deliberately in neither library: the root [CMakeLists.txt](../../CMakeLists.txt) compiles it into `KimPeanutEngine` itself.
 
 Render-owned editor views live in [engine/runtime/render/editor](../../engine/runtime/render/editor/) and compile into the independent `RenderEditor` target. It links Render, the general `UIWidgets` contract and JSON support; it has no ImGui dependency. SceneEditor hosts those views in the dock workspace and injects frame-loop/UI timings and render-target image registration. Render retains ownership of published performance metrics, diagnostic-view demand aggregation and GPU targets.
 
-`EditorLib` and `EditorUILib` are STATIC libraries; the exe is `engine/editor/main.cpp` + `EngineLib` (which INTERFACE-links `RuntimeLib` + `EditorLib`). `Engine` (in `RuntimeLib`) owns the `editor::Editor` instance, which is why `RuntimeLib` PRIVATE-links `EditorLib` while `EditorLib` reaches `RuntimeLib` through its own code and `EditorUILib` — a two-way static-lib dependency. It resolves at link time, but it deviates from the clean `Editor → Engine → …` layering and is a known wrinkle (see [Follow-up seams](#follow-up-seams)).
+`RuntimeLib` owns `Engine` and depends on the neutral `IApplicationHost` lifecycle. It does not include or link the concrete `EditorLib` implementation. The executable composes the SceneEditor host with `SceneEditorApplicationHost`, which owns `Editor` and translates service initialization, activation, promotion, render, closing and teardown hooks. `EditorLib` depends on `RuntimeLib`; the resulting target graph is acyclic. Runtime still schedules application presentation at its startup and frame barriers, without knowing Editor internals. Focused Runtime-owned bridges and neutral lifecycle contracts remain valid integration points.
 
 ## Editor — the core center
 
@@ -98,22 +98,29 @@ Render-owned editor views live in [engine/runtime/render/editor](../../engine/ru
 
 | Method | Thread | What it does |
 |---|---|---|
-| `Initialize(engine)` | main | Stores the `runtime::Engine*`, fills `EditorContext` from the runtime's global context, sets `global_editor_context.editor = this`. No GPU work. |
-| `InitEditorUI()` | render | `editor_ui_->Initialize(EditorUIInitInfo{...})` — ImGui + backend init must run where the GL/Vulkan context lives; the init fields are filled from `EditorContext`. |
+| `Initialize(engine)` | main | Stores the `runtime::Engine*` and fills this Editor instance's `EditorContext` from Runtime's global context. No GPU work. |
+| `InitEditorUI()` | render | `editor_ui_->Initialize(EditorUIInitInfo{...})` — ImGui + backend init must run where the GL/Vulkan context lives; the init fields are filled from the instance-owned `EditorContext`. |
 | `Tick()` | render | `BeginDraw()` → `Render()` → `EndDraw()` on `EditorUI`. |
 | `CloseUI()` | render | Shuts ImGui down before window teardown. |
 | `Clear()` | main | Resets editor state after the render thread has joined (ImGui was already torn down there). |
 
-The engine drives the whole lifecycle ([engine.cpp](../../engine/runtime/engine.cpp)): `Editor` is created in `Engine`'s ctor, `Initialize`d at boot, `InitEditorUI`d when the render thread comes up, `Tick`ed each frame right after input polling and before the swap, `CloseUI`d at render-thread teardown, and `Clear`ed at shutdown. The editor is therefore an *in-process tool layer over the runtime*, not a separate executable.
+Runtime drives the presentation lifecycle through `IApplicationHost`; the
+SceneEditor adapter maps those hooks to `Editor::Initialize` on the main thread,
+`InitEditorUI` on the render thread, `ActivateWorkspace` before startup commit,
+workspace promotion after commit, frame rendering after input polling,
+`BeginClosing`, bridge-safe `CloseUI`, and final `Clear` after the render thread
+joins. Runtime owns these ordering barriers but has no Editor pointer or
+Editor-specific calls.
 
 ## EditorContext — the hub
 
-`EditorContext` ([editor_context.h](../../engine/editor/context/editor_context.h)) is how the editor reaches the runtime. A single `global_editor_context` singleton mirrors the runtime's own global-context pattern and carries **non-owning** pointers to the systems the tooling needs:
+`EditorContext` ([editor_context.h](../../engine/editor/context/editor_context.h)) is how one Editor instance reaches Runtime. It carries **non-owning** pointers to the systems the tooling needs and clears those borrowed pointers when the Editor shuts down:
 
 - `window_system_`, `render_system_`, `log_system_`, `input_system_`, `runtime_engine_`, `graphics_api_type_` — copied from `EditorContextInitInfo`, which `Editor::Initialize` fills from `runtime::global_runtime_context`.
 - `editor` — back-pointer to the `Editor` shell.
 
-Components and panels pull what they need from `global_editor_context` rather than being handed system pointers through constructors.
+Editor composition passes the required borrowed services to the tools that use
+them; no process-global EditorContext is shared between Editor instances.
 
 ## EditorUI — the UI manager
 
@@ -248,5 +255,5 @@ ImGui is not thread-safe and its backends require a live GL/Vulkan context, so *
 - **Rebuild the scene manager** — resurrect `EditorSceneManager`/`EditorActorControlPanel` against the reconstructed render module (scene viewport, click-to-pick, gizmos, actor transform panel).
 - **Log window polish** — the `OutputLog` window is virtualized (`ImGuiListClipper` — only visible rows are laid out + formatted), reads a thread-safe snapshot (`LogSystem::GetLogSnapshot()` copies the buffer under the logger mutex), offers optional `Follow latest` plus a `Latest` jump button, filters by level and ASCII case-insensitive substring, and copies all filtered rows. Remaining: handling very long lines (they currently overflow horizontally, single-line).
 - **Swap WSI abstraction** — SDL/Win32 `IEditorImguiWSI` implementations when the runtime supports those `WindowAPIType`s.
-- **Break the RuntimeLib ↔ EditorLib cycle** — prefer an editor-owned engine-interface (`Engine` declares what the editor may call, editor implements the rest) or move `Engine::editor_` ownership out of `RuntimeLib`.
-- **Simplify `EditorContext`** — let the hub own fewer raw system pointers as the runtime formalizes its own context API.
+- **Runtime presentation boundary (ED6.6)** — complete. Runtime still schedules the neutral application-host presentation lifecycle, while the executable's SceneEditor adapter owns and calls the concrete Editor. `RuntimeLib` no longer includes or links `EditorLib`.
+- **Simplify `EditorContext`** — the context is instance-owned and clears its borrowed service pointers at Editor teardown; replace remaining broad borrowed pointers only when their actual consumers can be narrowed.

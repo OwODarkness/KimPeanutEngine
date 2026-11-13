@@ -45,12 +45,10 @@ namespace editor{
         runtime::Engine* runtime_engine_{nullptr};
         MemoryStatsSampler* memory_sampler_{nullptr};
 
-        Editor* editor;
+        Editor* editor{nullptr};
 
-        GraphicsAPIType graphics_api_type_;
+        GraphicsAPIType graphics_api_type_{};
     };
-
-    extern EditorContext global_editor_context;
 }
 }
 

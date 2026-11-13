@@ -101,6 +101,11 @@ backend and an agent-readable UI schema are separate follow-up work.
   TTS, Terrain, Signal Lab and Live2D applications choose the framework
   capabilities and tools they actually need.
 
+Runtime drives the application host's neutral presentation lifecycle because
+it owns startup, render-thread and shutdown ordering. The SceneEditor
+composition supplies an Editor-owned host adapter; Runtime sees only the host
+contract and never calls Editor workspace or UI implementation methods.
+
 General GUI may remain under `engine/editor/ui`. Its reusable targets must be
 independent of the concrete Scene Editor and broad RuntimeLib target. Directory
 location alone does not establish a dependency boundary. A feature's runtime

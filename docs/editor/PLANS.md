@@ -20,10 +20,12 @@ Asset Browser retains asset-type matching; its custom icon names use the same
 JSON catalog and loader. Audio-specific transport/progress/volume
 semantics belong to `module/audio/editor` and its `AudioEditorWidgets` target.
 
-The Editor hosts tools and owns UI presentation. Runtime owns simulation,
-Render owns scene policy and frame scheduling, and Graphics owns physical GPU
-objects and API execution. Components emit presentation data through
-`EditorUI`; native integration stays in `EditorUILib` adapters.
+The Editor hosts tools and owns UI presentation. Runtime owns simulation and
+application lifecycle ordering, and coordinates optional presentation through
+the neutral `IApplicationHost` contract without knowing Editor implementation
+details. Render owns scene policy and frame scheduling, and Graphics owns
+physical GPU objects and API execution. Components emit presentation data
+through `EditorUI`; native integration stays in `EditorUILib` adapters.
 
 Existing behavior, build targets, threading, and known boundary debt are in
 [editor_module.md](editor_module.md). The current acceptance ledger is
@@ -40,6 +42,7 @@ Existing behavior, build targets, threading, and known boundary debt are in
 | [ED5](.plan/ED5.md) | Selective UI bloom through editor-owned presentation and common RHI commands |
 | [ED6](.plan/ED6.md) | Toolkit-neutral Editor UI API/private ImGui backend, reusable presentation, explicit workspaces, feature-owned tools and removal of concrete Runtime-to-Editor dependency |
 | [ED6.2](.plan/ED6.2.md) | Detailed neutral API/backend/session design, bounded semantic observations for later AI work, real feature pilot and compile/runtime gates |
+| [ED6.6](.plan/ED6.6.md) | Runtime coordinates a neutral host presentation lifecycle; application composition adapts SceneEditor without Runtime knowing Editor internals |
 | [GUI session snapshots](.plan/ui-session-snapshot.md) | Read-only command proposal for frame-consistent layout, hierarchy, styles and semantics |
 
 ## Reconstruction direction

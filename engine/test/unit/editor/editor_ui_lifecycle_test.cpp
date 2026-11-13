@@ -22,6 +22,24 @@ namespace
         void DrawContent(kpengine::editor::ui::UiContext &) override {}
     };
 
+    class CallbackPanel final : public kpengine::editor::EditorPanelContent
+    {
+    public:
+        explicit CallbackPanel(
+            std::function<void(kpengine::editor::ui::UiContext &)> draw)
+            : draw_(std::move(draw))
+        {
+        }
+
+        void DrawContent(kpengine::editor::ui::UiContext &context) override
+        {
+            draw_(context);
+        }
+
+    private:
+        std::function<void(kpengine::editor::ui::UiContext &)> draw_;
+    };
+
     class WrongVulkanBridge final : public kpengine::graphics::IEditorPresentationBridge
     {
     public:
@@ -224,21 +242,13 @@ TEST(EditorImageBindingLifecycle, CloseDropsRegisteredRenderTargetBeforeSessionR
     };
     const kpengine::editor::ui::UiImageId image_id =
         kpengine::editor::ui::StableUiImageId("smoke.target");
-    kpengine::editor::ui::UiControlDescriptor window_descriptor{};
-    window_descriptor.id = "image.window";
-    window_descriptor.label = "Image";
     kpengine::editor::ui::UiControlDescriptor canvas_descriptor{};
     canvas_descriptor.id = "image.canvas";
     canvas_descriptor.label = "Image";
     const std::function<void(kpengine::editor::ui::UiContext &)> draw_image =
-        [image_id, window_descriptor, canvas_descriptor](
+        [image_id, canvas_descriptor](
             kpengine::editor::ui::UiContext &context)
     {
-        auto window = context.Window(window_descriptor, {24.0f, 28.0f}, {180.0f, 140.0f});
-        if (!window.ContentVisible())
-        {
-            return;
-        }
         kpengine::editor::ui::UiCanvasPrimitive image{};
         image.kind = kpengine::editor::ui::UiCanvasPrimitiveKind::Image;
         image.first = {0.0f, 0.0f};
@@ -248,7 +258,15 @@ TEST(EditorImageBindingLifecycle, CloseDropsRegisteredRenderTargetBeforeSessionR
         (void)context.Canvas(canvas_descriptor, {64.0f, 64.0f}, std::move(primitives));
     };
 
-    ui.InitializeUiViewer(info, draw_image);
+    const auto initialize_workspace = [&]
+    {
+        ui.InitializePresentation(info);
+        ui.AddWorkspacePanel("smoke.image", "Image",
+            std::make_unique<CallbackPanel>(draw_image), true, std::nullopt);
+        ui.PromoteToWorkspace();
+    };
+
+    initialize_workspace();
     kpengine::graphics::RenderTargetView view{};
     view.width = 64;
     view.height = 64;
@@ -256,7 +274,7 @@ TEST(EditorImageBindingLifecycle, CloseDropsRegisteredRenderTargetBeforeSessionR
     ui.RegisterRenderTargetImage(image_id, view);
     ui.Close();
 
-    ui.InitializeUiViewer(info, draw_image);
+    initialize_workspace();
     ASSERT_TRUE(ui.Render());
     EXPECT_EQ(probe.texture_requests, 0);
     EXPECT_EQ(probe.image_draws, 0);

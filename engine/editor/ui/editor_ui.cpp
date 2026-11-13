@@ -157,29 +157,6 @@ namespace kpengine::editor
         }
     }
 
-    void EditorUI::InitializeViewer(const EditorUIInitInfo &init_info,
-                                    std::function<void()> viewer_content)
-    {
-        InitializePresentation(init_info);
-        viewer_content_ = std::move(viewer_content);
-        viewer_mode_ = true;
-        workspace_promoted_ = true;
-        loading_components_.clear();
-        startup_loading_view_.reset();
-    }
-
-    void EditorUI::InitializeUiViewer(
-        const EditorUIInitInfo &init_info,
-        std::function<void(ui::UiContext &)> viewer_content)
-    {
-        InitializePresentation(init_info);
-        ui_viewer_content_ = std::move(viewer_content);
-        viewer_mode_ = true;
-        workspace_promoted_ = true;
-        loading_components_.clear();
-        startup_loading_view_.reset();
-    }
-
     void EditorUI::InitializePresentation(const EditorUIInitInfo &init_info)
     {
         if (presentation_host_.IsInitialized() || !components_.empty())
@@ -1172,9 +1149,6 @@ namespace kpengine::editor
         last_render_time_ms_ = 0.0;
         last_imgui_build_time_ms_ = 0.0;
         last_imgui_submit_time_ms_ = 0.0;
-        viewer_mode_ = false;
-        viewer_content_ = {};
-        ui_viewer_content_ = {};
         screenshot_service_.reset();
         presentation_host_.Close();
     }
@@ -1316,15 +1290,7 @@ namespace kpengine::editor
                 }
             }
         }
-        if (viewer_mode_ && !closing_ && ui_viewer_content_)
-        {
-            ui_viewer_content_(presentation_host_.Context());
-        }
-        else if (viewer_mode_ && !closing_ && viewer_content_)
-        {
-            viewer_content_();
-        }
-        else if (workspace_promoted_ && !closing_)
+        if (workspace_promoted_ && !closing_)
         {
             ui::UiContext &context = presentation_host_.Context();
             for (const auto &component : components_)

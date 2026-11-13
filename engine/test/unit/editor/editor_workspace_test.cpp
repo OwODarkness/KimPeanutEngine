@@ -122,7 +122,7 @@ namespace kpengine::editor
         ASSERT_NE(left, snapshot.regions.end());
         ASSERT_TRUE(left->has_bounds);
         EXPECT_FLOAT_EQ(left->bounds.min.x, 100.0F);
-        EXPECT_FLOAT_EQ(left->bounds.min.y, 86.0F);
+        EXPECT_FLOAT_EQ(left->bounds.min.y, 50.0F);
         EXPECT_FLOAT_EQ(left->bounds.max.y, 650.0F);
     }
 
@@ -237,7 +237,7 @@ namespace kpengine::editor
         EXPECT_TRUE(frame.complete);
         EXPECT_EQ(first_draws, 1);
         EXPECT_EQ(second_draws, 1);
-        EXPECT_EQ(window_ids.size(), 8U);
+        EXPECT_EQ(window_ids.size(), 6U);
     }
 
     TEST(EditorWorkspaceSettingsTest, ExistingLayoutCanBeReplacedAndRestored)

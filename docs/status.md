@@ -62,7 +62,10 @@
   the semantic interface pins one completed frame across tree/detail/style
   queries, and backend geometry includes active clip intersections and visible
   state. Higher-window occlusion and resolved-style coverage remain partial.
-  Later ED6 stages remain open. →
+  ED6.6 now removes Runtime's concrete Editor ownership and target dependency:
+  Engine still schedules presentation through `IApplicationHost`, while the
+  SceneEditor composition owns an Editor adapter. ED6.5 acceptance and ED6.7
+  remain open. →
   [design](editor/.plan/ED6.md),
   [architecture review](editor/.review/ED6.md),
   [baseline](editor/.review/ED6.0.md),

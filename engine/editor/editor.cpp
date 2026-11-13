@@ -171,8 +171,8 @@ namespace kpengine::editor
         init_info.memory_sampler = runtime_ctx.memory_sampler_.get();
         init_info.graphics_api_type = runtime_ctx.graphics_api_type_;
 
-        global_editor_context.editor = this;
-        global_editor_context.Initialize(init_info);
+        editor_context_.editor = this;
+        editor_context_.Initialize(init_info);
 
         initialized_ = true;
         KP_LOG("LogEditor", LOG_LEVEL_INFO, "Editor initializing...");
@@ -181,11 +181,11 @@ namespace kpengine::editor
     void Editor::InitEditorUI()
     {
         assert(initialized_);
-        assert(global_editor_context.window_system_);
+        assert(editor_context_.window_system_);
 
         // Runs on the render thread — ImGui + GL/Vulkan context affinity requires it.
         EditorUIInitInfo init_info{};
-        init_info.window = global_editor_context.window_system_->GetNativeHandle();
+        init_info.window = editor_context_.window_system_->GetNativeHandle();
         const settings::EditorPresentationSettingsSnapshot appearance =
             runtime::global_runtime_context.GetEditorPresentationSettings();
         init_info.background_color_override = ui::UiColor{
@@ -193,14 +193,14 @@ namespace kpengine::editor
             appearance.background_color[2], appearance.background_color[3]};
         presentation_settings_revision_ = appearance.revision;
         init_info.editor_presentation_bridge =
-            global_editor_context.render_system_->GetEditorPresentationBridge();
+            editor_context_.render_system_->GetEditorPresentationBridge();
         init_info.engine = engine_;
-        init_info.memory_sampler = global_editor_context.memory_sampler_;
-        init_info.render_system = global_editor_context.render_system_;
+        init_info.memory_sampler = editor_context_.memory_sampler_;
+        init_info.render_system = editor_context_.render_system_;
         init_info.command_registry = runtime::global_runtime_context.GetCommandRegistry();
         init_info.snapshot_store = &ui_snapshot_store_;
-        init_info.input_system = global_editor_context.input_system_;
-        init_info.window_system = global_editor_context.window_system_;
+        init_info.input_system = editor_context_.input_system_;
+        init_info.window_system = editor_context_.window_system_;
         init_info.camera_control_sink = &runtime::global_runtime_context;
         init_info.scene_selection_sink = &runtime::global_runtime_context;
         init_info.reflection_catalog = runtime::global_runtime_context.GetReflectionCatalog();
@@ -259,7 +259,7 @@ namespace kpengine::editor
                     appearance.log_colors[level][3]};
             }
             auto log_panel = std::make_unique<EditorLogComponent>(
-                global_editor_context.log_system_, log_colors);
+                editor_context_.log_system_, log_colors);
             log_component_ = log_panel.get();
             editor_ui_->AddWorkspacePanel(std::string{kLogPanelId}, "Log",
                 std::move(log_panel),
@@ -327,7 +327,7 @@ namespace kpengine::editor
     {
         // Called on the main thread after the render thread joined; the ImGui state
         // was already torn down there (CloseUI), this only resets editor state.
-        global_editor_context.Clear();
+        editor_context_.Clear();
         log_component_ = nullptr;
         presentation_settings_revision_ = 0;
         ui_session_registration_ = {};

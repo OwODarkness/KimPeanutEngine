@@ -3,6 +3,7 @@
 #include "runtime/runtime_global_context.h"
 #include "runtime/render/settings/render_settings.h"
 #include "module/module_bootstrap.h"
+#include "editor/editor_application_host.h"
 
 #include <cstdio>
 #include <exception>
@@ -49,8 +50,9 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if (!ApplicationHostRegistry::Global().Contains(
-            launch_options.options.application_mode))
+    const auto host_descriptor = ApplicationHostRegistry::Global().Find(
+        launch_options.options.application_mode);
+    if (!host_descriptor.has_value())
     {
         std::fprintf(stderr, "KimPeanut Engine application id '%s' is not registered in this build\n",
                      launch_options.options.application_mode.c_str());
@@ -71,6 +73,11 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "KimPeanut Engine host composition failed: %s\n",
                      host_diagnostic.c_str());
         return 1;
+    }
+    if (host_descriptor->layout == ApplicationHostLayout::SceneEditor)
+    {
+        application_host = std::make_unique<kpengine::editor::SceneEditorApplicationHost>(
+            std::move(application_host));
     }
     engine.SetApplicationHost(std::move(application_host));
     engine.SetCommandTransportConfig(launch_options.options.command_transport_config);

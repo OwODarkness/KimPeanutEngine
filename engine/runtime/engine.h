@@ -26,11 +26,6 @@ namespace kpengine
         enum class RenderSystemLifecycleState : uint8_t;
     }
 
-    namespace editor
-    {
-        class Editor;
-    }
-
     namespace module
     {
         class EngineModule;
@@ -195,11 +190,11 @@ namespace kpengine
             bool render_promotion_succeeded_ = false;
             std::string render_promotion_diagnostic_;
 
-            std::condition_variable editor_promotion_cv_;
-            std::mutex editor_promotion_mutex_;
-            bool editor_promotion_finished_ = false;
-            bool editor_promotion_succeeded_ = false;
-            std::string editor_promotion_diagnostic_;
+            std::condition_variable presentation_promotion_cv_;
+            std::mutex presentation_promotion_mutex_;
+            bool presentation_promotion_finished_ = false;
+            bool presentation_promotion_succeeded_ = false;
+            std::string presentation_promotion_diagnostic_;
 
             std::mutex startup_ready_mutex_;
             std::condition_variable startup_ready_cv_;
@@ -219,7 +214,6 @@ namespace kpengine
             bool startup_level_loaded_ = false;
             bool initialization_started_ = false;
             bool cleared_ = false;
-            bool editor_attached_ = false;
 
             // Immutable for one Engine lifetime. The entry point supplies the
             // parser-normalized Asset-root-relative path before Initialize().
@@ -241,9 +235,6 @@ namespace kpengine
             std::vector<std::unique_ptr<module::EngineModule>> modules_;
             std::size_t initialized_module_count_ = 0;
 
-            // Engine-owned editor. Its UI (ImGui) is initialized and ticked on the
-            // render thread where the GL/Vulkan context lives (see InitEditorUI).
-            std::unique_ptr<editor::Editor> editor_;
         };
     }
 }

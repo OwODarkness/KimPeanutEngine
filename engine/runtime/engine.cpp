@@ -15,7 +15,6 @@
 #include "asset/utility.h"
 #include "render/render_system.h"
 #include "gameplay/world/gameplay_world.h"
-#include "editor/editor.h"
 #include "module/engine_module.h"
 
 namespace kpengine
@@ -59,7 +58,7 @@ namespace kpengine
 
         constexpr float fps_alpha = 0.1f;
 
-        Engine::Engine() : editor_(std::make_unique<editor::Editor>()) {}
+        Engine::Engine() = default;
 
         Engine::~Engine()
         {
@@ -75,7 +74,6 @@ namespace kpengine
             performance_stats_commands_ = {};
             ShutdownApplicationHost();
             ShutdownModules();
-            editor_.reset();
         }
 
         void Engine::RegisterModule(std::unique_ptr<module::EngineModule> module)
@@ -273,16 +271,15 @@ namespace kpengine
                 return;
             }
 
-            // Editor setup (pointers into the runtime context, no GPU state) is safe
-            // on the main thread; its ImGui UI is built on the render thread by
-            // InitEditorUI, where the GL/Vulkan context exists.
-            const bool use_editor = !UsesHostPresentation();
             try
             {
-                if (use_editor)
+                if (!UsesHostPresentation() && application_host_ != nullptr)
                 {
-                    editor_->Initialize(this);
-                    editor_attached_ = true;
+                    std::string diagnostic;
+                    if (!application_host_->InitializePresentationServices(*this, diagnostic))
+                        throw std::runtime_error(
+                            "Application presentation service initialization failed: " +
+                            diagnostic);
                 }
                 startup_asset_session_ = asset::AssetManager::GetInstance().BeginLoadObservation();
             }
@@ -322,10 +319,10 @@ namespace kpengine
                 render_promotion_diagnostic_.clear();
             }
             {
-                std::lock_guard<std::mutex> lock(editor_promotion_mutex_);
-                editor_promotion_finished_ = false;
-                editor_promotion_succeeded_ = false;
-                editor_promotion_diagnostic_.clear();
+                std::lock_guard<std::mutex> lock(presentation_promotion_mutex_);
+                presentation_promotion_finished_ = false;
+                presentation_promotion_succeeded_ = false;
+                presentation_promotion_diagnostic_.clear();
             }
             {
                 std::lock_guard<std::mutex> lock(startup_ready_mutex_);
@@ -525,11 +522,15 @@ namespace kpengine
                 }
             }
 
-            if (use_editor)
+            if (!UsesHostPresentation() && application_host_ != nullptr)
             {
-                startup_coordinator_.SetPhase(StartupPhase::ActivatingEditorWorkspace,
-                                              "Activating editor workspace");
-                editor_->ActivateWorkspace();
+                startup_coordinator_.SetPhase(
+                    StartupPhase::ActivatingApplicationPresentation,
+                    "Activating application presentation");
+                std::string diagnostic;
+                if (!application_host_->ActivatePresentation(diagnostic))
+                    throw std::runtime_error(
+                        "Application presentation activation failed: " + diagnostic);
             }
 
             // Complete all game-thread work that may throw before publishing
@@ -540,30 +541,30 @@ namespace kpengine
 
             PublishStartupDecision(StartupDecision::Commit);
             {
-                if (!use_editor)
+                if (UsesHostPresentation())
                 {
-                    std::lock_guard<std::mutex> lock(editor_promotion_mutex_);
-                    editor_promotion_succeeded_ = true;
-                    editor_promotion_finished_ = true;
+                    std::lock_guard<std::mutex> lock(presentation_promotion_mutex_);
+                    presentation_promotion_succeeded_ = true;
+                    presentation_promotion_finished_ = true;
                 }
-                std::unique_lock<std::mutex> lock(editor_promotion_mutex_);
-                editor_promotion_cv_.wait(lock,
+                std::unique_lock<std::mutex> lock(presentation_promotion_mutex_);
+                presentation_promotion_cv_.wait(lock,
                                           [this]
                                           {
-                                              return editor_promotion_finished_ ||
+                                              return presentation_promotion_finished_ ||
                                                      shutdown_requested_.load(std::memory_order_acquire);
                                           });
-                if (!editor_promotion_succeeded_)
+                if (!presentation_promotion_succeeded_)
                 {
-                    startup_coordinator_.Fail(editor_promotion_diagnostic_);
-                    throw std::runtime_error("Editor workspace promotion failed: " +
-                                             editor_promotion_diagnostic_);
+                    startup_coordinator_.Fail(presentation_promotion_diagnostic_);
+                    throw std::runtime_error("Application presentation promotion failed: " +
+                                             presentation_promotion_diagnostic_);
                 }
             }
             if (shutdown_requested_.load(std::memory_order_acquire))
             {
-                startup_coordinator_.Cancel("Startup cancelled during editor promotion");
-                throw std::runtime_error("Startup cancelled during editor promotion");
+                startup_coordinator_.Cancel("Startup cancelled during application presentation promotion");
+                throw std::runtime_error("Startup cancelled during application presentation promotion");
             }
             startup_coordinator_.SetReady();
             EndStartupAccess();
@@ -618,17 +619,6 @@ namespace kpengine
             if (render_thread_.joinable())
             {
                 render_thread_.join();
-            }
-            if (editor_attached_ && editor_)
-            {
-                try
-                {
-                    editor_->Clear();
-                }
-                catch (...)
-                {
-                }
-                editor_attached_ = false;
             }
             ShutdownApplicationHost();
             ShutdownModules();
@@ -699,14 +689,8 @@ namespace kpengine
                 command_transport_.reset();
             }
             performance_stats_commands_ = {};
-            // Runs after the render thread joined, so the editor's ImGui state was
-            // already shut down on that thread (CloseUI); this only clears the
-            // editor-side context.
-            if (editor_attached_ && editor_)
-            {
-                editor_->Clear();
-                editor_attached_ = false;
-            }
+            // The application host owns optional presentation state. Its final
+            // shutdown runs after the render thread joined.
             ShutdownApplicationHost();
             ShutdownModules();
 
@@ -980,13 +964,20 @@ namespace kpengine
             // presents every frame.
             bool render_start_signaled = false;
             bool presentation_ready_signaled = false;
-            bool editor_ui_initialized = false;
-            const bool use_editor = !UsesHostPresentation();
             bool startup_committed = false;
             bool loading_frame_presented = false;
             bool context_cleared = false;
+            bool render_host_shutdown = false;
+            const auto shutdown_render_host = [this, &render_host_shutdown]() noexcept
+            {
+                if (render_host_shutdown)
+                    return;
+                render_host_shutdown = true;
+                if (application_host_ != nullptr)
+                    application_host_->ShutdownRenderThread();
+            };
             const auto clear_context = [this, &context_cleared,
-                                        &editor_ui_initialized]() noexcept
+                                        &shutdown_render_host]() noexcept
             {
                 if (context_cleared)
                 {
@@ -996,12 +987,12 @@ namespace kpengine
                 try
                 {
                     startup_coordinator_.BeginClosing();
-                    if (editor_ui_initialized)
+                    if (application_host_ != nullptr)
                     {
-                        editor_->BeginClosing();
+                        application_host_->BeginPresentationClosing();
                     }
                     global_runtime_context.Clear(
-                        [this, &editor_ui_initialized](
+                        [this, &shutdown_render_host](
                             const RuntimeContext::ShutdownProgress &progress) noexcept
                         {
                             StartupProgress startup_progress{};
@@ -1030,24 +1021,8 @@ namespace kpengine
                                     // be presented after the backend starts shutting down.
                                 }
                             }
-                            if (progress.label == "Releasing renderer" && editor_ui_initialized)
-                            {
-                                try
-                                {
-                                    // The ImGui Vulkan backend borrows the render bridge, so
-                                    // release ImGui immediately after presenting this stage and
-                                    // before RenderSystem destroys that bridge.
-                                    editor_->CloseUI();
-                                }
-                                catch (...)
-                                {
-                                }
-                                editor_ui_initialized = false;
-                            }
-                            if (progress.label == "Releasing renderer" && application_host_)
-                            {
-                                application_host_->ShutdownRenderThread();
-                            }
+                            if (progress.label == "Releasing renderer")
+                                shutdown_render_host();
                         });
                 }
                 catch (...)
@@ -1102,6 +1077,7 @@ namespace kpengine
                 EndStartupAccess();
                 shutdown_requested_.store(true, std::memory_order_release);
                 clear_context();
+                shutdown_render_host();
                 return;
             }
             catch (...)
@@ -1112,18 +1088,12 @@ namespace kpengine
                 EndStartupAccess();
                 shutdown_requested_.store(true, std::memory_order_release);
                 clear_context();
+                shutdown_render_host();
                 return;
             }
 
             try
             {
-                // ImGui must be built and used on the thread that owns the GL/Vulkan
-                // context — that is this thread, so the editor UI lives here.
-                if (use_editor)
-                {
-                    editor_->InitEditorUI();
-                    editor_ui_initialized = true;
-                }
                 startup_coordinator_.SetPhase(StartupPhase::PresentationReady,
                                               "Presentation ready");
                 signal_render_start(true, "");
@@ -1185,21 +1155,25 @@ namespace kpengine
                     {
                         bool already_finished = false;
                         {
-                            std::lock_guard<std::mutex> lock(editor_promotion_mutex_);
-                            already_finished = editor_promotion_finished_;
+                            std::lock_guard<std::mutex> lock(presentation_promotion_mutex_);
+                            already_finished = presentation_promotion_finished_;
                         }
                         if (!already_finished)
                         {
-                            if (use_editor)
+                            if (!UsesHostPresentation() && application_host_ != nullptr)
                             {
-                                editor_->PromoteEditorWorkspace();
+                                std::string diagnostic;
+                                if (!application_host_->PromotePresentation(diagnostic))
+                                    throw std::runtime_error(
+                                        "Application presentation promotion failed: " +
+                                        diagnostic);
                             }
                             {
-                                std::lock_guard<std::mutex> lock(editor_promotion_mutex_);
-                                editor_promotion_succeeded_ = true;
-                                editor_promotion_finished_ = true;
+                                std::lock_guard<std::mutex> lock(presentation_promotion_mutex_);
+                                presentation_promotion_succeeded_ = true;
+                                presentation_promotion_finished_ = true;
                             }
-                            editor_promotion_cv_.notify_all();
+                            presentation_promotion_cv_.notify_all();
                             startup_committed = true;
 
                             // Do not draw a workspace frame until the game thread
@@ -1242,30 +1216,27 @@ namespace kpengine
                         }
                         render_promotion_cv_.notify_all();
                         {
-                            std::lock_guard<std::mutex> lock(editor_promotion_mutex_);
-                            if (!editor_promotion_finished_)
+                            std::lock_guard<std::mutex> lock(presentation_promotion_mutex_);
+                            if (!presentation_promotion_finished_)
                             {
-                                editor_promotion_succeeded_ = false;
-                                editor_promotion_diagnostic_ = "Window closed during startup";
-                                editor_promotion_finished_ = true;
+                                presentation_promotion_succeeded_ = false;
+                                presentation_promotion_diagnostic_ =
+                                    "Window closed during startup";
+                                presentation_promotion_finished_ = true;
                             }
                         }
-                        editor_promotion_cv_.notify_all();
+                        presentation_promotion_cv_.notify_all();
                         shutdown_requested_.store(true, std::memory_order_release);
                         PublishStartupDecision(StartupDecision::Abort);
                     }
                 }
 
-                // Keep ImGui alive for the early shutdown stages. The progress callback
-                // closes it immediately before RenderSystem destroys its presentation
-                // bridge; this fallback covers partial-startup paths.
+                // Keep application presentation alive for the early shutdown stages.
+                // The progress callback releases render-thread resources before the
+                // RenderSystem tears down its presentation bridge.
                 WaitForStartupAccessToEnd();
                 clear_context();
-                if (editor_ui_initialized)
-                {
-                    editor_->CloseUI();
-                    editor_ui_initialized = false;
-                }
+                shutdown_render_host();
             }
             catch (const std::exception &error)
             {
@@ -1277,12 +1248,12 @@ namespace kpengine
                 }
                 render_promotion_cv_.notify_all();
                 {
-                    std::lock_guard<std::mutex> lock(editor_promotion_mutex_);
-                    editor_promotion_succeeded_ = false;
-                    editor_promotion_diagnostic_ = error.what();
-                    editor_promotion_finished_ = true;
+                    std::lock_guard<std::mutex> lock(presentation_promotion_mutex_);
+                    presentation_promotion_succeeded_ = false;
+                    presentation_promotion_diagnostic_ = error.what();
+                    presentation_promotion_finished_ = true;
                 }
-                editor_promotion_cv_.notify_all();
+                presentation_promotion_cv_.notify_all();
                 shutdown_requested_.store(true, std::memory_order_release);
                 PublishStartupDecision(StartupDecision::Abort);
                 if (presentation_ready_signaled)
@@ -1294,17 +1265,7 @@ namespace kpengine
                     EndStartupAccess();
                 }
                 clear_context();
-                if (editor_ui_initialized)
-                {
-                    try
-                    {
-                        editor_->CloseUI();
-                    }
-                    catch (...)
-                    {
-                    }
-                    editor_ui_initialized = false;
-                }
+                shutdown_render_host();
                 KP_LOG("EngineLog", LOG_LEVEL_ERROR,
                        "Render thread failed after startup: %s", error.what());
             }
@@ -1318,12 +1279,12 @@ namespace kpengine
                 }
                 render_promotion_cv_.notify_all();
                 {
-                    std::lock_guard<std::mutex> lock(editor_promotion_mutex_);
-                    editor_promotion_succeeded_ = false;
-                    editor_promotion_diagnostic_ = "unknown render startup exception";
-                    editor_promotion_finished_ = true;
+                    std::lock_guard<std::mutex> lock(presentation_promotion_mutex_);
+                    presentation_promotion_succeeded_ = false;
+                    presentation_promotion_diagnostic_ = "unknown render startup exception";
+                    presentation_promotion_finished_ = true;
                 }
-                editor_promotion_cv_.notify_all();
+                presentation_promotion_cv_.notify_all();
                 shutdown_requested_.store(true, std::memory_order_release);
                 PublishStartupDecision(StartupDecision::Abort);
                 if (presentation_ready_signaled)
@@ -1335,17 +1296,7 @@ namespace kpengine
                     EndStartupAccess();
                 }
                 clear_context();
-                if (editor_ui_initialized)
-                {
-                    try
-                    {
-                        editor_->CloseUI();
-                    }
-                    catch (...)
-                    {
-                    }
-                    editor_ui_initialized = false;
-                }
+                shutdown_render_host();
                 KP_LOG("EngineLog", LOG_LEVEL_ERROR,
                        "Render thread failed after startup: unknown exception");
             }
@@ -1536,37 +1487,31 @@ namespace kpengine
                 }
             }
 
-            // Polling must precede ImGui frame construction. RenderSystem owns the
-            // terminal pass position; this callback supplies the editor's external
-            // ImGui recording without creating a Render -> Editor dependency.
+            // Polling must precede application presentation frame construction.
+            // RenderSystem owns the terminal pass position; the application host
+            // supplies any optional presentation without a Render dependency on it.
             global_runtime_context.window_system_->PollEvents();
-            if (UsesHostPresentation())
+            std::string presentation_diagnostic;
+            bool presentation_succeeded = false;
+            const bool composite_succeeded =
+                global_runtime_context.render_system_->ExecuteEditorCompositePass(
+                    [this, &presentation_succeeded, &presentation_diagnostic]
+                    {
+                        presentation_succeeded = application_host_ != nullptr &&
+                            application_host_->RenderPresentation(presentation_diagnostic);
+                    });
+            if (!composite_succeeded && !UsesHostPresentation())
             {
-                std::string diagnostic;
-                bool presentation_succeeded = false;
-                const bool composite_succeeded =
-                    global_runtime_context.render_system_->ExecuteEditorCompositePass(
-                        [this, &presentation_succeeded, &diagnostic]
-                        {
-                            presentation_succeeded = application_host_ != nullptr &&
-                                application_host_->RenderPresentation(diagnostic);
-                        });
-                if (!composite_succeeded || !presentation_succeeded)
-                {
-                    throw std::runtime_error(
-                        std::string(application_host_ != nullptr
-                                        ? application_host_->Name()
-                                        : "Application") +
-                        " presentation failed: " + diagnostic);
-                }
+                presentation_succeeded = application_host_ != nullptr &&
+                    application_host_->RenderPresentation(presentation_diagnostic);
             }
-            else
+            if ((!composite_succeeded && UsesHostPresentation()) || !presentation_succeeded)
             {
-                if (!global_runtime_context.render_system_->ExecuteEditorCompositePass(
-                        [this] { editor_->TickPresentation(); }))
-                {
-                    editor_->TickPresentation();
-                }
+                throw std::runtime_error(
+                    std::string(application_host_ != nullptr
+                                    ? application_host_->Name()
+                                    : "Application") +
+                    " presentation failed: " + presentation_diagnostic);
             }
             const bool frame_ended = global_runtime_context.render_system_->EndFrame();
             FinishPresentation(frame_ended);
@@ -1621,11 +1566,21 @@ namespace kpengine
             global_runtime_context.window_system_->PollEvents();
             if (!UsesHostPresentation())
             {
+                std::string diagnostic;
+                bool presentation_succeeded = false;
                 if (!global_runtime_context.render_system_->ExecuteEditorCompositePass(
-                        [this] { editor_->TickPresentation(); }))
+                        [this, &presentation_succeeded, &diagnostic]
+                        {
+                            presentation_succeeded = application_host_ != nullptr &&
+                                application_host_->RenderPresentation(diagnostic);
+                        }))
                 {
-                    editor_->TickPresentation();
+                    presentation_succeeded = application_host_ != nullptr &&
+                        application_host_->RenderPresentation(diagnostic);
                 }
+                if (!presentation_succeeded)
+                    throw std::runtime_error("Application loading presentation failed: " +
+                                             diagnostic);
             }
             if (!global_runtime_context.render_system_->EndFrame())
             {

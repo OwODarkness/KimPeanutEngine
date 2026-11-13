@@ -23,6 +23,26 @@ add_custom_command(TARGET EditorUILifecycleTest POST_BUILD
 include(GoogleTest)
 gtest_discover_tests(EditorUILifecycleTest PROPERTIES LABELS "editor")
 
+add_executable(SceneEditorApplicationHostTest
+    editor_application_host_test.cpp
+)
+target_include_directories(SceneEditorApplicationHostTest PRIVATE
+    ${CMAKE_SOURCE_DIR}/engine
+    ${CMAKE_SOURCE_DIR}/engine/runtime
+    ${CMAKE_SOURCE_DIR}/engine/runtime/core
+)
+target_link_libraries(SceneEditorApplicationHostTest PRIVATE
+    EditorLib
+    KP::GoogleTest
+)
+add_custom_command(TARGET SceneEditorApplicationHostTest POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_SOURCE_DIR}/third_party/assimp/bin/assimp-vc143-mt.dll
+        $<TARGET_FILE_DIR:SceneEditorApplicationHostTest>
+)
+include(GoogleTest)
+gtest_discover_tests(SceneEditorApplicationHostTest PROPERTIES LABELS "editor;runtime")
+
 add_executable(UiRecordingContractTest
     ui_recording_contract_test.cpp
 )

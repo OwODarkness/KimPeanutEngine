@@ -29,10 +29,12 @@ Follow the root [agent contract](../../AGENTS.md) and
   those tokens to its toolkit. Avoid module-specific branches in the shared backend.
 - Extend the existing editor-composite seam explicitly when editor presentation
   needs GPU work. Keep effect policy and ImGui types out of common RHI contracts.
-- Preserve loading-safe presentation before a scene renderer exists. Preserve
-  the known RuntimeLib/EditorLib boundary as legacy debt; do not add to the cycle.
-  ED6.6 owns removing Runtime's concrete Editor dependency. Preserve all third-
-  party sources.
+- Preserve loading-safe presentation before a scene renderer exists. Runtime
+  intentionally coordinates optional presentation through the neutral
+  application-host lifecycle; do not add concrete Editor, EditorUILib or
+  feature-editor types/includes/links to Runtime. ED6.6 removes that concrete
+  dependency while preserving lifecycle ordering. Preserve all third-party
+  sources.
 - UI rendering changes require visible Vulkan/OpenGL evidence, including
   `engine_window` captures. Use the approved external-desktop launch path;
   compilation alone does not validate visual behavior or lifetime.
@@ -50,18 +52,29 @@ composition that adds scene layout, viewport interaction, selection/gizmos, and
 chosen feature tools. Audio Player, TTS, Terrain, Signal Lab, and Live2D are
 separate hosts that currently reuse Editor UI code.
 
-The current target graph has a known cycle:
+Runtime owns application startup, thread and frame ordering. It deliberately
+knows that an application may provide presentation through the neutral
+`IApplicationHost` lifecycle; it does not know the Editor implementation or its
+workspace/UI methods. The current target graph is:
 
 ```text
-RuntimeLib <----> EditorLib ----> EditorUILib
-     ^                               |
-     +-------------------------------+
+KimPeanutEngine composition ---> RuntimeLib
+          |                         ^
+          +----> EditorLib ---------+
+                    |
+                    +----> EditorUILib ---> RuntimeLib
 ```
 
-`RuntimeLib` links `EditorLib`; `EditorLib` links both `RuntimeLib` and
-`EditorUILib`; `EditorUILib` links `RuntimeLib` and UI/platform dependencies.
-`Engine` constructs `editor::Editor` and calls its UI lifecycle. Treat this as
-legacy coupling, not an example for new runtime code.
+`Engine` owns and drives the application host. The executable's SceneEditor
+composition wraps the Runtime Scene3D host in an Editor-owned adapter; that
+adapter owns `editor::Editor` and maps neutral host lifecycle hooks to the
+Editor lifecycle. `EditorLib` and `EditorUILib` may depend on Runtime contracts.
+Runtime may coordinate presentation through neutral host contracts and use
+focused, explicitly owned Runtime-side bridges, but `Engine` must not include
+or call the concrete Editor implementation or its UI/workspace APIs. Keep the
+concrete `RuntimeLib` / `EditorLib` target graph acyclic; application
+composition owns lifecycle translation. `GameplayEditorBridge` remains a valid
+Runtime-owned snapshot/edit boundary and does not expose Editor UI types.
 
 These application/feature targets also link `EditorUILib` directly:
 

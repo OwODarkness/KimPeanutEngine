@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <cstdint>
+#include "editor/context/editor_context.h"
 #include "editor/ui/api/editor_ui/ui_snapshot.h"
 #include "editor/ui/editor_ui_session_commands.h"
 
@@ -35,6 +36,7 @@ namespace kpengine::editor{
     private:
         void RegisterUiSessionCommands();
         kpengine::runtime::Engine* engine_ = nullptr;
+        EditorContext editor_context_{};
         bool initialized_ = false;
         std::shared_ptr<EditorUI> editor_ui_;
         EditorLogComponent *log_component_ = nullptr;

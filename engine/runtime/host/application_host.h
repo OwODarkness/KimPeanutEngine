@@ -44,6 +44,30 @@ namespace kpengine::runtime
 
         virtual const char *Name() const noexcept = 0;
         virtual bool Initialize(Engine &engine, std::string &diagnostic) = 0;
+        // Main/game thread notification after Runtime services and modules exist.
+        // Application composition may attach optional presentation services here.
+        virtual bool InitializePresentationServices(Engine &engine,
+                                                     std::string &diagnostic)
+        {
+            (void)engine;
+            (void)diagnostic;
+            return true;
+        }
+        // Runs on the main/game thread immediately before startup is committed.
+        virtual bool ActivatePresentation(std::string &diagnostic)
+        {
+            (void)diagnostic;
+            return true;
+        }
+        // Runs on Runtime's render thread after startup commit and before the
+        // game thread publishes Ready.
+        virtual bool PromotePresentation(std::string &diagnostic)
+        {
+            (void)diagnostic;
+            return true;
+        }
+        // Runs on Runtime's render thread before staged Runtime teardown starts.
+        virtual void BeginPresentationClosing() noexcept {}
         // Optional UI/presentation setup runs on Runtime's render thread after
         // the shared window and RenderSystem are ready.
         virtual bool InitializePresentation(Engine &engine,

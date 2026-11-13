@@ -67,7 +67,7 @@ The native entries are Windows directory junctions to the canonical source. The 
 - Graphics/RHI owns GPU resources, API execution, synchronization, and backend translation.
 - Common render/RHI contracts must not expose Vulkan or OpenGL implementation types.
 - Backend-specific code stays below the common graphics contract.
-- Runtime must not depend on Editor. The existing RuntimeLib ↔ EditorLib CMake cycle is known; do not expand it.
+- Runtime may coordinate application presentation through neutral host contracts and use focused, explicitly owned Runtime-side bridges for editor-facing data. Runtime must not know concrete Editor implementation, UI, or workspace APIs. Keep the concrete `RuntimeLib` / `EditorLib` target graph acyclic; put cross-boundary lifecycle translation in application composition.
 - Every GPU resource has one documented owner and is released only after submitted work is safe.
 - Add abstractions only when a current data flow and consumer justify them.
 
