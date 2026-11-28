@@ -48,6 +48,40 @@ those values without knowing another feature's attachment layout.
   knowledge. Extract when real consumers share the operation, or a distinct
   lifetime/invariant justifies an owner even with one consumer.
 
+## Validation cost and optimistic checking
+
+Apply this policy when designing runtime code and when selecting agent checks:
+
+- Avoid unnecessary repeated verification. Validate declarations, descriptors,
+  schemas and immutable structure when created or changed; cache the result by
+  the relevant revision/generation. Do not rescan an unchanged graph or repeat
+  equivalent validation for every draw, query or frame.
+- Prefer **optimistic validation (乐观校验)** on the normal path: reuse prepared,
+  validated state with cheap identity, generation and readiness checks. A changed
+  or unknown revision takes the appropriate preparation/validation path; it does
+  not inherit an old result merely because its name is unchanged.
+- If an expensive **full validation (完整校验)** is necessary, prefer bounded
+  background execution over blocking the frame or interaction thread. Validate
+  an immutable snapshot, tag the result with its revision, and publish it through
+  the owner's thread-safe handoff. Coalesce duplicate work; stale results cannot
+  certify current state. Background work must respect native API thread ownership
+  and must not retain unprotected live pointers or create GPU waits.
+- Keep the cheap checks needed to prevent invalid memory access, stale handles,
+  unsupported operations, unsafe submission or resource destruction immediate.
+  Required validation of a new candidate finishes before that candidate is used;
+  existing validated state may continue while the background check is pending.
+  On failure, reject/invalidate the candidate and report or restore through its
+  existing owner. Do not add a worker thread when cached validation already
+  removes the cost; use existing scheduling and a bounded work budget.
+- For agent work, run the smallest affected checks and reuse still-applicable
+  evidence. After they pass, repeat or broaden only for changed inputs, a failure
+  or a concrete unresolved concern. Background required checks may overlap
+  independent work, but must be collected before claiming completion. Full means
+  the complete necessary check, not automatically the full repository suite.
+- Preserve Debug Vulkan validation. Keep build/test work outside performance
+  sampling, and record runtime validation policy consistently across comparisons.
+  Measure material validator overhead separately rather than hiding its cost.
+
 ## Evidence command
 
 From the repository root:

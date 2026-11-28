@@ -18,6 +18,14 @@ This document defines the minimum validation required for a change in KimPeanutE
 
 ## Validation levels
 
+For validation cost and scheduling, follow the
+[optimistic/background policy](agent_implementation_workflow.md#validation-cost-and-optimistic-checking).
+Reuse results for unchanged inputs; avoid redundant checks on the runtime fast
+path or in the agent workflow. Heavy necessary checks may run in the background
+on versioned immutable input while independent work continues. Collect required
+results before acceptance, and do not run builds/tests during performance sampling.
+This scheduling policy does not expand a focused check into full-repository CTest.
+
 | Level | Purpose | Typical action |
 |---|---|---|
 | 0 | Documentation-only review | Inspect links, examples, and formatting; no C++ build |

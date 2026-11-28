@@ -79,6 +79,14 @@ Relevant studies include Sakura (RHI/render graph), Piccolo (asset/resource laye
 
 ## Build and validation
 
+Avoid redundant verification and validation that unnecessarily slows execution.
+Prefer cheap **optimistic validation (乐观校验)** on the normal path, reusing
+validated state until its revision changes. When expensive **full validation
+(完整校验)** is needed, prefer bounded background work on immutable snapshots;
+keep necessary safety checks immediate. Apply the
+[validation-cost policy](docs/agent_implementation_workflow.md#validation-cost-and-optimistic-checking)
+to runtime design and agent checks; pending checks are not passing evidence.
+
 Use **Debug with Vulkan validation enabled for correctness checks** and
 **RelWithDebInfo for performance measurements** (FPS, CPU/GPU frame time,
 startup latency, and throughput). Rebuild the selected configuration before
