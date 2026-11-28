@@ -321,17 +321,20 @@ namespace kpengine::audio_player
         const auto queue = controller_->GetQueue();
         const auto favorites = static_cast<std::size_t>(std::count_if(
             queue.begin(), queue.end(), [](const TrackView &track) { return track.favorite; }));
-        constexpr std::array categories{"All", "Recent", "Favorites"};
+        constexpr std::size_t category_count = 3;
         constexpr std::array<UiTableColumn, 2> nav_columns{{{"Collection"}, {"Count", 50.0F}}};
         ui.Table("audio.library.collections", nav_columns, 0.0F, false, [&] {
-            for (std::size_t index = 0; index < categories.size(); ++index)
+            for (std::size_t index = 0; index < category_count; ++index)
             {
                 const int filter = static_cast<int>(index);
                 const bool active = library_filter_ == filter;
                 ui.TableRow(active);
                 ui.TableColumn();
                 const std::string id = "audio.library.category." + std::to_string(filter);
-                editor::ui::UiControlDescriptor control{id, categories[index]};
+                const std::string_view label = index == 0 ? std::string_view{"All", 3}
+                    : index == 1 ? std::string_view{"Recent", 6}
+                                 : std::string_view{"Favorites", 9};
+                editor::ui::UiControlDescriptor control{id, label};
                 control.height = 26.0F;
                 control.text_role = active ? UiTextRole::Warning : UiTextRole::Accent;
                 control.span_row = true;
