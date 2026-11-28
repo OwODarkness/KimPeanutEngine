@@ -1,49 +1,96 @@
-# Render Graph Overview
+# Render Graph Completion Overview
 
-KimPeanutEngine's render graph is the Render-owned description and execution
-layer for cross-pass GPU work. It replaced the manually executed fixed pass
-sequence once the existing raster frame was characterized, the design had
-passed an external-reference gate, and per-frame parity was proven on Vulkan
-and OpenGL.
+The goal is an agent-readable rendering framework whose pipeline can be
+understood, verified and changed through explicit contracts. It should also
+schedule eligible draw work and offer measurable optimization strategies.
+Measurement follows graph structure and execution automatically, so new instances
+become observable without maintaining a separate profiler pass list.
+This overview describes the architecture; implementation steps belong in the
+linked component plans.
 
-**Status: R3.4c complete — the compiled plan is the only pass scheduler.** R3.0
-baseline evidence, the pinned Sakura study, the scoped R3.1 review, and the
-R3.4 design review are recorded. The graph model/compiler, the fixed-schedule
-compatibility proof, and the graph-directed execution switch are implemented;
-the fixed sequence and its executor were removed with it. R3.5 portable
-resource state and R3.6 transient ownership remain gated.
+**Status: RG1 implemented with scoped correctness evidence, 2026-11-28.** Full
+acceptance is tracked in [RG1](.plan/RG1.md). Compiled graphs, typed
+bindings, pass execution, pooled targets and profiling exist. External pipeline
+declarations, transactional reload, framework draw batching, clustered lighting
+and an agent strategy interface are proposed. The [RG0 analysis](.review/RG0.md)
+separates implemented behavior, reproduced gaps and unverified runtime paths.
 
-```text
-RenderSystem frame lifecycle
-        ↓
-DeferredRenderer scene policy + immutable frame packet
-        ↓ declares
-RenderGraph passes + logical resource handles
-        ↓ compiles
-ordered/cullable execution plan + lifetime/transition plan
-        ↓ executes
-common CommandRecorder + Graphics-owned physical resources
-        ↓
-Vulkan / OpenGL
+## Three completion goals
+
+1. **Complete the main components.** Make resource versions, dependency
+   compilation, execution, synchronization, physical binding and lifetime
+   contracts agree, including failures. Preserve the renderer and close
+   affected R5 acceptance gates.
+2. **Make the pipeline easy to modify.** Move composition and typed parameters
+   into versioned declarations outside C++. Agents can inspect, validate,
+   compare and activate them without rebuilding the executable. Registered
+   algorithms remain native implementations; shaders use their artifact pipeline.
+3. **Let the framework schedule and optimize work.** Extend visibility and draw
+   preparation with legal ordering, batching and instancing. Add clustered
+   local-light assignment as a separate lighting optimization. Explain strategy
+   applicability and verify results.
+
+## Architecture and ownership
+
+```mermaid
+flowchart TD
+    A[External pipeline declaration] --> B[Asset and Resource CPU artifact]
+    B --> C[Render pass catalog and graph compiler]
+    S[Immutable scene and frame inputs] --> D[Render work preparation]
+    D --> E[Draw scheduling and light assignment]
+    C --> F[Compiled graph and frame executor]
+    E --> F
+    F --> G[Common Graphics commands and resource owners]
+    G --> H[Vulkan and OpenGL]
+    F --> I[Immutable explanations and measurements]
+    I --> J[Agent inspection and strategy experiments]
+    J --> A
 ```
 
-The renderer remains. It decides what to draw, prepares visibility and material
-data, chooses pipelines, and declares pass/resource relationships. The graph
-owns dependency ordering and cross-pass resource reasoning. Pass execution
-still records API-neutral commands; the graph does not become a second RHI.
+Asset owns identity/loading; Resource owns derived CPU artifacts. Render owns
+semantic pipeline validation, pass policy, draw/light scheduling and strategy
+decisions. Graphics owns physical GPU objects, native synchronization, commands
+and retirement. Runtime's existing command registry carries copied observations
+and queued requests. Editor is an optional consumer. No model inference or
+backend-native object is required in the graph.
 
-## Document map
+The graph orders passes and resource hazards. Draw scheduling operates inside
+declared ordering domains and cannot bypass graph dependencies. Clustered
+lighting reduces local lights evaluated per shading point; it need not reduce
+draw-call count.
 
-- [Architecture](PLANS.md) — ownership, data flow, resource model, lifecycle,
-  and non-goals.
-- [Roadmap](TODO.md) — R3 stages, gates, and acceptance-oriented work.
-- [R3 stage design](../.plan/R3.md) — concrete migration and validation plan.
-- [Sakura analysis](sakura_analysis.md) — actual source structure, current
-  implementation limits, and adopt/modify/reject decisions.
-- [Parent Render plans](../PLANS.md) and [Render TODO](../TODO.md) — module-wide
-  context.
-- [Agent guide](AGENTS.md) — local documentation and implementation rules.
+## Components and detailed plans
 
-The [R3.2 spec](../../../.spec/specs/render-graph.md) records the authorized
-CPU-only boundary. Record further implementation and validation facts in dated
-`.spec/journal/` entries; do not turn these design pages into an execution log.
+| Component | Responsibility | Concrete plan |
+| --- | --- | --- |
+| Graph foundation | Resource/version semantics, dependency reasons, execution, binding and lifetimes | [RG1](.plan/RG1.md) |
+| Measurement and inspection | Automatic graph-derived metrics, consistent snapshots, diagnostics and explanations | [RG2](.plan/RG2.md) |
+| Declarative pipeline | External schema, registered pass contracts and compiler lowering | [RG3](.plan/RG3.md) |
+| Activation lifecycle | Candidate validation, publication, compatibility, recovery and retirement | [RG4](.plan/RG4.md) |
+| Draw scheduling | Immutable work packets, legal ordering, batching and instancing | [RG5](.plan/RG5.md) |
+| Clustered lighting | Conservative light lists, resource ABI, fallback and cost attribution | [RG6](.plan/RG6.md) |
+| Optimization strategies | Applicability, experiments, evidence and rollback | [RG7](.plan/RG7.md) |
+| Integrated acceptance | Backend/lifecycle evidence and completion boundary | [RG8](.plan/RG8.md) |
+
+## Completion boundary
+
+The first complete framework has trustworthy execution, inspectable data-driven
+composition, an accepted automatic draw-batching consumer, clustered lighting
+with a correct fallback, and evidence-backed strategy experiments. Memory
+aliasing, async compute, pass fusion, indirect submission and GPU visibility
+remain consumer/measurement-gated extensions in the component plans.
+
+No-rebuild editing covers supported composition, descriptions and parameters.
+A new native algorithm or Graphics operation still needs compiled code. Shader
+edits can avoid C++ compilation while requiring shader compilation and safe GPU
+pipeline publication.
+
+## Reading map
+
+- [Analysis and findings](.review/RG0.md): source and acceptance gaps.
+- [Architecture](PLANS.md): durable contracts and foundation design.
+- [Roadmap](TODO.md): component status and dependency ordering.
+- [Program spec](../../../.spec/specs/render-graph-completion.md): scope and acceptance.
+- [Planning journal](../../../.spec/journal/2026-11-28-render-graph-completion.md): factual work and validation.
+- [Reference study](references.md): pinned source and adaptation decisions.
+- [Agent guide](AGENTS.md), [parent plans](../PLANS.md) and [parent roadmap](../TODO.md).

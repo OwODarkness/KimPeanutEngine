@@ -42,6 +42,11 @@ namespace kpengine::graphics
         bool RequireBufferUsage(BufferHandle buffer, ResourceUsage usage) override;
         bool RequireAccelerationStructureUsage(AccelerationStructureHandle handle,
                                                ResourceUsage usage) override;
+        bool RequireRenderTargetUsage(RenderTargetHandle target, ResourceUsage usage,
+                                      RenderTargetAttachmentScope scope, ResourcePipelineStage stage) override;
+        bool RequireBufferUsage(BufferHandle buffer, ResourceUsage usage, ResourcePipelineStage stage) override;
+        bool RequireAccelerationStructureUsage(AccelerationStructureHandle handle,
+                                               ResourceUsage usage, ResourcePipelineStage stage) override;
         bool BindPipeline(PipelineHandle pipeline) override;
         void BindMesh(MeshHandle mesh) override;
         bool BindGeometry(const GeometryView &geometry) override;
@@ -69,6 +74,9 @@ namespace kpengine::graphics
         void DrawIndexed(uint32_t index_count, uint32_t instance_count,
                          uint32_t first_index, int32_t vertex_offset,
                          uint32_t first_instance) override;
+        const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle handle) const override;
+        const RayTracingResourceBindingSetDesc *GetRayTracingBindings(DescriptorSetHandle handle) const override;
+        bool HasRecordingFailure() const noexcept override { return draws_suppressed_; }
         CommandRecorderProfileCounters GetProfileCounters() const override
         {
             return profile_counters_;
@@ -109,7 +117,7 @@ namespace kpengine::graphics
         // submitting a pipeline-state mismatch to the driver.
         bool draws_suppressed_ = false;
         bool presentation_active_ = false;
-        std::unordered_map<BufferHandle, ResourceUsage> buffer_usage_cache_;
+        std::unordered_map<BufferHandle, std::pair<ResourceUsage, ResourcePipelineStage>> buffer_usage_cache_;
         std::function<std::optional<BufferDesc>(BufferHandle)> get_geometry_buffer_desc_;
         std::function<BufferHandle(BufferHandle)> get_geometry_buffer_handle_;
         CommandRecorderProfileCounters profile_counters_{};

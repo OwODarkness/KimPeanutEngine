@@ -31,7 +31,11 @@ TEST(RenderGraphBindingsTest, ValidatesExactTypedResourcesAndDeduplicatesGroups)
     const GraphBufferHandle geometry{1, 3, 1};
     const GraphAccelerationStructureHandle blas{1, 4, 0};
     const CompiledRenderFramePlan plan = MakePlan(texture, geometry, blas);
-    auto *const target = reinterpret_cast<RenderTarget *>(uintptr_t{1});
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    auto *const target = targets.GetTarget(RenderTargetName::SceneColor);
     const std::array buffers{graphics::BufferHandle{10, 1}, graphics::BufferHandle{11, 1},
                              graphics::BufferHandle{10, 1}};
     const std::array structures{graphics::AccelerationStructureHandle{12, 1},
@@ -47,6 +51,7 @@ TEST(RenderGraphBindingsTest, ValidatesExactTypedResourcesAndDeduplicatesGroups)
     EXPECT_EQ(bindings.ResolveTexture(texture), target);
     EXPECT_EQ(bindings.ResolveBuffers(geometry).size(), 2u);
     EXPECT_EQ(bindings.ResolveAccelerationStructures(blas).size(), 2u);
+    targets.Cleanup();
 }
 
 TEST(RenderGraphBindingsTest, RejectsMissingForeignDuplicateAndEmptyBindings)
@@ -55,7 +60,11 @@ TEST(RenderGraphBindingsTest, RejectsMissingForeignDuplicateAndEmptyBindings)
     const GraphBufferHandle geometry{1, 3, 0};
     const GraphAccelerationStructureHandle blas{1, 4, 0};
     const CompiledRenderFramePlan plan = MakePlan(texture, geometry, blas);
-    auto *const target = reinterpret_cast<RenderTarget *>(uintptr_t{1});
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    auto *const target = targets.GetTarget(RenderTargetName::SceneColor);
     std::string error;
 
     RenderGraphBindings missing;
@@ -74,6 +83,7 @@ TEST(RenderGraphBindingsTest, RejectsMissingForeignDuplicateAndEmptyBindings)
     const GraphTextureHandle other_graph{2, 2, 0};
     EXPECT_TRUE(foreign.AddTexture(other_graph, RenderFrameResourceRole::SceneColor, target, error));
     EXPECT_FALSE(foreign.Validate(plan, error));
+    targets.Cleanup();
 }
 
 TEST(RenderGraphBindingsTest, TransitionsEveryMemberOfBufferAndAccelerationGroups)
@@ -153,5 +163,99 @@ TEST(RenderGraphBindingsTest, PreservesAttachmentSubresourceScope)
     EXPECT_FALSE(requirement.scope.all);
     EXPECT_EQ(requirement.scope.color_mask, 0b1010u);
     EXPECT_TRUE(requirement.scope.depth);
+    targets.Cleanup();
+}
+
+TEST(RenderGraphBindingsTest, RejectsMutableAliasedImportsAndInvalidAttachmentMasks)
+{
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    auto *target = targets.GetTarget(RenderTargetName::SceneColor);
+    RenderGraphBuilder builder;
+    const auto input = builder.ImportTexture("Input");
+    const auto output = builder.ImportTexture("Output");
+    auto pass = builder.AddPass({"Write", RenderGraphPassCondition::Always, true, true});
+    pass.Read(input, RenderGraphUsage::Sampled);
+    const auto version = builder.WriteTexture(pass, output, RenderGraphUsage::ColorAttachment,
+                                               RenderGraphAttachmentOp::Clear);
+    ASSERT_TRUE(version);
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    RenderGraphBindings bindings;
+    std::string error;
+    ASSERT_TRUE(bindings.AddTexture(input, RenderFrameResourceRole::SceneHdr, target, error));
+    ASSERT_TRUE(bindings.AddTexture(*version, RenderFrameResourceRole::SceneColor, target, error));
+    EXPECT_FALSE(bindings.Validate(*plan.graph, error));
+    EXPECT_NE(error.find("alias"), std::string::npos);
+
+    RenderGraphBuilder masks;
+    const auto image = masks.ImportTexture("Image");
+    masks.AddPass({"Read", RenderGraphPassCondition::Always, true, true})
+        .Read(image, RenderGraphUsage::Sampled, RenderGraphAttachmentScope::Colors(2));
+    const auto invalid = masks.Compile();
+    ASSERT_TRUE(invalid.Succeeded());
+    RenderGraphBindings invalid_bindings;
+    ASSERT_TRUE(invalid_bindings.AddTexture(image, RenderFrameResourceRole::SceneColor, target, error));
+    EXPECT_FALSE(invalid_bindings.Validate(*invalid.graph, error));
+    EXPECT_NE(error.find("scope"), std::string::npos);
+    targets.Cleanup();
+}
+
+TEST(RenderGraphBindingsTest, CarriesDeclaredShaderStageToGraphics)
+{
+    RenderGraphBuilder builder;
+    const auto tlas = builder.ImportAccelerationStructure("TLAS");
+    builder.AddPass({"Query", RenderGraphPassCondition::Always, true, true})
+        .Read(tlas, RenderGraphUsage::AccelerationStructureRead, RenderGraphStage::FragmentShader);
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RenderGraphBindings bindings;
+    std::string error;
+    const std::array structures{kpengine::graphics::AccelerationStructureHandle{7, 1}};
+    ASSERT_TRUE(bindings.AddAccelerationStructures(tlas, RenderFrameResourceRole::SceneTlas, structures, error));
+    ASSERT_TRUE(bindings.ApplyPassTransitions(*plan.graph, plan.graph->Passes()[0],
+                                             *backend.GetCommandRecorder(), error));
+    ASSERT_EQ(probe->requirement_stages.size(), 1u);
+    EXPECT_EQ(probe->requirement_stages[0], kpengine::graphics::ResourcePipelineStage::FragmentShader);
+}
+
+TEST(RenderGraphBindingsTest, ValidatesDeclaredStorageAndInvalidatesCertificateOnMutation)
+{
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    auto *target = targets.GetTarget(RenderTargetName::SceneColor);
+    RenderGraphBuilder builder;
+    const auto image = builder.ImportTexture("Image");
+    ASSERT_TRUE(builder.DescribeTexture(image, target->GetDescription(), true));
+    builder.AddPass({"Read", RenderGraphPassCondition::Always, true, true})
+        .Read(image, RenderGraphUsage::Sampled);
+    const auto unused = builder.ImportTexture("Unused");
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    ASSERT_EQ(plan.graph->Resources().size(), 1u);
+    EXPECT_TRUE(plan.graph->Resources()[0].frame_extent);
+    EXPECT_EQ(plan.graph->Resources()[0].texture->width, 1u);
+    RenderGraphBindings bindings;
+    std::string error;
+    ASSERT_TRUE(bindings.AddTexture(image, RenderFrameResourceRole::SceneColor, target, error));
+    EXPECT_TRUE(bindings.Validate(*plan.graph, error)) << error;
+    EXPECT_TRUE(bindings.Validate(*plan.graph, error)) << error;
+    bindings.Clear();
+    ASSERT_TRUE(bindings.AddTexture(image, RenderFrameResourceRole::SceneColor, target, error));
+    EXPECT_TRUE(bindings.Validate(*plan.graph, error)) << error;
+    ASSERT_TRUE(bindings.AddTexture(unused, RenderFrameResourceRole::SceneHdr, target, error));
+    EXPECT_FALSE(bindings.Validate(*plan.graph, error));
+    EXPECT_NE(error.find("culled"), std::string::npos);
+    bindings.Clear();
+    ASSERT_TRUE(bindings.AddTexture(image, RenderFrameResourceRole::SceneColor,
+        targets.GetTarget(RenderTargetName::GBuffer), error));
+    EXPECT_FALSE(bindings.Validate(*plan.graph, error));
+    EXPECT_NE(error.find("description"), std::string::npos);
     targets.Cleanup();
 }

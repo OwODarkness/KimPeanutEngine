@@ -1,6 +1,8 @@
 #ifndef KPENGINE_TEST_SUPPORT_FAKE_RENDER_BACKEND_H
 #define KPENGINE_TEST_SUPPORT_FAKE_RENDER_BACKEND_H
 
+#include <unordered_map>
+
 // Shared graphics backend test double.
 //
 // Extracted from render_system_test.cpp once the Live2D renderer needed to
@@ -39,6 +41,9 @@ namespace kpengine::test
         bool fail_initialize = false;
         bool fail_submission = false;
         bool fail_pipeline_creation = false;
+        bool fail_pipeline_binding = false;
+        bool fail_resource_binding = false;
+        std::unordered_map<graphics::DescriptorSetHandle, graphics::RayTracingResourceBindingSetDesc> ray_binding_descriptions;
         bool fail_uniform_mapping = false;
         bool fail_render_target = false;
         int fail_render_target_after = -1;
@@ -83,6 +88,8 @@ namespace kpengine::test
         int render_target_end_count = 0;
         int descriptor_set_create_count = 0;
         std::vector<graphics::ResourceBindingSetDesc> resource_binding_snapshots;
+        std::unordered_map<graphics::DescriptorSetHandle, graphics::ResourceBindingSetDesc> binding_descriptions;
+        std::vector<graphics::ResourcePipelineStage> requirement_stages;
         struct TargetUsageRecord
         {
             graphics::RenderTargetHandle target;
@@ -159,15 +166,35 @@ namespace kpengine::test
         bool RequireAccelerationStructureUsage(
             graphics::AccelerationStructureHandle handle,
             graphics::ResourceUsage usage) override;
-        bool BindPipeline(graphics::PipelineHandle) override { return true; }
+        bool BindPipeline(graphics::PipelineHandle) override;
+        const graphics::ResourceBindingSetDesc *GetResourceBindings(graphics::DescriptorSetHandle handle) const override;
+        const graphics::RayTracingResourceBindingSetDesc *GetRayTracingBindings(graphics::DescriptorSetHandle handle) const override;
+        bool BindRayTracingResourceBindings(graphics::DescriptorSetHandle) override { return true; }
+        bool DispatchRays(const graphics::RayTracingDispatchDesc &) override { return true; }
+        bool RequireRenderTargetUsage(graphics::RenderTargetHandle target, graphics::ResourceUsage usage,
+                                      graphics::RenderTargetAttachmentScope scope,
+                                      graphics::ResourcePipelineStage stage) override
+        {
+            RecordStage(stage);
+            return RequireRenderTargetUsage(target, usage, scope);
+        }
+        bool RequireBufferUsage(graphics::BufferHandle buffer, graphics::ResourceUsage usage,
+                                graphics::ResourcePipelineStage stage) override
+        {
+            RecordStage(stage);
+            return RequireBufferUsage(buffer, usage);
+        }
+        bool RequireAccelerationStructureUsage(graphics::AccelerationStructureHandle handle,
+                                               graphics::ResourceUsage usage,
+                                               graphics::ResourcePipelineStage stage) override
+        {
+            RecordStage(stage);
+            return RequireAccelerationStructureUsage(handle, usage);
+        }
         void BindMesh(graphics::MeshHandle) override {}
         bool BindGeometry(const graphics::GeometryView &) override { return true; }
-        bool BindResourceBindings(graphics::PipelineHandle,
-                                  graphics::DescriptorSetHandle,
-                                  const graphics::DynamicUniformOffsets &) override
-        {
-            return true;
-        }
+        bool BindResourceBindings(graphics::PipelineHandle, graphics::DescriptorSetHandle,
+                                  const graphics::DynamicUniformOffsets &) override;
         void SetViewport(const graphics::Viewport &viewport) override;
         void SetScissor(const graphics::Scissor &) override {}
         // Defined out of line with the other methods that touch FakeBackend,
@@ -176,6 +203,7 @@ namespace kpengine::test
                          uint32_t = 0) override;
 
     private:
+        void RecordStage(graphics::ResourcePipelineStage stage);
         FakeBackend &backend_;
     };
 
@@ -337,9 +365,9 @@ namespace kpengine::test
         }
 
         graphics::TextureHandle GetRenderTargetColorAttachment(
-            graphics::RenderTargetHandle target, uint32_t) override
+            graphics::RenderTargetHandle target, uint32_t index) override
         {
-            return {target.id, 0};
+            return {target.id + index * 100000u, 0};
         }
 
         graphics::TextureHandle GetRenderTargetDepthAttachment(
@@ -351,7 +379,7 @@ namespace kpengine::test
         graphics::TextureHandle GetRenderTargetSampledDepthAttachment(
             graphics::RenderTargetHandle target) override
         {
-            return {target.id, 0};
+            return {target.id + 3200000u, 0};
         }
 
         graphics::RenderTargetView GetRenderTargetView(
@@ -389,7 +417,9 @@ namespace kpengine::test
             {
                 probe_->environment_binding_snapshots.push_back(environment_texture_ids);
             }
-            return MakeHandle<graphics::DescriptorSetHandle>();
+            const auto handle = MakeHandle<graphics::DescriptorSetHandle>();
+            probe_->binding_descriptions[handle] = desc;
+            return handle;
         }
 
         bool DestroyResourceBindingSet(graphics::DescriptorSetHandle) override { return true; }
@@ -558,6 +588,39 @@ namespace kpengine::test
     {
         backend_.RecordRenderTargetUsage(target, usage, scope);
         return !backend_.Probe().fail_render_target_usage;
+    }
+
+    inline bool FakeCommandRecorder::BindPipeline(graphics::PipelineHandle)
+    {
+        return !backend_.Probe().fail_pipeline_binding;
+    }
+
+    inline bool FakeCommandRecorder::BindResourceBindings(
+        graphics::PipelineHandle, graphics::DescriptorSetHandle,
+        const graphics::DynamicUniformOffsets &)
+    {
+        return !backend_.Probe().fail_resource_binding;
+    }
+
+    inline const graphics::ResourceBindingSetDesc *FakeCommandRecorder::GetResourceBindings(
+        graphics::DescriptorSetHandle handle) const
+    {
+        const auto &descriptions = backend_.Probe().binding_descriptions;
+        const auto found = descriptions.find(handle);
+        return found == descriptions.end() ? nullptr : &found->second;
+    }
+
+    inline void FakeCommandRecorder::RecordStage(graphics::ResourcePipelineStage stage)
+    {
+        backend_.Probe().requirement_stages.push_back(stage);
+    }
+
+    inline const graphics::RayTracingResourceBindingSetDesc *FakeCommandRecorder::GetRayTracingBindings(
+        graphics::DescriptorSetHandle handle) const
+    {
+        const auto &descriptions = backend_.Probe().ray_binding_descriptions;
+        const auto found = descriptions.find(handle);
+        return found == descriptions.end() ? nullptr : &found->second;
     }
 
     inline bool FakeCommandRecorder::RequireBufferUsage(

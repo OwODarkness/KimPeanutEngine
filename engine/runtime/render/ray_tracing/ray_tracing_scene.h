@@ -59,6 +59,7 @@ namespace kpengine::render
         void CancelPreparedBuildResources(graphics::RayTracingResourceOwner *owner) noexcept;
         bool RecordBlasBuild(const RenderGraphPassContext &context);
         bool RecordTlasBuild(const RenderGraphPassContext &context);
+        void CommitSubmittedFrame(bool accepted) noexcept;
         RayTracingSceneTableUpdate EnsureReferenceTable(
             graphics::RayTracingResourceOwner &owner,
             std::span<const graphics::BufferHandle> declared_geometry);

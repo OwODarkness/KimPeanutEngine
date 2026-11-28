@@ -39,6 +39,7 @@ namespace kpengine::render
         graphics::RenderTargetHandle GetHandle() const;
         graphics::RenderTargetView GetView() const;
         uint32_t GetColorAttachmentCount() const;
+        const graphics::RenderTargetDesc &GetDescription() const noexcept;
         TextureFootprint GetColorAttachmentFootprint(uint32_t index) const;
         TextureFootprint GetColorFootprint() const;
         graphics::TextureHandle GetColorAttachmentTexture(uint32_t index) const;

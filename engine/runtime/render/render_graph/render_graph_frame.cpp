@@ -12,6 +12,7 @@ namespace kpengine::render
         case RenderGraphPassOutcome::NotInPlan: return "not_in_plan";
         case RenderGraphPassOutcome::Pending: return "pending";
         case RenderGraphPassOutcome::Executed: return "executed";
+        case RenderGraphPassOutcome::Reused: return "reused";
         case RenderGraphPassOutcome::SkippedExternal: return "skipped_external";
         case RenderGraphPassOutcome::SkippedDependency: return "skipped_dependency";
         case RenderGraphPassOutcome::Failed: return "failed";
@@ -28,8 +29,7 @@ namespace kpengine::render
         : graph_(other.graph_), outcomes_(std::move(other.outcomes_)), cursor_(other.cursor_),
           renderer_executed_(other.renderer_executed_),
           external_executed_(other.external_executed_), finalized_(other.finalized_),
-          required_failure_(other.required_failure_),
-          failed_resources_(std::move(other.failed_resources_))
+          required_failure_(other.required_failure_)
     {
         other.graph_ = nullptr;
         other.outcomes_.clear();
@@ -38,7 +38,6 @@ namespace kpengine::render
         other.external_executed_ = false;
         other.finalized_ = false;
         other.required_failure_ = false;
-        other.failed_resources_.clear();
     }
 
     RenderGraphFrame &RenderGraphFrame::operator=(RenderGraphFrame &&other) noexcept
@@ -52,7 +51,6 @@ namespace kpengine::render
             external_executed_ = other.external_executed_;
             finalized_ = other.finalized_;
             required_failure_ = other.required_failure_;
-            failed_resources_ = std::move(other.failed_resources_);
 
             other.graph_ = nullptr;
             other.outcomes_.clear();
@@ -61,7 +59,6 @@ namespace kpengine::render
             other.external_executed_ = false;
             other.finalized_ = false;
             other.required_failure_ = false;
-            other.failed_resources_.clear();
         }
         return *this;
     }
@@ -86,23 +83,26 @@ namespace kpengine::render
             if (IsBlockedByFailedProducer(pass))
             {
                 outcomes_[cursor_] = RenderGraphPassOutcome::SkippedDependency;
-                MarkWritesFailed(pass);
                 required_failure_ = required_failure_ ||
                     pass.failure_policy == RenderGraphPassFailurePolicy::Required;
                 ++cursor_;
                 continue;
             }
             const bool succeeded = executor(pass);
-            outcomes_[cursor_] =
-                succeeded ? RenderGraphPassOutcome::Executed : RenderGraphPassOutcome::Failed;
+            outcomes_[cursor_] = !succeeded ? RenderGraphPassOutcome::Failed
+                : outcomes_[cursor_] == RenderGraphPassOutcome::Reused
+                    ? RenderGraphPassOutcome::Reused : RenderGraphPassOutcome::Executed;
             if (!succeeded)
             {
-                MarkWritesFailed(pass);
                 required_failure_ = required_failure_ ||
                     pass.failure_policy == RenderGraphPassFailurePolicy::Required;
             }
             ++cursor_;
         }
+        if (cursor_ < passes.size() &&
+            passes[cursor_].failure_policy == RenderGraphPassFailurePolicy::Required &&
+            IsBlockedByFailedProducer(passes[cursor_]))
+            required_failure_ = true;
         renderer_executed_ = true;
         return true;
     }
@@ -123,7 +123,6 @@ namespace kpengine::render
         if (IsBlockedByFailedProducer(pass))
         {
             outcomes_[cursor_] = RenderGraphPassOutcome::SkippedDependency;
-            MarkWritesFailed(pass);
             required_failure_ = required_failure_ ||
                 pass.failure_policy == RenderGraphPassFailurePolicy::Required;
             external_executed_ = true;
@@ -135,7 +134,6 @@ namespace kpengine::render
                                        : RenderGraphPassOutcome::Failed;
         if (!succeeded)
         {
-            MarkWritesFailed(pass);
             required_failure_ = required_failure_ ||
                 pass.failure_policy == RenderGraphPassFailurePolicy::Required;
         }
@@ -177,8 +175,11 @@ namespace kpengine::render
                 error = "A render graph frame did not reach its external terminal pass.";
                 return false;
             }
-            // An unrequested terminal is a normal outcome, not a failure.
-            outcomes_[cursor_] = RenderGraphPassOutcome::SkippedExternal;
+            const bool blocked = IsBlockedByFailedProducer(pass);
+            outcomes_[cursor_] = blocked ? RenderGraphPassOutcome::SkippedDependency
+                                        : RenderGraphPassOutcome::SkippedExternal;
+            required_failure_ = required_failure_ ||
+                (blocked && pass.failure_policy == RenderGraphPassFailurePolicy::Required);
             ++cursor_;
         }
         if (cursor_ != passes.size())
@@ -220,29 +221,31 @@ namespace kpengine::render
         return RenderGraphPassOutcome::NotInPlan;
     }
 
+    RenderGraphPassOutcome RenderGraphFrame::GetOutcome(GraphPassId pass) const noexcept
+    {
+        if (!graph_ || pass.graph_id != graph_->GraphId()) return RenderGraphPassOutcome::NotInPlan;
+        const auto &passes = graph_->Passes();
+        for (std::size_t index = 0; index < passes.size(); ++index)
+            if (passes[index].id == pass) return outcomes_[index];
+        return RenderGraphPassOutcome::NotInPlan;
+    }
+
     bool RenderGraphFrame::IsBlockedByFailedProducer(
         const CompiledRenderGraph::Pass &pass) const noexcept
     {
-        return std::any_of(pass.uses.begin(), pass.uses.end(), [this](const auto &use) {
-            if (use.access != RenderGraphAccess::Read)
-            {
-                return false;
-            }
-            return std::find(failed_resources_.begin(), failed_resources_.end(), use.handle) !=
-                   failed_resources_.end();
+        return std::any_of(pass.dependencies.begin(), pass.dependencies.end(), [this](const auto &dependency) {
+            if (!dependency.RequiresSuccess()) return false;
+            const auto outcome = outcomes_[dependency.producer_index];
+            return outcome == RenderGraphPassOutcome::Failed ||
+                   outcome == RenderGraphPassOutcome::SkippedDependency;
         });
     }
 
-    void RenderGraphFrame::MarkWritesFailed(const CompiledRenderGraph::Pass &pass)
+    bool RenderGraphFrame::MarkReused(GraphPassId pass) noexcept
     {
-        for (const auto &use : pass.uses)
-        {
-            if (use.access == RenderGraphAccess::Write &&
-                std::find(failed_resources_.begin(), failed_resources_.end(), use.handle) ==
-                    failed_resources_.end())
-            {
-                failed_resources_.push_back(use.handle);
-            }
-        }
+        if (!graph_ || cursor_ >= graph_->Passes().size() ||
+            graph_->Passes()[cursor_].id != pass || finalized_) return false;
+        outcomes_[cursor_] = RenderGraphPassOutcome::Reused;
+        return true;
     }
 }

@@ -1,3 +1,4 @@
+#include "vulkan_resource_usage.h"
 #include "vulkan_command_recorder.h"
 
 #include <algorithm>
@@ -147,7 +148,21 @@ namespace kpengine::graphics
         return render_target_manager_->RequireUsage(command_buffer_, target, usage, scope);
     }
 
+    bool VulkanCommandRecorder::RequireRenderTargetUsage(
+        RenderTargetHandle target, ResourceUsage usage, RenderTargetAttachmentScope scope,
+        ResourcePipelineStage stage)
+    {
+        return command_buffer_ != VK_NULL_HANDLE && render_target_manager_ &&
+               render_target_manager_->RequireUsage(command_buffer_, target, usage, scope, stage);
+    }
+
     bool VulkanCommandRecorder::RequireBufferUsage(BufferHandle buffer, ResourceUsage usage)
+    {
+        return RequireBufferUsage(buffer, usage, ResourcePipelineStage::Automatic);
+    }
+
+    bool VulkanCommandRecorder::RequireBufferUsage(
+        BufferHandle buffer, ResourceUsage usage, ResourcePipelineStage stage)
     {
         if (command_buffer_ == VK_NULL_HANDLE || !buffer_manager_ || !buffer.IsValid())
         {
@@ -168,18 +183,22 @@ namespace kpengine::graphics
             return false;
         }
         const auto previous = buffer_usage_cache_.find(buffer);
-        if (previous != buffer_usage_cache_.end() && previous->second == usage)
+        const bool writes = usage == ResourceUsage::StorageWrite ||
+                            usage == ResourceUsage::TransferDestination ||
+                            usage == ResourceUsage::AccelerationStructureBuildOutput;
+        if (!writes && previous != buffer_usage_cache_.end() &&
+            previous->second == std::pair{usage, stage})
         {
             return true;
         }
 
-        VkPipelineStageFlags2 destination_stage = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-        VkAccessFlags2 destination_access = VK_ACCESS_2_MEMORY_READ_BIT;
+        VkPipelineStageFlags2 destination_stage = VulkanResourceStage(stage);
+        VkAccessFlags2 destination_access = writes
+            ? VK_ACCESS_2_MEMORY_WRITE_BIT : VK_ACCESS_2_MEMORY_READ_BIT;
         switch (usage)
         {
         case ResourceUsage::Sampled:
-            destination_stage = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
-                                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+            destination_stage = VulkanResourceStage(stage);
             destination_access = VK_ACCESS_2_SHADER_READ_BIT;
             break;
         case ResourceUsage::TransferSource:
@@ -189,6 +208,22 @@ namespace kpengine::graphics
         case ResourceUsage::TransferDestination:
             destination_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
             destination_access = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            break;
+        case ResourceUsage::StorageRead:
+            destination_access = stage == ResourcePipelineStage::Automatic
+                ? VK_ACCESS_2_MEMORY_READ_BIT : VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+            break;
+        case ResourceUsage::StorageWrite:
+            destination_access = stage == ResourcePipelineStage::Automatic
+                ? VK_ACCESS_2_MEMORY_WRITE_BIT : VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            break;
+        case ResourceUsage::AccelerationStructureBuildInput:
+        case ResourceUsage::AccelerationStructureBuildOutput:
+            destination_stage = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+            destination_access = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+            break;
+        case ResourceUsage::AccelerationStructureRead:
+            destination_access = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
             break;
         case ResourceUsage::Undefined:
         case ResourceUsage::ColorAttachment:
@@ -212,7 +247,7 @@ namespace kpengine::graphics
         dependency.bufferMemoryBarrierCount = 1;
         dependency.pBufferMemoryBarriers = &barrier;
         vkCmdPipelineBarrier2(command_buffer_, &dependency);
-        buffer_usage_cache_[buffer] = usage;
+        buffer_usage_cache_[buffer] = {usage, stage};
         return true;
     }
 
@@ -221,6 +256,13 @@ namespace kpengine::graphics
     {
         return acceleration_structure_owner_ &&
                acceleration_structure_owner_->RequireUsage(command_buffer_, handle, usage);
+    }
+
+    bool VulkanCommandRecorder::RequireAccelerationStructureUsage(
+        AccelerationStructureHandle handle, ResourceUsage usage, ResourcePipelineStage stage)
+    {
+        return acceleration_structure_owner_ &&
+               acceleration_structure_owner_->RequireUsage(command_buffer_, handle, usage, stage);
     }
 
     bool VulkanCommandRecorder::BuildAccelerationStructures(
@@ -518,6 +560,16 @@ namespace kpengine::graphics
         recorded_index_offset_ = geometry.indices.offset;
         draws_suppressed_ = false;
         return true;
+    }
+
+    const ResourceBindingSetDesc *VulkanCommandRecorder::GetResourceBindings(DescriptorSetHandle handle) const
+    {
+        return descriptor_set_manager_ ? descriptor_set_manager_->GetDescription(handle) : nullptr;
+    }
+
+    const RayTracingResourceBindingSetDesc *VulkanCommandRecorder::GetRayTracingBindings(DescriptorSetHandle handle) const
+    {
+        return acceleration_structure_owner_ ? acceleration_structure_owner_->GetBindingDescription(handle) : nullptr;
     }
 
     bool VulkanCommandRecorder::BindResourceBindings(PipelineHandle pipeline,

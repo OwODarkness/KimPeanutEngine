@@ -193,7 +193,7 @@ namespace kpengine::render
                 result.draw_calls += draw.draw_calls;
                 result.sections += draw.sections;
                 if (!draw.succeeded)
-                    continue;
+                    return result;
                 if (item.section_index != std::numeric_limits<uint32_t>::max())
                 {
                     const auto *const sections = resource_resolver.FindMeshSections(item.proxy.mesh);
@@ -330,9 +330,9 @@ namespace kpengine::render
                 pipeline, {0, std::move(resource_bindings)});
         if (!bindings.IsValid())
             return result;
-        recorder.BindPipeline(pipeline);
+        if (!recorder.BindPipeline(pipeline)) return {};
         recorder.BindMesh(fullscreen_resources.Mesh());
-        recorder.BindResourceBindings(pipeline, bindings);
+        if (!recorder.BindResourceBindings(pipeline, bindings)) return {};
         recorder.DrawIndexed();
         result.draw_calls = 1;
         result.sections = 1;

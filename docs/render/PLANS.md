@@ -40,10 +40,16 @@ required by one selected RT consumer.
 R1.2–R1.5 removed deferred-pass implementation, duplicated pass order,
 Asset/Resource preparation, and source/scene ownership from `RenderSystem`.
 The facade now combines only composition/frame lifetime, focused collaborators,
-and the typed Editor presentation capability. The fixed schedule remains the
-public policy while the coordinator owns scene preparation.
+and the typed Editor presentation capability. The compiled graph is the pass
+schedule while the coordinator owns scene preparation.
 
 ## Render-wide stage plans
+
+- [Render graph completion overview](render_graph/overview.md) — source analysis
+  and proposed architecture for core correctness, external declarations, safe
+  reload, draw scheduling, clustered lights and agent-usable strategies.
+  RG1--RG8 concrete plans stay in the graph submodule; existing R5/R6/R7
+  acceptance remains independent.
 
 - [R7 — Raster image quality](.plan/R7.md) — planned spatial SSAO,
   motion/history contracts, native-resolution TAA, and exponential height fog;

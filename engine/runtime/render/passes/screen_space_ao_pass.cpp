@@ -130,9 +130,9 @@ namespace kpengine::render
             }});
         if (!bindings.IsValid())
             return false;
-        recorder.BindPipeline(estimate_pipeline_);
+        if (!recorder.BindPipeline(estimate_pipeline_)) return false;
         recorder.BindMesh(fullscreen.Mesh());
-        recorder.BindResourceBindings(estimate_pipeline_, bindings);
+        if (!recorder.BindResourceBindings(estimate_pipeline_, bindings)) return false;
         recorder.DrawIndexed();
         return true;
     }
@@ -155,9 +155,9 @@ namespace kpengine::render
             }});
         if (!bindings.IsValid())
             return false;
-        recorder.BindPipeline(filter_pipeline_);
+        if (!recorder.BindPipeline(filter_pipeline_)) return false;
         recorder.BindMesh(fullscreen.Mesh());
-        recorder.BindResourceBindings(filter_pipeline_, bindings);
+        if (!recorder.BindResourceBindings(filter_pipeline_, bindings)) return false;
         recorder.DrawIndexed();
         return true;
     }

@@ -1,9 +1,210 @@
 #include "render_graph_executor.h"
 
 #include <algorithm>
+#include <exception>
+#include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace kpengine::render
 {
+    namespace
+    {
+        class GraphPassRecorder final : public graphics::CommandRecorder
+        {
+        public:
+            GraphPassRecorder(const CompiledRenderGraph::Pass &pass,
+                              const RenderGraphBindings &bindings, graphics::CommandRecorder &recorder)
+                : pass_(pass), bindings_(bindings), recorder_(recorder)
+            {
+                for (const auto &resource : bindings_.Resources())
+                {
+                    for (uint32_t index = 0; index <= resource.color_textures.size(); ++index)
+                    {
+                        const bool depth = index == resource.color_textures.size();
+                        const auto texture = depth ? resource.sampled_depth : resource.color_textures[index];
+                        if (!texture.IsValid()) continue;
+                        auto &permissions = texture_permissions_[texture];
+                        for (const auto &use : pass_.uses)
+                        {
+                            if (use.handle != resource.logical || (!use.scope.all &&
+                                !(depth ? use.scope.depth : (use.scope.color_mask & (1u << index)) != 0)))
+                                continue;
+                            if (use.access == RenderGraphAccess::Read && use.usage == RenderGraphUsage::Sampled)
+                                permissions |= 1u;
+                            if (use.access == RenderGraphAccess::Read && use.usage == RenderGraphUsage::StorageRead)
+                                permissions |= 2u;
+                            if (use.access == RenderGraphAccess::Write && use.usage == RenderGraphUsage::StorageWrite)
+                                permissions |= 4u;
+                        }
+                    }
+                }
+            }
+
+            bool BeginRenderTarget(graphics::RenderTargetHandle) override { return Reject(); }
+            bool BeginRenderTargetWithColorLoad(graphics::RenderTargetHandle, graphics::RenderTargetLoadOp) override { return Reject(); }
+            bool BeginPresentation(const std::array<float, 4> *) override { return Reject(); }
+            void EndRenderTarget() override { Reject(); }
+            bool RequireRenderTargetUsage(graphics::RenderTargetHandle, graphics::ResourceUsage,
+                                           graphics::RenderTargetAttachmentScope) override { return Reject(); }
+            bool RequireBufferUsage(graphics::BufferHandle, graphics::ResourceUsage) override { return Reject(); }
+            bool RequireAccelerationStructureUsage(graphics::AccelerationStructureHandle,
+                                                    graphics::ResourceUsage) override { return Reject(); }
+            bool BindPipeline(graphics::PipelineHandle pipeline) override
+            {
+                return Accept(recorder_.BindPipeline(pipeline));
+            }
+            void BindMesh(graphics::MeshHandle mesh) override
+            {
+                if (!pass_.retained_external_reads) { Reject(); return; }
+                recorder_.BindMesh(mesh);
+                Accept(!recorder_.HasRecordingFailure());
+            }
+            bool BindGeometry(const graphics::GeometryView &geometry) override
+            {
+                for (const auto &vertex : geometry.vertices)
+                    if (!AllowsGroup(vertex.buffer, RenderGraphAccess::Read)) return Reject();
+                if (!AllowsGroup(geometry.indices.buffer, RenderGraphAccess::Read)) return Reject();
+                return Accept(recorder_.BindGeometry(geometry));
+            }
+            bool BindResourceBindings(graphics::PipelineHandle pipeline,
+                                       graphics::DescriptorSetHandle handle,
+                                       const graphics::DynamicUniformOffsets &offsets) override
+            {
+                if (!validated_bindings_.contains(handle))
+                {
+                    const auto *description = recorder_.GetResourceBindings(handle);
+                    if (!description || !Validate(description->bindings)) return Reject();
+                    validated_bindings_.insert(handle);
+                }
+                return Accept(recorder_.BindResourceBindings(pipeline, handle, offsets));
+            }
+            bool BindRayTracingPipeline(graphics::RayTracingPipelineHandle pipeline) override
+            {
+                return Accept(recorder_.BindRayTracingPipeline(pipeline));
+            }
+            bool BindRayTracingResourceBindings(graphics::DescriptorSetHandle handle) override
+            {
+                const auto *description = recorder_.GetRayTracingBindings(handle);
+                return description && Validate(description->bindings)
+                    ? Accept(recorder_.BindRayTracingResourceBindings(handle)) : Reject();
+            }
+            bool DispatchRays(const graphics::RayTracingDispatchDesc &dispatch) override
+            {
+                const auto *description = recorder_.GetRayTracingBindings(dispatch.bindings);
+                if (!description || !Validate(description->bindings)) return Reject();
+                return Accept(recorder_.DispatchRays(dispatch));
+            }
+            bool BuildAccelerationStructures(std::span<const graphics::RayTracingBuildDesc>) override
+            {
+                return Reject();
+            }
+            bool BuildAccelerationStructures(std::span<const graphics::RayTracingBuildDesc> builds,
+                                             const graphics::RayTracingBuildResources &resources) override
+            {
+                for (const auto &build : builds)
+                {
+                    if (!AllowsStructure(build.target, RenderGraphAccess::Write)) return Reject();
+                    for (const auto &geometry : build.geometries)
+                        if (!AllowsGroup(geometry.vertex_buffer, RenderGraphAccess::Read,
+                                         RenderGraphUsage::AccelerationStructureBuildInput) ||
+                            !AllowsGroup(geometry.index_buffer, RenderGraphAccess::Read,
+                                         RenderGraphUsage::AccelerationStructureBuildInput)) return Reject();
+                    for (const auto &instance : build.instances)
+                        if (!AllowsGroup(instance.bottom_level, RenderGraphAccess::Read,
+                                         RenderGraphUsage::AccelerationStructureBuildInput)) return Reject();
+                }
+                for (auto buffer : resources.instance_inputs)
+                    if (!AllowsGroup(buffer, RenderGraphAccess::Read,
+                                     RenderGraphUsage::AccelerationStructureBuildInput)) return Reject();
+                for (auto buffer : resources.scratch_buffers)
+                    if (!AllowsGroup(buffer, RenderGraphAccess::Write, RenderGraphUsage::StorageWrite)) return Reject();
+                return Accept(recorder_.BuildAccelerationStructures(builds, resources));
+            }
+            void SetViewport(const graphics::Viewport &viewport) override { recorder_.SetViewport(viewport); }
+            void SetScissor(const graphics::Scissor &scissor) override { recorder_.SetScissor(scissor); }
+            void DrawIndexed(uint32_t count, uint32_t instances, uint32_t first,
+                             int32_t offset, uint32_t first_instance) override
+            {
+                if (failed_) return;
+                recorder_.DrawIndexed(count, instances, first, offset, first_instance);
+                Accept(!recorder_.HasRecordingFailure());
+            }
+            graphics::CommandRecorderProfileCounters GetProfileCounters() const override
+            {
+                return recorder_.GetProfileCounters();
+            }
+            bool HasRecordingFailure() const noexcept override { return failed_; }
+
+        private:
+            bool Reject() { failed_ = true; return false; }
+            bool Accept(bool result) { failed_ = failed_ || !result; return result; }
+
+            bool AllowsTexture(graphics::TextureHandle texture, uint8_t permission) const
+            {
+                const auto found = texture_permissions_.find(texture);
+                if (found != texture_permissions_.end()) return (found->second & permission) != 0;
+                return permission == 1 && pass_.retained_external_reads;
+            }
+
+            template <typename Handle>
+            bool AllowsGroup(Handle handle, RenderGraphAccess access,
+                             RenderGraphUsage usage = RenderGraphUsage::Undefined) const
+            {
+                bool graph_owned = false;
+                for (const auto &resource : bindings_.Resources())
+                {
+                    const auto *group = std::get_if<std::vector<Handle>>(&resource.physical);
+                    if (!group || std::find(group->begin(), group->end(), handle) == group->end()) continue;
+                    graph_owned = true;
+                    if (std::any_of(pass_.uses.begin(), pass_.uses.end(), [&](const auto &use) {
+                        return use.handle == resource.logical && use.access == access &&
+                            (usage == RenderGraphUsage::Undefined || use.usage == usage);
+                    })) return true;
+                }
+                return !graph_owned && pass_.retained_external_reads && access == RenderGraphAccess::Read &&
+                    (usage == RenderGraphUsage::Undefined || usage == RenderGraphUsage::StorageRead);
+            }
+            bool AllowsStructure(graphics::AccelerationStructureHandle handle, RenderGraphAccess access) const
+            {
+                return AllowsGroup(handle, access, access == RenderGraphAccess::Read
+                    ? RenderGraphUsage::AccelerationStructureRead : RenderGraphUsage::AccelerationStructureBuildOutput);
+            }
+            template <typename Binding>
+            bool AllowsBinding(const Binding &binding) const
+            {
+                if constexpr (std::is_same_v<Binding, graphics::SampledTextureBinding>)
+                    return AllowsTexture(binding.texture, 1);
+                else if constexpr (std::is_same_v<Binding, graphics::RayTracingStorageTextureBinding>)
+                    return (binding.access == graphics::StorageBindingAccess::WriteOnly || AllowsTexture(binding.texture, 2)) &&
+                           (binding.access == graphics::StorageBindingAccess::ReadOnly || AllowsTexture(binding.texture, 4));
+                else if constexpr (std::is_same_v<Binding, graphics::AccelerationStructureBinding> ||
+                                   std::is_same_v<Binding, graphics::RayTracingAccelerationStructureBinding>)
+                    return AllowsStructure(binding.acceleration_structure, RenderGraphAccess::Read);
+                else if constexpr (std::is_same_v<Binding, graphics::RayTracingStorageBufferBinding>)
+                    return (binding.access == graphics::StorageBindingAccess::WriteOnly ||
+                            AllowsGroup(binding.buffer, RenderGraphAccess::Read, RenderGraphUsage::StorageRead)) &&
+                           (binding.access == graphics::StorageBindingAccess::ReadOnly ||
+                            AllowsGroup(binding.buffer, RenderGraphAccess::Write, RenderGraphUsage::StorageWrite));
+                else
+                    return pass_.retained_external_reads;
+            }
+            template <typename Binding>
+            bool Validate(const std::vector<Binding> &bindings) const
+            {
+                return std::all_of(bindings.begin(), bindings.end(), [&](const auto &binding) {
+                    return std::visit([&](const auto &value) { return AllowsBinding(value); }, binding);
+                });
+            }
+            const CompiledRenderGraph::Pass &pass_;
+            const RenderGraphBindings &bindings_;
+            graphics::CommandRecorder &recorder_;
+            std::unordered_map<graphics::TextureHandle, uint8_t> texture_permissions_;
+            std::unordered_set<graphics::DescriptorSetHandle> validated_bindings_;
+            bool failed_ = false;
+        };
+    }
+
     bool RenderGraphPassContext::Declares(
         const RenderFrameGraphResourceHandle &handle, RenderGraphAccess access) const noexcept
     {
@@ -112,6 +313,13 @@ namespace kpengine::render
                                          const RenderGraphBindings &bindings,
                                          graphics::CommandRecorder &recorder)
     {
+        std::string error;
+        if (!bindings.Validate(plan, error))
+        {
+            Abort();
+            diagnostic_ = std::move(error);
+            return false;
+        }
         if (!frame_.has_value() || plan_ != &plan)
             BeginFrame(plan);
         bindings_ = &bindings;
@@ -171,7 +379,8 @@ namespace kpengine::render
     bool RenderGraphExecutor::ExecuteRenderer(
         const std::function<bool(const CompiledRenderGraph::Pass &)> &record_pass)
     {
-        return frame_.has_value() && frame_->ExecuteRenderer(record_pass);
+        return bindings_ == nullptr && recorder_ == nullptr && frame_.has_value() &&
+            frame_->ExecuteRenderer(record_pass);
     }
 
     bool RenderGraphExecutor::ExecuteRenderer(
@@ -184,17 +393,20 @@ namespace kpengine::render
         if (!frame_.has_value() || plan_ == nullptr || bindings_ == nullptr || recorder_ == nullptr)
             return false;
         return frame_->ExecuteRenderer([&](const CompiledRenderGraph::Pass &pass) {
-            std::string error;
-            if (!bindings_->ApplyPassTransitions(*plan_, pass, *recorder_, error))
-                return false;
             const RenderGraphPassDisposition pass_disposition = disposition
                 ? disposition(pass)
                 : RenderGraphPassDisposition::Record;
             if (pass_disposition == RenderGraphPassDisposition::Fail)
                 return false;
             if (pass_disposition == RenderGraphPassDisposition::ReusePreviousOutput)
-                return true;
-
+                return frame_->MarkReused(pass.id);
+            std::string error;
+            if (!bindings_->ApplyPassTransitions(*plan_, pass, *recorder_, error))
+            {
+                if (diagnostic_.empty())
+                    diagnostic_ = "Pass '" + pass.name + "' transition failed: " + error;
+                return false;
+            }
             RenderTarget *attachment = bindings_->ResolveWriteAttachment(pass);
             const bool has_attachment_write = std::any_of(
                 pass.uses.begin(), pass.uses.end(), [](const RenderGraphResourceUse &use) {
@@ -231,13 +443,34 @@ namespace kpengine::render
             }
             if (succeeded)
             {
-                const RenderGraphPassContext context(pass, *bindings_, *recorder_);
-                succeeded = record_pass(context);
+                GraphPassRecorder recorder(pass, *bindings_, *recorder_);
+                const RenderGraphPassContext context(pass, *bindings_, recorder);
+                try
+                {
+                    succeeded = record_pass(context);
+                }
+                catch (const std::exception &error)
+                {
+                    if (diagnostic_.empty()) diagnostic_ = "Pass '" + pass.name + "' threw: " + error.what();
+                    succeeded = false;
+                }
+                catch (...)
+                {
+                    if (diagnostic_.empty()) diagnostic_ = "Pass '" + pass.name + "' threw an unknown exception";
+                    succeeded = false;
+                }
+                if (recorder.HasRecordingFailure())
+                {
+                    if (diagnostic_.empty())
+                        diagnostic_ = "Pass '" + pass.name + "' rejected a command or undeclared binding";
+                    succeeded = false;
+                }
                 if (!context.IsClean())
                 {
-                    diagnostic_ = "Pass '" + pass.name + "' (key " +
-                        std::to_string(profile_key) + ") violated graph bindings: " +
-                        context.GetViolation();
+                    if (diagnostic_.empty())
+                        diagnostic_ = "Pass '" + pass.name + "' (key " +
+                            std::to_string(profile_key) + ") violated graph bindings: " +
+                            context.GetViolation();
                     succeeded = false;
                 }
             }
@@ -257,7 +490,8 @@ namespace kpengine::render
     bool RenderGraphExecutor::ExecuteExternal(
         const std::function<void()> &record_pass)
     {
-        return frame_.has_value() && frame_->ExecuteExternal([&record_pass]() {
+        return bindings_ == nullptr && recorder_ == nullptr && frame_.has_value() &&
+            frame_->ExecuteExternal([&record_pass]() {
             record_pass();
             return true;
         });
@@ -299,10 +533,24 @@ namespace kpengine::render
             }
             if (begin_profile)
                 begin_profile();
-            record_pass();
+            bool succeeded = true;
+            try
+            {
+                record_pass();
+            }
+            catch (const std::exception &error)
+            {
+                if (diagnostic_.empty()) diagnostic_ = "External terminal threw: " + std::string(error.what());
+                succeeded = false;
+            }
+            catch (...)
+            {
+                if (diagnostic_.empty()) diagnostic_ = "External terminal threw an unknown exception";
+                succeeded = false;
+            }
             if (end_profile)
                 end_profile();
-            return true;
+            return succeeded;
         });
         if (callback_failed)
             external_transition_failed_ = true;
@@ -331,7 +579,7 @@ namespace kpengine::render
                 const auto &pass = plan_->Passes()[index];
                 result.pass_outcomes.emplace_back(
                     pass.user_key.value_or(static_cast<uint64_t>(index)),
-                    frame_->GetOutcome(pass.user_key.value_or(static_cast<uint64_t>(index))));
+                    frame_->GetOutcome(pass.id));
             }
         }
         return result;

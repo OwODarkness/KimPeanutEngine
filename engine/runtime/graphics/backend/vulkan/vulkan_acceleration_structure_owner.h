@@ -89,13 +89,15 @@ namespace kpengine::graphics
         bool UsesBindlessTextureTable(RayTracingPipelineHandle handle) const noexcept;
         VkDescriptorSet GetRayTracingDescriptorSet(DescriptorSetHandle handle) const noexcept;
         uint32_t GetRayTracingDescriptorSetIndex(DescriptorSetHandle handle) const noexcept;
+        const RayTracingResourceBindingSetDesc *GetBindingDescription(DescriptorSetHandle handle) const noexcept;
         bool GetRayTracingShaderBindingTable(
             RayTracingPipelineHandle handle, VkStridedDeviceAddressRegionKHR &raygen,
             VkStridedDeviceAddressRegionKHR &miss, VkStridedDeviceAddressRegionKHR &hit) const;
         bool TraceRays(VkCommandBuffer command_buffer, const RayTracingDispatchDesc &dispatch) const;
         bool RequireUsage(VkCommandBuffer command_buffer,
                           AccelerationStructureHandle handle,
-                          ResourceUsage usage);
+                          ResourceUsage usage,
+                          ResourcePipelineStage stage = ResourcePipelineStage::Automatic);
 
     private:
         struct Resource
@@ -165,6 +167,7 @@ namespace kpengine::graphics
 
         struct RayTracingDescriptorSetResource
         {
+            RayTracingResourceBindingSetDesc description;
             DescriptorSetHandle handle{};
             VkDescriptorPool pool = VK_NULL_HANDLE;
             VkDescriptorSet descriptor_set = VK_NULL_HANDLE;

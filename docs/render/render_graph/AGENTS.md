@@ -20,3 +20,15 @@ Read [repository instructions](../../../AGENTS.md), the
   is closed through R3.7 as a gate. Reference code is evidence rather than a
   template to copy; the R3 plan's unlock criteria are the path back into the
   extensions that gate covers.
+
+## Completion program
+
+Read [overview.md](overview.md), the source-backed [RG0 review](.review/RG0.md),
+and the relevant [RG1--RG8 plan](TODO.md#completion-program) before changing the
+completion design. These IDs are separate from historical R3--R7. The overview
+stays architectural; concrete steps belong in this submodule's `.plan/`.
+Keep proposed interfaces separate from implemented and accepted behavior.
+Declaration loading stays in Asset/Resource; Render owns semantic composition.
+Draw batching and clustered lighting are distinct Render consumers. No-rebuild
+composition does not imply arbitrary new native algorithms avoid compilation.
+Read [references.md](references.md) for adaptation boundaries.

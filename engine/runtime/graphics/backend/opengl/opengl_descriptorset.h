@@ -29,6 +29,7 @@ namespace kpengine::graphics{
 
     class OpenglDescriptorSet{
     public:
+        ResourceBindingSetDesc description;
         void SetUniformBuffer(uint32_t binding, uint32_t buffer_id,
                               size_t offset, size_t range, DescriptorType type);
         void SetCombinedImageSampler(uint32_t binding, uint32_t image_id, uint32_t sampler_id);

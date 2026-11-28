@@ -10,6 +10,9 @@
 #include <vector>
 #include <utility>
 
+#include "graphics/backend/common/render_target.h"
+#include "graphics/backend/common/buffer_types.h"
+
 namespace kpengine::render
 {
     struct GraphTextureHandle
@@ -196,16 +199,42 @@ namespace kpengine::render
         std::optional<uint64_t> user_key;
         RenderGraphPassFailurePolicy failure_policy =
             RenderGraphPassFailurePolicy::Required;
+        bool retained_external_reads = false;
     };
 
     struct RenderGraphDiagnostic
     {
         RenderGraphDiagnosticCode code = RenderGraphDiagnosticCode::InvalidDeclaration;
         std::string message;
+        std::optional<GraphPassId> pass;
+        std::string resource_name;
+        std::string source_field;
     };
 
     using RenderGraphResourceHandle =
         std::variant<GraphTextureHandle, GraphBufferHandle, GraphAccelerationStructureHandle>;
+
+    enum class RenderGraphDependencyKind : uint8_t
+    {
+        ContentRead,
+        PreservingWrite,
+        SuccessPrerequisite,
+        StorageOrder,
+    };
+
+    struct RenderGraphDependency
+    {
+        GraphPassId producer;
+        std::size_t producer_index = 0;
+        RenderGraphDependencyKind kind = RenderGraphDependencyKind::ContentRead;
+        std::optional<RenderGraphResourceHandle> resource;
+        std::string source_field;
+
+        bool RequiresSuccess() const noexcept
+        {
+            return kind != RenderGraphDependencyKind::StorageOrder;
+        }
+    };
 
     // Which attachments of a composite target a use touches. A logical resource
     // can cover several physical images -- the G-buffer has several colour
@@ -271,6 +300,16 @@ namespace kpengine::render
     class CompiledRenderGraph final
     {
     public:
+        struct Resource
+        {
+            RenderGraphResourceHandle handle;
+            std::string name;
+            RenderGraphResourceLifetime lifetime = RenderGraphResourceLifetime::Imported;
+            std::optional<graphics::RenderTargetDesc> texture;
+            std::optional<graphics::BufferDesc> buffer;
+            bool frame_extent = false;
+        };
+
         struct Pass
         {
             GraphPassId id;
@@ -287,9 +326,12 @@ namespace kpengine::render
             // holding one pass can apply exactly the requirements it introduces.
             std::size_t transition_offset = 0;
             std::size_t transition_count = 0;
+            std::vector<RenderGraphDependency> dependencies;
+            bool retained_external_reads = false;
         };
 
         const std::vector<Pass> &Passes() const noexcept { return passes_; }
+        const std::vector<Resource> &Resources() const noexcept { return resources_; }
         const std::vector<RenderGraphLifetimeInterval> &Lifetimes() const noexcept
         {
             return lifetimes_;
@@ -323,10 +365,10 @@ namespace kpengine::render
             uint64_t graph_id, std::vector<Pass> passes,
             std::vector<RenderGraphLifetimeInterval> lifetimes,
             std::vector<RenderGraphTransitionIntent> transitions,
-            std::vector<TransientResource> transients)
+            std::vector<TransientResource> transients, std::vector<Resource> resources = {})
         {
             return CompiledRenderGraph(graph_id, std::move(passes), std::move(lifetimes),
-                                       std::move(transitions), std::move(transients));
+                                       std::move(transitions), std::move(transients), std::move(resources));
         }
 
         bool ContainsPass(GraphPassId id) const noexcept;
@@ -338,9 +380,9 @@ namespace kpengine::render
         CompiledRenderGraph(uint64_t graph_id, std::vector<Pass> passes,
                             std::vector<RenderGraphLifetimeInterval> lifetimes,
                             std::vector<RenderGraphTransitionIntent> transitions,
-                            std::vector<TransientResource> transients)
+                            std::vector<TransientResource> transients, std::vector<Resource> resources)
             : graph_id_(graph_id), passes_(std::move(passes)), lifetimes_(std::move(lifetimes)),
-              transitions_(std::move(transitions)), transients_(std::move(transients))
+              transitions_(std::move(transitions)), transients_(std::move(transients)), resources_(std::move(resources))
         {
         }
 
@@ -349,6 +391,7 @@ namespace kpengine::render
         std::vector<RenderGraphLifetimeInterval> lifetimes_;
         std::vector<RenderGraphTransitionIntent> transitions_;
         std::vector<TransientResource> transients_;
+        std::vector<Resource> resources_;
     };
 
     struct RenderGraphCompileResult
@@ -378,6 +421,9 @@ namespace kpengine::render
         GraphBufferHandle CreateBuffer(std::string name);
         GraphBufferHandle ImportBuffer(std::string name);
         GraphAccelerationStructureHandle ImportAccelerationStructure(std::string name);
+        bool DescribeTexture(GraphTextureHandle texture, graphics::RenderTargetDesc description,
+                             bool frame_extent = false);
+        bool DescribeBuffer(GraphBufferHandle buffer, graphics::BufferDesc description);
 
         // Re-stamps the handle with the resource's current version, which is the
         // version later passes produce. The fluent pass methods use this so a
@@ -390,9 +436,11 @@ namespace kpengine::render
         RenderGraphPassRef AddPass(RenderGraphPassDesc desc);
         bool ReadTexture(GraphPassId pass, GraphTextureHandle texture,
                          RenderGraphUsage usage = RenderGraphUsage::Undefined,
-                         RenderGraphAttachmentScope scope = {});
+                         RenderGraphAttachmentScope scope = {},
+                         RenderGraphStage stage = RenderGraphStage::None);
         bool ReadBuffer(GraphPassId pass, GraphBufferHandle buffer,
-                        RenderGraphUsage usage = RenderGraphUsage::Undefined);
+                        RenderGraphUsage usage = RenderGraphUsage::Undefined,
+                        RenderGraphStage stage = RenderGraphStage::None);
         bool ReadAccelerationStructure(
             GraphPassId pass, GraphAccelerationStructureHandle acceleration_structure,
             RenderGraphUsage usage = RenderGraphUsage::AccelerationStructureRead,
@@ -404,11 +452,13 @@ namespace kpengine::render
             GraphPassId pass, GraphTextureHandle previous_version,
             RenderGraphUsage usage = RenderGraphUsage::Undefined,
             RenderGraphAttachmentOp attachment_op = RenderGraphAttachmentOp::None,
-            RenderGraphAttachmentScope scope = {});
+            RenderGraphAttachmentScope scope = {},
+            RenderGraphStage stage = RenderGraphStage::None);
         std::optional<GraphBufferHandle> WriteBuffer(
             GraphPassId pass, GraphBufferHandle previous_version,
             RenderGraphUsage usage = RenderGraphUsage::Undefined,
-            RenderGraphAttachmentOp attachment_op = RenderGraphAttachmentOp::None);
+            RenderGraphAttachmentOp attachment_op = RenderGraphAttachmentOp::None,
+            RenderGraphStage stage = RenderGraphStage::None);
         bool AddDependency(GraphPassId pass, GraphPassId dependency);
         bool ExportTexture(GraphTextureHandle texture, std::string export_name);
         bool ExportBuffer(GraphBufferHandle buffer, std::string export_name);
@@ -444,6 +494,8 @@ namespace kpengine::render
             std::optional<uint64_t> transient_key;
             std::vector<TextureVersion> versions;
             uint32_t latest_version = 0;
+            std::optional<graphics::RenderTargetDesc> description;
+            bool frame_extent = false;
         };
 
         struct BufferRecord
@@ -452,6 +504,7 @@ namespace kpengine::render
             RenderGraphResourceLifetime lifetime = RenderGraphResourceLifetime::Transient;
             std::vector<BufferVersion> versions;
             uint32_t latest_version = 0;
+            std::optional<graphics::BufferDesc> description;
         };
 
         struct AccelerationStructureRecord
@@ -512,9 +565,11 @@ namespace kpengine::render
 
         RenderGraphPassRef &Read(GraphTextureHandle texture,
                                  RenderGraphUsage usage = RenderGraphUsage::Undefined,
-                                 RenderGraphAttachmentScope scope = {});
+                                 RenderGraphAttachmentScope scope = {},
+                                 RenderGraphStage stage = RenderGraphStage::None);
         RenderGraphPassRef &Read(GraphBufferHandle buffer,
-                                 RenderGraphUsage usage = RenderGraphUsage::Undefined);
+                                 RenderGraphUsage usage = RenderGraphUsage::Undefined,
+                                 RenderGraphStage stage = RenderGraphStage::None);
         RenderGraphPassRef &Read(
             GraphAccelerationStructureHandle acceleration_structure,
             RenderGraphUsage usage = RenderGraphUsage::AccelerationStructureRead,
@@ -523,11 +578,13 @@ namespace kpengine::render
                                   RenderGraphUsage usage = RenderGraphUsage::Undefined,
                                   RenderGraphAttachmentOp attachment_op =
                                       RenderGraphAttachmentOp::None,
-                                  RenderGraphAttachmentScope scope = {});
+                                  RenderGraphAttachmentScope scope = {},
+                                  RenderGraphStage stage = RenderGraphStage::None);
         RenderGraphPassRef &Write(GraphBufferHandle buffer,
                                   RenderGraphUsage usage = RenderGraphUsage::Undefined,
                                   RenderGraphAttachmentOp attachment_op =
-                                      RenderGraphAttachmentOp::None);
+                                      RenderGraphAttachmentOp::None,
+                                  RenderGraphStage stage = RenderGraphStage::None);
         RenderGraphPassRef &Write(
             GraphAccelerationStructureHandle acceleration_structure,
             RenderGraphUsage usage = RenderGraphUsage::AccelerationStructureBuildOutput);

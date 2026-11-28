@@ -159,15 +159,14 @@ TEST(RenderGraphTest, RejectsMissingProducersCyclesAndConditionalDependencies)
                               RenderGraphDiagnosticCode::ConditionalDependency));
 }
 
-TEST(RenderGraphTest, DerivesOneIntentPerUsageChangeAndSkipsRepeats)
+TEST(RenderGraphTest, PreservesEveryUsageRequirementForThePhysicalStateOwner)
 {
     using kpengine::render::GraphTextureHandle;
     using kpengine::render::RenderGraphUsage;
 
     RenderGraphBuilder builder;
     const auto color = builder.CreateTexture("Color");
-    // Written as an attachment, sampled by the next pass, sampled again by a
-    // third: only the first change of usage is a requirement.
+    // Every use reaches the physical state owner, including repeated reads.
     builder.AddPass({"Writer", RenderGraphPassCondition::Always, true, true})
         .Write(color, RenderGraphUsage::ColorAttachment);
     builder.AddPass({"Reader", RenderGraphPassCondition::Always, true, true})
@@ -178,7 +177,7 @@ TEST(RenderGraphTest, DerivesOneIntentPerUsageChangeAndSkipsRepeats)
 
     const auto result = builder.Compile();
     ASSERT_TRUE(result.Succeeded());
-    ASSERT_EQ(result.graph->Transitions().size(), 2U);
+    ASSERT_EQ(result.graph->Transitions().size(), 3U);
     EXPECT_EQ(result.graph->Transitions()[0].usage, RenderGraphUsage::ColorAttachment);
     EXPECT_EQ(result.graph->Transitions()[0].pass_index, 0U);
     EXPECT_EQ(result.graph->Transitions()[1].usage, RenderGraphUsage::Sampled);
@@ -480,4 +479,139 @@ TEST(RenderGraphTest, RejectsCrossGraphHandlesAndAmbiguousWrites)
 
     EXPECT_FALSE(first_builder.WriteTexture(first_pass, *first_output).has_value());
     EXPECT_FALSE(first_builder.Compile().Succeeded());
+}
+
+TEST(RenderGraphTest, RejectsShaderAccessAtTransferStage)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto image = builder.ImportTexture("Image");
+    builder.AddPass({"InvalidStage", RenderGraphPassCondition::Always, true, true})
+        .Read(image, RenderGraphUsage::Sampled, {}, RenderGraphStage::Transfer);
+    const auto plan = builder.Compile();
+    EXPECT_FALSE(plan.Succeeded());
+    ASSERT_FALSE(plan.diagnostics.empty());
+    EXPECT_EQ(plan.diagnostics[0].source_field, "uses.stage");
+}
+
+TEST(RenderGraphTest, RetainsTextureAndBufferStagesForEveryRequirement)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto image = builder.ImportTexture("Image");
+    const auto buffer = builder.ImportBuffer("Buffer");
+    builder.AddPass({"Fragment", RenderGraphPassCondition::Always, true, true})
+        .Read(image, RenderGraphUsage::Sampled, {}, RenderGraphStage::FragmentShader)
+        .Read(buffer, RenderGraphUsage::StorageRead, RenderGraphStage::FragmentShader);
+    builder.AddPass({"Compute", RenderGraphPassCondition::Always, true, true})
+        .Write(image, RenderGraphUsage::StorageWrite, RenderGraphAttachmentOp::None, {}, RenderGraphStage::ComputeShader)
+        .Write(buffer, RenderGraphUsage::StorageWrite, RenderGraphAttachmentOp::None, RenderGraphStage::ComputeShader);
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    ASSERT_EQ(plan.graph->Transitions().size(), 4u);
+    EXPECT_EQ(plan.graph->Transitions()[0].stage, RenderGraphStage::FragmentShader);
+    EXPECT_EQ(plan.graph->Transitions()[1].stage, RenderGraphStage::FragmentShader);
+    EXPECT_EQ(plan.graph->Transitions()[2].stage, RenderGraphStage::ComputeShader);
+    EXPECT_EQ(plan.graph->Transitions()[3].stage, RenderGraphStage::ComputeShader);
+}
+
+TEST(RenderGraphTest, RetainsContentPreservingAndExplicitDependencyReasons)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto texture = builder.CreateTexture("Color");
+    const auto producer = builder.AddPass({"Producer"});
+    const auto first = builder.WriteTexture(producer, texture, RenderGraphUsage::ColorAttachment,
+                                            RenderGraphAttachmentOp::Clear);
+    ASSERT_TRUE(first);
+    const auto update = builder.AddPass({"Update"});
+    const auto second = builder.WriteTexture(update, *first, RenderGraphUsage::ColorAttachment,
+                                             RenderGraphAttachmentOp::Load);
+    ASSERT_TRUE(second);
+    const auto reader = builder.AddPass({"Reader", RenderGraphPassCondition::Always, true, true});
+    ASSERT_TRUE(builder.ReadTexture(reader, *second, RenderGraphUsage::Sampled));
+    ASSERT_TRUE(builder.AddDependency(reader, producer));
+    const auto result = builder.Compile();
+    ASSERT_TRUE(result.Succeeded());
+    const auto *updated = result.graph->FindPass(update);
+    ASSERT_NE(updated, nullptr);
+    EXPECT_TRUE(std::any_of(updated->dependencies.begin(), updated->dependencies.end(),
+        [](const auto &edge) { return edge.kind == RenderGraphDependencyKind::PreservingWrite &&
+                                     edge.resource.has_value() && edge.producer_index == 0; }));
+    const auto *read = result.graph->FindPass(reader);
+    ASSERT_NE(read, nullptr);
+    EXPECT_TRUE(std::any_of(read->dependencies.begin(), read->dependencies.end(),
+        [](const auto &edge) { return edge.kind == RenderGraphDependencyKind::SuccessPrerequisite; }));
+}
+
+TEST(RenderGraphTest, OrdersOldVersionReadersBeforePhysicalOverwrite)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto color = builder.CreateTexture("Color");
+    const auto producer = builder.AddPass({"Produce"});
+    const auto v1 = builder.WriteTexture(producer, color);
+    ASSERT_TRUE(v1);
+    const auto overwrite = builder.AddPass({"Overwrite"});
+    const auto v2 = builder.WriteTexture(overwrite, *v1);
+    ASSERT_TRUE(v2);
+    const auto reader = builder.AddPass({"ReadOld", RenderGraphPassCondition::Always, true, true});
+    ASSERT_TRUE(builder.ReadTexture(reader, *v1));
+    ASSERT_TRUE(builder.ExportTexture(*v2, "Output"));
+    const auto result = builder.Compile();
+    ASSERT_TRUE(result.Succeeded());
+    ASSERT_EQ(result.graph->Passes().size(), 3u);
+    EXPECT_EQ(result.graph->Passes()[1].id, reader);
+    EXPECT_EQ(result.graph->Passes()[2].id, overwrite);
+}
+
+TEST(RenderGraphTest, RejectsImpossibleOldVersionOrderingWithAStorageWitness)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto color = builder.ImportTexture("Color");
+    const auto overwrite = builder.AddPass({"Overwrite"});
+    const auto output = builder.WriteTexture(overwrite, color);
+    ASSERT_TRUE(output);
+    const auto reader = builder.AddPass({"ReadOld", RenderGraphPassCondition::Always, true, true});
+    ASSERT_TRUE(builder.ReadTexture(reader, color));
+    ASSERT_TRUE(builder.AddDependency(reader, overwrite));
+    const auto result = builder.Compile();
+    EXPECT_TRUE(HasDiagnostic(result, RenderGraphDiagnosticCode::Cycle));
+    EXPECT_TRUE(std::any_of(result.diagnostics.begin(), result.diagnostics.end(),
+        [](const auto &d) { return d.source_field == "storage" && d.pass.has_value(); }));
+}
+
+TEST(RenderGraphTest, RejectsUnproducedTextureAndBufferExports)
+{
+    RenderGraphBuilder builder;
+    ASSERT_TRUE(builder.ExportTexture(builder.CreateTexture("Color"), "ColorOutput"));
+    ASSERT_TRUE(builder.ExportBuffer(builder.CreateBuffer("Buffer"), "BufferOutput"));
+    const auto result = builder.Compile();
+    EXPECT_FALSE(result.Succeeded());
+    EXPECT_EQ(std::count_if(result.diagnostics.begin(), result.diagnostics.end(),
+        [](const auto &d) { return d.code == RenderGraphDiagnosticCode::MissingProducer &&
+                                  d.source_field == "exports" && !d.resource_name.empty(); }), 2);
+}
+
+TEST(RenderGraphTest, RetainsRequirementsAfterOverlappingScopeAndStageChanges)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto color = builder.ImportTexture("Color");
+    builder.AddPass({"Sample", RenderGraphPassCondition::Always, true, true})
+        .Read(color, RenderGraphUsage::Sampled, RenderGraphAttachmentScope::Colors(1));
+    builder.AddPass({"Transfer", RenderGraphPassCondition::Always, true, true})
+        .Read(color, RenderGraphUsage::TransferSource);
+    builder.AddPass({"SampleAgain", RenderGraphPassCondition::Always, true, true})
+        .Read(color, RenderGraphUsage::Sampled, RenderGraphAttachmentScope::Colors(1));
+    const auto structure = builder.ImportAccelerationStructure("AS");
+    builder.AddPass({"Fragment", RenderGraphPassCondition::Always, true, true})
+        .Read(structure, RenderGraphUsage::AccelerationStructureRead, RenderGraphStage::FragmentShader);
+    builder.AddPass({"Ray", RenderGraphPassCondition::Always, true, true})
+        .Read(structure, RenderGraphUsage::AccelerationStructureRead, RenderGraphStage::RayTracingShader);
+    const auto result = builder.Compile();
+    ASSERT_TRUE(result.Succeeded());
+    ASSERT_EQ(result.graph->Transitions().size(), 5u);
+    EXPECT_EQ(result.graph->Transitions().back().stage, RenderGraphStage::RayTracingShader);
 }

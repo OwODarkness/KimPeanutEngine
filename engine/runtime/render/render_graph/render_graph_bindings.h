@@ -19,6 +19,10 @@ namespace kpengine::render
         RenderFrameResourceRole role = RenderFrameResourceRole::SceneColor;
         std::variant<RenderTarget *, std::vector<graphics::BufferHandle>,
                      std::vector<graphics::AccelerationStructureHandle>> physical;
+        std::vector<graphics::TextureHandle> color_textures;
+        graphics::TextureHandle sampled_depth;
+        std::optional<graphics::RenderTargetDesc> texture_description;
+        graphics::RenderTargetHandle target_handle;
     };
 
     class RenderGraphBindings
@@ -33,6 +37,7 @@ namespace kpengine::render
             std::span<const graphics::AccelerationStructureHandle> structures,
             std::string &error);
         bool Validate(const CompiledRenderFramePlan &plan, std::string &error) const;
+        bool Validate(const CompiledRenderGraph &plan, std::string &error) const;
         bool ApplyPassTransitions(const CompiledRenderGraph &plan,
                                   const CompiledRenderGraph::Pass &pass,
                                   graphics::CommandRecorder &recorder,
@@ -43,13 +48,20 @@ namespace kpengine::render
         std::span<const graphics::BufferHandle> ResolveBuffers(GraphBufferHandle handle) const noexcept;
         std::span<const graphics::AccelerationStructureHandle> ResolveAccelerationStructures(
             GraphAccelerationStructureHandle handle) const noexcept;
-        std::vector<RenderGraphPhysicalResource> &Resources() noexcept { return resources_; }
         const std::vector<RenderGraphPhysicalResource> &Resources() const noexcept { return resources_; }
-        void Clear() noexcept { resources_.clear(); }
+        void Clear() noexcept { resources_.clear(); validated_graph_id_.reset(); }
 
     private:
         bool Add(RenderGraphPhysicalResource resource, std::string &error);
         std::vector<RenderGraphPhysicalResource> resources_;
+        mutable std::optional<uint64_t> validated_graph_id_;
+        struct Certificate
+        {
+            uint64_t graph_id = 0;
+            std::vector<RenderGraphPhysicalResource> resources;
+        };
+        mutable std::vector<Certificate> certificates_;
+        mutable std::size_t next_certificate_ = 0;
     };
 }
 

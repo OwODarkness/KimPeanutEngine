@@ -25,6 +25,7 @@ namespace kpengine::graphics
         uint32_t frame_slot = UINT32_MAX;
         std::size_t arena_index = 0;
         DescriptorSetHandle handle{};
+        ResourceBindingSetDesc description;
     };
 
     struct VulkanDescriptorPoolArena
@@ -56,6 +57,7 @@ namespace kpengine::graphics
         bool DestroyResourceBindingSet(VkDevice logical_device, DescriptorSetHandle handle);
         void DestroyAll(VkDevice logical_device);
         VkDescriptorSet GetDescriptorSet(DescriptorSetHandle handle);
+        const ResourceBindingSetDesc *GetDescription(DescriptorSetHandle handle) const;
         DescriptorProfileCounters GetProfileCounters() const { return profile_counters_; }
 
     private:

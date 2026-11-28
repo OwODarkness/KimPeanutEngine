@@ -371,9 +371,9 @@ namespace kpengine::render
         {
             std::vector<graphics::RayTracingResourceBinding> resource_bindings{
                 graphics::RayTracingAccelerationStructureBinding{0, 0, top_level},
-                graphics::RayTracingStorageTextureBinding{0, 1, hdr_output},
-                graphics::RayTracingStorageTextureBinding{0, 35, history_output},
-                graphics::RayTracingStorageTextureBinding{0, 36, guide_output},
+                graphics::RayTracingStorageTextureBinding{0, 1, hdr_output, graphics::StorageBindingAccess::WriteOnly},
+                graphics::RayTracingStorageTextureBinding{0, 35, history_output, graphics::StorageBindingAccess::ReadOnly},
+                graphics::RayTracingStorageTextureBinding{0, 36, guide_output, graphics::StorageBindingAccess::WriteOnly},
                 graphics::SampledTextureBinding{
                     0, 4, environment.panorama.texture,
                     environment.panorama.sampler},

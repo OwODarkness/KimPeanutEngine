@@ -200,7 +200,7 @@ TEST(RenderGraphCompatibilityTest, RayQueryVariantImportsTheGraphicsOwnedTlas)
                    use.usage == kpengine::render::RenderGraphUsage::AccelerationStructureRead;
         });
     ASSERT_NE(tlas_use, deferred_lighting->uses.end());
-    EXPECT_EQ(tlas_use->stage, kpengine::render::RenderGraphStage::RayTracingShader);
+    EXPECT_EQ(tlas_use->stage, kpengine::render::RenderGraphStage::FragmentShader);
     EXPECT_TRUE(std::any_of(
         result.graph->Lifetimes().begin(), result.graph->Lifetimes().end(),
         [](const auto &lifetime) {
@@ -490,13 +490,11 @@ TEST(RenderGraphCompatibilityTest, LegacyCompileAdapterReturnsSameTypedPlanGraph
               compatibility.graph->Transients().size());
 }
 
-TEST(RenderGraphCompatibilityTest, TypedImportMetadataCoversAllSixtyFourVariants)
+TEST(RenderGraphCompatibilityTest, TypedImportMetadataCoversAllCurrentVariants)
 {
-    for (uint32_t bits = 0; bits < 64; ++bits)
+    for (uint32_t bits = 0; bits < kpengine::render::kRenderFrameVariantCount; ++bits)
     {
-        const RenderFrameConditions conditions{
-            (bits & 1U) != 0, (bits & 2U) != 0, (bits & 4U) != 0,
-            (bits & 8U) != 0, (bits & 16U) != 0, (bits & 32U) != 0};
+        const auto conditions = kpengine::render::DecodeRenderFrameVariant(bits);
         const CompiledRenderFramePlan plan = CompileRenderFramePlan(conditions);
         ASSERT_TRUE(plan.Succeeded()) << "condition bits=" << bits;
         ASSERT_TRUE(plan.compilation.graph.has_value());

@@ -1,3 +1,4 @@
+#include "vulkan_resource_usage.h"
 #include "vulkan_render_target_manager.h"
 
 #include "common/render_target_validation.h"
@@ -119,6 +120,8 @@ namespace kpengine::graphics
 
         TargetState state{};
         state.color_layouts.assign(target.color_attachments.size(), VK_IMAGE_LAYOUT_UNDEFINED);
+        state.color_read_stages.assign(target.color_attachments.size(), ResourcePipelineStage::Automatic);
+        state.color_write_pending.assign(target.color_attachments.size(), false);
         if (!target.color_attachments.empty() &&
             desc.color_attachments[0].format == TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB)
         {
@@ -342,6 +345,7 @@ namespace kpengine::graphics
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 src_access, dst_access, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1);
             state.color_layouts[i] = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            state.color_write_pending[i] = true;
             VkRenderingAttachmentInfo info{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
             info.imageView = color.view;
             info.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -365,15 +369,18 @@ namespace kpengine::graphics
             {
                 return reject("depth attachment has no Vulkan image or view");
             }
-            if (state.depth_layout != VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL)
+            if (state.depth_layout != VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL || state.depth_write_pending)
             {
                 frame_context_->TransitionImageLayout(command_buffer, depth.image, state.depth_layout,
                     VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT,
-                    state.depth_layout == VK_IMAGE_LAYOUT_UNDEFINED ? 0 : VK_ACCESS_2_MEMORY_READ_BIT,
-                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1);
+                    state.depth_layout == VK_IMAGE_LAYOUT_UNDEFINED ? 0
+                        : VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                    VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1);
                 state.depth_layout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
             }
+            state.depth_write_pending = true;
             const RenderTargetDepthAttachment &depth_desc = *target.desc.depth;
             VkRenderingAttachmentInfo info{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
             info.imageView = depth.view;
@@ -417,7 +424,8 @@ namespace kpengine::graphics
 
     bool VulkanRenderTargetManager::RequireUsage(VkCommandBuffer command_buffer,
                                                  RenderTargetHandle handle, ResourceUsage usage,
-                                                 RenderTargetAttachmentScope scope)
+                                                 RenderTargetAttachmentScope scope,
+                                                 ResourcePipelineStage stage)
     {
         if (command_buffer == VK_NULL_HANDLE) return false;
         const uint32_t index = handles_.Get(handle);
@@ -446,7 +454,11 @@ namespace kpengine::graphics
             // Only the attachments the requirement names, so a pass reading one
             // attachment does not move the others.
             if (!scope.CoversColor(i)) continue;
-            if (state.color_layouts[i] == color_layout) continue;
+            const bool writes = usage == ResourceUsage::StorageWrite ||
+                                usage == ResourceUsage::ColorAttachment;
+            if (!writes && !state.color_write_pending[i] &&
+                state.color_layouts[i] == color_layout && state.color_read_stages[i] == stage)
+                continue;
             Texture *color_texture =
                 texture_manager_->GetTexture(targets_[index].color_attachments[i]);
             if (!color_texture) continue;
@@ -456,10 +468,10 @@ namespace kpengine::graphics
             frame_context_->TransitionImageLayout(
                 command_buffer, color.image, from, color_layout,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                usage == ResourceUsage::Sampled ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
-                                                : storage ? VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR
+                usage == ResourceUsage::Sampled || storage ? VulkanResourceStage(stage)
                                                           : VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                from == VK_IMAGE_LAYOUT_UNDEFINED ? 0 : VK_ACCESS_2_MEMORY_READ_BIT,
+                from == VK_IMAGE_LAYOUT_UNDEFINED ? 0
+                    : VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
                 usage == ResourceUsage::Sampled ? VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
                                                 : storage ? (usage == ResourceUsage::StorageRead
                                                                  ? VK_ACCESS_2_SHADER_STORAGE_READ_BIT
@@ -467,6 +479,8 @@ namespace kpengine::graphics
                                                           : VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK_IMAGE_ASPECT_COLOR_BIT, 0, 1);
             state.color_layouts[i] = color_layout;
+            state.color_read_stages[i] = stage;
+            state.color_write_pending[i] = writes;
         }
 
         // Write-only depth has no readable state to reach, so it stays where the
@@ -477,13 +491,15 @@ namespace kpengine::graphics
                                      (usage == ResourceUsage::Sampled ||
                                       usage == ResourceUsage::DepthAttachment);
         if (depth_requested && targets_[index].depth.IsValid() &&
-            targets_[index].desc.depth.has_value() &&
-            targets_[index].desc.depth->shader_readable)
+            targets_[index].desc.depth.has_value())
         {
+            if (usage == ResourceUsage::Sampled && !targets_[index].desc.depth->shader_readable)
+                return false;
             const VkImageLayout depth_layout = usage == ResourceUsage::Sampled
                                                    ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
                                                    : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-            if (state.depth_layout != depth_layout)
+            if (usage == ResourceUsage::DepthAttachment || state.depth_write_pending ||
+                state.depth_layout != depth_layout || state.depth_read_stage != stage)
             {
                 Texture *depth_texture = texture_manager_->GetTexture(targets_[index].depth);
                 if (depth_texture)
@@ -494,18 +510,18 @@ namespace kpengine::graphics
                     const bool sampled = usage == ResourceUsage::Sampled;
                     frame_context_->TransitionImageLayout(
                         command_buffer, depth.image, from, depth_layout,
-                        sampled ? VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
-                                : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                        sampled ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                        sampled ? VulkanResourceStage(stage)
                                 : VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT,
                         from == VK_IMAGE_LAYOUT_UNDEFINED
                             ? 0
-                            : (sampled ? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
-                                       : VK_ACCESS_2_MEMORY_READ_BIT),
+                            : VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
                         sampled ? VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
-                                : VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                                : VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                         VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1);
                     state.depth_layout = depth_layout;
+                    state.depth_read_stage = stage;
+                    state.depth_write_pending = !sampled;
                 }
             }
         }

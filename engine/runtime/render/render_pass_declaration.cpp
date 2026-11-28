@@ -1,4 +1,6 @@
 #include "render_pass_declaration.h"
+#include "renderer_frame_targets.h"
+#include "passes/temporal_aa_pass.h"
 
 #include <algorithm>
 #include <array>
@@ -352,6 +354,43 @@ namespace kpengine::render
                     kResourceNames[resource_index],
                     pooled ? std::optional<uint64_t>(transient_key)
                            : std::nullopt);
+            const auto kind = static_cast<RenderPassResource>(resource_index);
+            std::optional<graphics::RenderTargetDesc> description;
+            bool frame_extent = true;
+            switch (kind)
+            {
+            case RenderPassResource::SceneHdr:
+            case RenderPassResource::PathTraceHistory:
+            case RenderPassResource::PathTraceGuide:
+                description = RendererFrameTargets::DescribeSceneHdr(1, 1);
+                break;
+            case RenderPassResource::ScreenSpaceAoRaw:
+            case RenderPassResource::ScreenSpaceAoFiltered:
+                description = RendererFrameTargets::DescribeScreenSpaceAo(1, 1);
+                break;
+            case RenderPassResource::TemporalAaHistoryRead:
+            case RenderPassResource::TemporalAaOutput:
+                description = TemporalAaPass::DescribeHistory(1, 1);
+                break;
+            default:
+            {
+                std::optional<RenderTargetName> target;
+                switch (kind)
+                {
+                case RenderPassResource::SceneColor: target = RenderTargetName::SceneColor; break;
+                case RenderPassResource::GBuffer: target = RenderTargetName::GBuffer; break;
+                case RenderPassResource::DirectionalShadow: target = RenderTargetName::DirectionalShadow; frame_extent = false; break;
+                case RenderPassResource::SpotShadow: target = RenderTargetName::SpotShadow; frame_extent = false; break;
+                case RenderPassResource::PointShadow: target = RenderTargetName::PointShadow; frame_extent = false; break;
+                case RenderPassResource::CaptureOutput: target = RenderTargetName::CaptureOutput; break;
+                case RenderPassResource::DebugViewOutput: target = RenderTargetName::DebugViewOutput; break;
+                default: break;
+                }
+                if (target) description = RendererFrameTargets::BuildDesc(*target, 1, 1);
+                break;
+            }
+            }
+            if (description) graph.DescribeTexture(resources[resource_index], *description, frame_extent);
             texture_roles.emplace_back(resources[resource_index].resource, kTextureRoles[resource_index]);
         }
 
@@ -382,7 +421,8 @@ namespace kpengine::render
                                     (entry.id == FixedRenderPassId::CaptureView ||
                                      entry.id == FixedRenderPassId::DebugView)
                                         ? RenderGraphPassFailurePolicy::Optional
-                                        : RenderGraphPassFailurePolicy::Required});
+                                        : RenderGraphPassFailurePolicy::Required,
+                                    true});
             if (!IsConditionEnabled(entry.condition, entry.id, conditions))
             {
                 continue;
@@ -393,13 +433,17 @@ namespace kpengine::render
                     continue;
                 const GraphTextureHandle &resource =
                     resources[static_cast<std::size_t>(use.resource)];
+                const auto stage = entry.id == FixedRenderPassId::RayTracingPathTrace
+                    ? RenderGraphStage::RayTracingShader
+                    : use.usage == RenderGraphUsage::Sampled ? RenderGraphStage::FragmentShader
+                                                           : RenderGraphStage::None;
                 if (use.access == RenderPassAccess::Read)
                 {
-                    pass.Read(resource, use.usage, use.scope);
+                    pass.Read(resource, use.usage, use.scope, stage);
                 }
                 else
                 {
-                    pass.Write(resource, use.usage, use.attachment_op, use.scope);
+                    pass.Write(resource, use.usage, use.attachment_op, use.scope, stage);
                 }
             }
             if (entry.id == FixedRenderPassId::DeferredLighting)
@@ -438,7 +482,7 @@ namespace kpengine::render
             tlas_build_pass.IsValid())
         {
             tlas_build_pass.Read(graph.CurrentVersion(*scene_blas),
-                                 RenderGraphUsage::AccelerationStructureBuildInput)
+                                 RenderGraphUsage::AccelerationStructureBuildInput, RenderGraphStage::None)
                 .Read(*scene_instances, RenderGraphUsage::AccelerationStructureBuildInput)
                 .Write(graph.CurrentVersion(*scene_scratch), RenderGraphUsage::StorageWrite)
                 .Write(*scene_tlas, RenderGraphUsage::AccelerationStructureBuildOutput);
@@ -467,7 +511,7 @@ namespace kpengine::render
         {
             deferred_lighting_pass.Read(graph.CurrentVersion(*scene_tlas),
                                         RenderGraphUsage::AccelerationStructureRead,
-                                        RenderGraphStage::RayTracingShader);
+                                        RenderGraphStage::FragmentShader);
         }
         if (conditions.ray_tracing_path_trace && scene_tlas.has_value() &&
             path_trace_pass.IsValid())
@@ -475,7 +519,7 @@ namespace kpengine::render
             if (scene_geometry.has_value())
             {
                 path_trace_pass.Read(*scene_geometry,
-                                    RenderGraphUsage::StorageRead);
+                                    RenderGraphUsage::StorageRead, RenderGraphStage::RayTracingShader);
             }
             path_trace_pass.Read(graph.CurrentVersion(*scene_tlas),
                                  RenderGraphUsage::AccelerationStructureRead,

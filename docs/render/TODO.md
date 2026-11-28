@@ -3,6 +3,19 @@
 **Status: active.** This is the Render-level roadmap. Submodule implementation
 details and stage checklists belong in the linked submodule documents.
 
+## Render graph completion program
+
+- [x] **RG0 analysis and RG1--RG8 planning (2026-11-28):** current source gaps,
+  architecture overview and concrete component plans recorded in Markdown.
+- [x] **RG1 current-consumer implementation:** dependency/storage semantics,
+  stage intent, checked recording and submitted cache/lease contracts implemented;
+  scoped Debug tests and Vulkan/OpenGL checks passed. Broader exits remain in the
+  [RG1 review](render_graph/.review/RG1.md).
+- [ ] **Implementation and acceptance:** finish main graph contracts, external
+  composition/reload, framework draw scheduling, clustered lighting and agent
+  strategies. Status/order live in the [graph roadmap](render_graph/TODO.md#completion-program);
+  start with the [overview](render_graph/overview.md). Existing R5/R6/R7 gates remain open.
+
 ## Submodule roadmaps
 
 - [Material System](material_system/TODO.md) — render-owned material templates,

@@ -35,6 +35,7 @@ namespace kpengine::render
                                        const PreparedRenderAssetCatalog &assets);
         void Cleanup(graphics::RenderBackend &backend);
         void BeginFrame() noexcept;
+        void CommitSubmittedFrame(bool accepted) noexcept;
         void InvalidateCache() noexcept
         {
             directional_valid_ = false;
@@ -51,19 +52,19 @@ namespace kpengine::render
                       MaterialSystem &materials, const RenderWorld &render_world,
                       const Vector3f &camera_position, RenderProfileSnapshot &profile);
 
-        bool RecordDirectional(graphics::RenderBackend &backend, RenderTarget *target,
+        bool RecordDirectional(graphics::CommandRecorder &recorder, RenderTarget *target,
                                FrameContext &frame_context,
                                RenderResourceResolver &resource_resolver,
                                MaterialSystem &materials,
                                SceneDrawRecorder &draw_recorder,
                                ShadowPassDrawCounts &counts);
-        bool RecordSpot(graphics::RenderBackend &backend, RenderTarget *target,
+        bool RecordSpot(graphics::CommandRecorder &recorder, RenderTarget *target,
                         FrameContext &frame_context,
                         RenderResourceResolver &resource_resolver,
                         MaterialSystem &materials,
                         SceneDrawRecorder &draw_recorder,
                         ShadowPassDrawCounts &counts);
-        bool RecordPoint(graphics::RenderBackend &backend, RenderTarget *target,
+        bool RecordPoint(graphics::CommandRecorder &recorder, RenderTarget *target,
                          FrameContext &frame_context,
                          RenderResourceResolver &resource_resolver,
                          SceneDrawRecorder &draw_recorder,
@@ -98,6 +99,8 @@ namespace kpengine::render
         graphics::SamplerHandle point_sampler_;
         bool spot_recorded_ = false;
         bool point_recorded_ = false;
+        bool directional_written_ = false;
+        bool point_written_ = false;
         bool directional_cache_hit_ = false;
         bool directional_valid_ = false;
         uint64_t directional_stamp_ = 0;

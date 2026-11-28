@@ -55,10 +55,10 @@ namespace kpengine::render
         // description stays beside the persistent ones it sits among.
         static graphics::RenderTargetDesc DescribeSceneHdr(uint32_t width, uint32_t height);
 
-    private:
-        graphics::RenderTargetDesc BuildDesc(RenderTargetName name, uint32_t width,
-                                             uint32_t height) const;
+        static graphics::RenderTargetDesc BuildDesc(RenderTargetName name, uint32_t width, uint32_t height);
+        static graphics::RenderTargetDesc DescribeScreenSpaceAo(uint32_t width, uint32_t height);
 
+    private:
         struct Impl;
         std::unique_ptr<Impl> impl_;
     };

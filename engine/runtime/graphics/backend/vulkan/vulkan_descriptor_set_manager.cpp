@@ -393,7 +393,7 @@ namespace kpengine::graphics
             resources_.emplace_back();
         }
         resources_[handle.id] = {descriptor_set, arenas[arena_index].pool,
-                                 resource_frame_slot, arena_index, handle};
+                                 resource_frame_slot, arena_index, handle, desc};
         ++arenas[arena_index].used_sets;
         arenas[arena_index].used_uniform_descriptors += uniform_count;
         arenas[arena_index].used_dynamic_uniform_descriptors += dynamic_uniform_count;
@@ -451,6 +451,13 @@ namespace kpengine::graphics
         }
         persistent_arenas_.clear();
         frame_arenas_.clear();
+    }
+
+    const ResourceBindingSetDesc *VulkanDescriptorSetManager::GetDescription(DescriptorSetHandle handle) const
+    {
+        const uint32_t index = handle_system_.Get(handle);
+        return index < resources_.size() && resources_[index].descriptor_set != VK_NULL_HANDLE
+            ? &resources_[index].description : nullptr;
     }
 
     VkDescriptorSet VulkanDescriptorSetManager::GetDescriptorSet(DescriptorSetHandle handle)

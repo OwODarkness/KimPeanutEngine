@@ -70,6 +70,11 @@ namespace kpengine::render
         return impl_ ? static_cast<uint32_t>(impl_->desc.color_attachments.size()) : 0;
     }
 
+    const graphics::RenderTargetDesc &RenderTarget::GetDescription() const noexcept
+    {
+        return impl_->desc;
+    }
+
     graphics::TextureHandle RenderTarget::GetColorAttachmentTexture(uint32_t index) const
     {
         if (!IsValid() || !impl_->backend)

@@ -105,6 +105,10 @@ namespace kpengine::render
             return path_tracing_pass_.Available();
         }
         bool IsFramePlanValid() const { return frame_plan_valid_; }
+        bool HasFrameRecordingFailure() const noexcept
+        {
+            return frame_execution_failed_ || graph_executor_.HasRequiredFailure();
+        }
 
         bool ExecuteEditorCompositePass(const std::function<void()> &record_pass);
         bool FinalizeFrame();

@@ -715,7 +715,13 @@ namespace kpengine::render
             result.normal_recording_completed = false;
             return result;
         }
-        graph_executor_.BeginFrame(*frame_plan, frame_bindings_, *graph_recorder);
+        if (!graph_executor_.BeginFrame(*frame_plan, frame_bindings_, *graph_recorder))
+        {
+            KP_LOG("RenderLog", LOG_LEVEL_ERROR, "Graph binding validation failed: %s",
+                   graph_executor_.GetDiagnostic().c_str());
+            frame_execution_failed_ = true;
+            return result;
+        }
         frame_execution_failed_ = false;
         const auto graph_execute_started = std::chrono::steady_clock::now();
         const bool cursor_started = graph_executor_.ExecuteRenderer(
@@ -1005,6 +1011,8 @@ namespace kpengine::render
     void DeferredRenderer::CommitSubmittedFrame(bool submitted)
     {
         const bool accepted = submitted && pending_frame_commit_;
+        ray_tracing_scene_.CommitSubmittedFrame(accepted);
+        shadow_pass_.CommitSubmittedFrame(accepted);
         path_tracing_pass_.CommitSubmittedFrame(accepted);
         profile_.path_trace_samples = path_tracing_pass_.SampleCount();
         if (accepted && frame_mode_.path_tracing)
@@ -1289,15 +1297,7 @@ namespace kpengine::render
         if (key == static_cast<uint64_t>(RenderFrameTransient::ScreenSpaceAoRaw) ||
             key == static_cast<uint64_t>(RenderFrameTransient::ScreenSpaceAoFiltered))
         {
-            graphics::RenderTargetDesc desc{};
-            desc.width = extent.width;
-            desc.height = extent.height;
-            desc.color_attachments = {graphics::RenderTargetColorAttachment{
-                TextureFormat::TEXTURE_FORMAT_R8_UNORM,
-                graphics::RenderTargetLoadOp::Clear,
-                graphics::RenderTargetStoreOp::Store,
-                {1.f, 1.f, 1.f, 1.f}}};
-            return desc;
+            return RendererFrameTargets::DescribeScreenSpaceAo(extent.width, extent.height);
         }
         return std::nullopt;
     }
@@ -1360,7 +1360,7 @@ namespace kpengine::render
             return false;
         ShadowPassDrawCounts counts{};
         const bool succeeded = shadow_pass_.RecordDirectional(
-            *backend_, ResolveFrameTexture(RenderFrameResourceRole::DirectionalShadow,
+            active_pass_context_->GetRecorder(), ResolveFrameTexture(RenderFrameResourceRole::DirectionalShadow,
                                            RenderGraphAccess::Write),
             *active_frame_context_, *resource_resolver_, *material_system_,
             scene_draw_recorder_, counts);
@@ -1377,7 +1377,7 @@ namespace kpengine::render
             return false;
         ShadowPassDrawCounts counts{};
         const bool succeeded = shadow_pass_.RecordSpot(
-            *backend_, ResolveFrameTexture(RenderFrameResourceRole::SpotShadow,
+            active_pass_context_->GetRecorder(), ResolveFrameTexture(RenderFrameResourceRole::SpotShadow,
                                            RenderGraphAccess::Write),
             *active_frame_context_, *resource_resolver_, *material_system_,
             scene_draw_recorder_, counts);
@@ -1394,7 +1394,7 @@ namespace kpengine::render
             return false;
         ShadowPassDrawCounts counts{};
         const bool succeeded = shadow_pass_.RecordPoint(
-            *backend_, ResolveFrameTexture(RenderFrameResourceRole::PointShadow,
+            active_pass_context_->GetRecorder(), ResolveFrameTexture(RenderFrameResourceRole::PointShadow,
                                            RenderGraphAccess::Write),
             *active_frame_context_, *resource_resolver_, scene_draw_recorder_, counts);
         AddProfileDraws(counts.draw_calls, counts.sections);

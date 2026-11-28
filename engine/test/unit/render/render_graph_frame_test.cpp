@@ -322,3 +322,74 @@ TEST(RenderGraphFrameTest, FinalizesAGraphWithoutAnExternalTerminal)
     EXPECT_TRUE(frame.Finalize(error)) << error;
     EXPECT_EQ(frame.GetOutcome(kShadowKey), RenderGraphPassOutcome::Executed);
 }
+
+TEST(RenderGraphFrameTest, OptionalProducerFailureBlocksPreservingAndExplicitRequiredConsumers)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto texture = builder.CreateTexture("Color");
+    const auto producer = builder.AddPass({"Producer", RenderGraphPassCondition::Always, true,
+        false, RenderGraphPassOwner::Renderer, false, 1, RenderGraphPassFailurePolicy::Optional});
+    const auto v1 = builder.WriteTexture(producer, texture);
+    ASSERT_TRUE(v1);
+    const auto preserving = builder.AddPass({"Preserve", RenderGraphPassCondition::Always, true,
+        false, RenderGraphPassOwner::Renderer, false, 2});
+    const auto v2 = builder.WriteTexture(preserving, *v1);
+    ASSERT_TRUE(v2);
+    ASSERT_TRUE(builder.ExportTexture(*v2, "Output"));
+    const auto explicit_consumer = builder.AddPass({"Explicit", RenderGraphPassCondition::Always,
+        true, true, RenderGraphPassOwner::Renderer, false, 3});
+    ASSERT_TRUE(builder.AddDependency(explicit_consumer, producer));
+    builder.AddPass({"Independent", RenderGraphPassCondition::Always, true, true,
+        RenderGraphPassOwner::Renderer, false, 4});
+    const auto result = builder.Compile();
+    ASSERT_TRUE(result.Succeeded());
+    RenderGraphFrame frame(*result.graph);
+    ASSERT_TRUE(frame.ExecuteRenderer([](const auto &pass) { return pass.name != "Producer"; }));
+    EXPECT_EQ(frame.GetOutcome(1), RenderGraphPassOutcome::Failed);
+    EXPECT_EQ(frame.GetOutcome(2), RenderGraphPassOutcome::SkippedDependency);
+    EXPECT_EQ(frame.GetOutcome(3), RenderGraphPassOutcome::SkippedDependency);
+    EXPECT_EQ(frame.GetOutcome(4), RenderGraphPassOutcome::Executed);
+    EXPECT_TRUE(frame.HasRequiredFailure());
+}
+
+TEST(RenderGraphFrameTest, FailedOldReaderDoesNotPoisonADiscardOverwrite)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto texture = builder.ImportTexture("Color");
+    const auto reader = builder.AddPass({"Reader", RenderGraphPassCondition::Always, true,
+        true, RenderGraphPassOwner::Renderer, false, 1, RenderGraphPassFailurePolicy::Optional});
+    builder.ReadTexture(reader, texture, RenderGraphUsage::Sampled);
+    const auto overwrite = builder.AddPass({"Overwrite", RenderGraphPassCondition::Always, true,
+        false, RenderGraphPassOwner::Renderer, false, 2});
+    const auto output = builder.WriteTexture(overwrite, texture, RenderGraphUsage::ColorAttachment,
+                                             RenderGraphAttachmentOp::Clear);
+    ASSERT_TRUE(output);
+    builder.ExportTexture(*output, "Output");
+    const auto result = builder.Compile();
+    ASSERT_TRUE(result.Succeeded());
+    RenderGraphFrame frame(*result.graph);
+    ASSERT_TRUE(frame.ExecuteRenderer([](const auto &pass) { return pass.name != "Reader"; }));
+    EXPECT_EQ(frame.GetOutcome(2), RenderGraphPassOutcome::Executed);
+    EXPECT_FALSE(frame.HasRequiredFailure());
+}
+
+TEST(RenderGraphFrameTest, BlockedRequiredTerminalFailsBeforePresentationEvenWhenUnrequested)
+{
+    RenderGraphBuilder builder;
+    const auto producer = builder.AddPass({"Optional", RenderGraphPassCondition::Always,
+        true, false, RenderGraphPassOwner::Renderer, false, 1, RenderGraphPassFailurePolicy::Optional});
+    const auto terminal = builder.AddPass({"Terminal", RenderGraphPassCondition::Always,
+        true, true, RenderGraphPassOwner::External, true, 2});
+    ASSERT_TRUE(builder.AddDependency(terminal, producer));
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    RenderGraphFrame frame(*plan.graph);
+    ASSERT_TRUE(frame.ExecuteRenderer([](const auto &) { return false; }));
+    EXPECT_TRUE(frame.HasRequiredFailure());
+    EXPECT_FALSE(frame.CanExecuteExternal());
+    std::string error;
+    EXPECT_TRUE(frame.Finalize(error)) << error;
+    EXPECT_EQ(frame.GetOutcome(2), RenderGraphPassOutcome::SkippedDependency);
+}

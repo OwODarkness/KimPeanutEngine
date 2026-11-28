@@ -1,0 +1,109 @@
+# RG4 — Candidate Activation, Reload and Recovery
+
+- Status: proposed.
+- Parent: [overview](../overview.md), [roadmap](../TODO.md).
+- Dependencies: RG1 execution/lifetime, RG2 observations and RG3 CPU artifacts.
+
+## Owner and lifetime boundary
+
+Asset/Resource prepare immutable candidate artifacts off the recording path.
+Render owns semantic candidate state, compatibility and activation. Existing
+pass owners own their candidate/active caches and histories. Graphics prepares
+and retires physical objects; Runtime queues requests to the appropriate thread.
+Keep lifecycle translation outside Editor and avoid a global writable state bag.
+
+## RG4.1 — Define the activation state machine
+
+```text
+requested -> CPU prepared -> semantically validated -> GPU prepared
+          -> ready -> trial frame -> active/last-good
+          \-> rejected or superseded
+trial failure -> failed candidate retained for diagnosis -> last-good continues
+old generation -> retained rollback window -> serial-safe retirement
+```
+
+Use explicit candidate IDs, source/expected-active revisions, hashes, diagnostics
+and request IDs. Reject stale expected revisions. Coalesce obsolete file-change
+requests before expensive preparation while retaining a terminal status for each.
+No partial JSON parse or file-write event mutates the live graph.
+
+## RG4.2 — Prepare and preflight
+
+1. Resolve catalog entries, dependencies and effective capabilities against the
+   actual device/mode. Compile without GPU work, then enqueue owner-specific
+   resource/pipeline preparation on the required thread.
+2. Check descriptors, imports, shader interfaces, memory budget and required
+   output coverage. Tag extent/device/shader epochs; resize or reload during
+   preparation triggers revalidation or supersession.
+3. Reuse state only when an explicit compatibility signature proves it safe.
+   History signatures include algorithm/parameter/shader/output semantics;
+   pass IDs alone never establish compatibility.
+4. Candidate preparation failure releases candidate-owned work through Graphics
+   without invalidating active caches. Keep a packaged known-good definition
+   processed by the same data path; do not retain an independent C++ schedule.
+
+## RG4.3 — Trial and publish coherently
+
+Select a candidate at a safe frame boundary, before frame imports/commands are
+captured. One frame pins the definition, catalog, parameter snapshot, shader
+artifacts and physical bindings together. Never swap callbacks under recording.
+
+Atomic pointer publication does not undo GPU writes. Before claiming rollback:
+
+- Isolate candidate exports and incompatible histories until the trial frame's
+  required output and backend submission are accepted.
+- Retain last-good outputs/state while candidate recording can fail. Candidate
+  AS builds or persistent updates cannot mutate objects needed by last-good
+  replay unless compatibility/recovery is proven by the resource owner.
+- Defer irreversible/external side effects until acceptance, or reject candidates
+  whose side effects cannot satisfy the transaction contract.
+- On trial failure, present/retain the prior accepted output according to the
+  application failure policy; do not claim a partial candidate image is accepted.
+
+Promote only after required recording and submission acceptance; distinguish that
+from GPU completion and later device failure. Runtime reports candidate revision,
+last-good revision, trial outcome and acceptance state explicitly.
+
+## RG4.4 — Retire and recover
+
+Retain old CPU plans/callback instances while borrowed frame views exist. Retire
+old GPU objects through their existing owners after the newest referencing
+submission completes and the bounded rollback window ends. Do not introduce
+per-reload WaitIdle as the normal publication mechanism.
+
+Runtime rollback restores a compatible retained generation or prepares its
+definition again. Parameters/history restore as a coherent version; invalidated
+history is explicitly reset. Device loss follows the application's device-recovery
+policy and is not solved by graph rollback. Bound candidate and retired memory.
+
+## RG4.5 — Commands and evidence
+
+Proposed commands: `render.pipeline.validate`, `render.pipeline.activate`,
+`render.pipeline.status` and `render.pipeline.rollback`. They address prepared
+asset/revision identities; Runtime/Asset resolves authorized sources. Validation
+is GPU-free; activation may return pending and complete through existing polling.
+File watching requests the same transaction, never a separate reload path.
+
+## Validation and exit
+
+Pure lifecycle tests cover supersession, stale revision, invalid definition,
+allocation failure, incompatible history and teardown. Existing command tests
+cover pending/terminal status and no direct recording-thread mutation.
+
+Visible Debug Vulkan/OpenGL checks exercise a valid parameter edit, valid topology
+edit, bad shader ABI, preparation failure, injected required-pass failure, resize
+while pending, repeated reload and close. Verify last-good output, history rules,
+resource counters and retirement. Capture/poll through Runtime under the repository
+validation path; do not inspect backend objects through an agent command.
+
+RelWithDebInfo measurements compare startup, first-frame activation hitch,
+steady-state frame time and candidate/retired memory under matched conditions.
+
+- [ ] A failed candidate leaves a coherent usable last-good generation.
+- [ ] Successful data edits change the running pipeline with executable identity unchanged.
+- [ ] No frame mixes generation, shader, parameter or binding revisions.
+- [ ] All pending/old objects have documented owners and retirement evidence.
+
+Risks: shared mutable imports, live descriptors, concurrent resize and history
+invalidation. A candidate requiring unbounded duplicate memory must be rejected
+or explicitly choose a documented cold activation path before execution.

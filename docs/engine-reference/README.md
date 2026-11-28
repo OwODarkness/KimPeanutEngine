@@ -19,6 +19,11 @@ This directory contains durable design knowledge extracted from open-source engi
 
 ## Reference conclusions
 
+- [Render graph completion references](../render/render_graph/references.md) —
+  pinned Falcor external pass composition and Filament froxel/light assignment
+  headers, mapped to typed external declarations, native pass contracts,
+  Render-owned light policy and Graphics-owned GPU lifetime.
+
 - [Central settings architecture](../settings/PLANS.md#references-and-decisions)
   — Unreal DeveloperSettings/section-registration documentation and Godot's
   `ProjectSettings` header, mapped to domain-owned schemas, restart metadata,

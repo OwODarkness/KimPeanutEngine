@@ -169,11 +169,19 @@ namespace kpengine::graphics
         AccelerationStructureHandle acceleration_structure;
     };
 
+    enum class StorageBindingAccess : uint8_t
+    {
+        ReadOnly,
+        WriteOnly,
+        ReadWrite,
+    };
+
     struct RayTracingStorageTextureBinding
     {
         uint32_t set = 0;
         uint32_t binding = 0;
         TextureHandle texture;
+        StorageBindingAccess access = StorageBindingAccess::ReadWrite;
     };
 
     struct RayTracingStorageBufferBinding
@@ -183,6 +191,7 @@ namespace kpengine::graphics
         BufferHandle buffer;
         size_t offset = 0;
         size_t range = 0;
+        StorageBindingAccess access = StorageBindingAccess::ReadWrite;
     };
 
     struct RayTracingBufferAddressPatch

@@ -1,5 +1,38 @@
 # Render Graph TODO
 
+## Completion program
+
+**2026-11-28: RG1 implemented and scoped correctness verified; broader acceptance
+open. RG2--RG8 proposed.**
+Entry: [overview](overview.md), [architecture](PLANS.md),
+[spec](../../../.spec/specs/render-graph-completion.md),
+[planning journal](../../../.spec/journal/2026-11-28-render-graph-completion.md).
+
+| ID | Status | Deliverable / acceptance |
+| --- | --- | --- |
+| [RG0](.review/RG0.md) | Baseline analysis retained | RG1 corrects F1--F6 and F7 requirement/error paths; measurement/inspection gaps remain |
+| [RG1](.plan/RG1.md) | Implemented; scoped checks passed; full exit open | Dependencies, storage, stage intent, checked recording, submitted caches and lease cleanup; [review](.review/RG1.md), [evidence](../../../.spec/journal/2026-11-28-render-graph-rg1.md) |
+| [RG2](.plan/RG2.md) | Proposed | Measurements auto-extend with graph instances; immutable records explain active/cull/order/failure/reuse |
+| [RG3](.plan/RG3.md) | Proposed | Typed external composition selects native contracts and becomes the single declaration authority |
+| [RG4](.plan/RG4.md) | Proposed | No-rebuild edits activate coherently; failed candidates preserve last-good and retire safely |
+| [RG5](.plan/RG5.md) | Proposed | Eligible draws are automatically scheduled/instanced with parity and measured benefit |
+| [RG6](.plan/RG6.md) | Proposed | Conservative clusters, scalable storage, overflow/fallback and measured lighting behavior |
+| [RG7](.plan/RG7.md) | Proposed | Agents enumerate/explain/apply/measure/undo implemented strategies |
+| [RG8](.plan/RG8.md) | Proposed | Integrated runtime, visual, lifecycle, no-rebuild and performance acceptance |
+
+Dependency order: complete RG1 first; RG2 schema work may proceed alongside it.
+RG3 semantic composition depends on RG1/RG2; RG4 publishes it. RG5/RG6 use
+RG1/RG2 and expose controls through RG3/RG4. RG7 consumes executable strategies
+and transactions; RG8 closes the combined contract. Async queues, aliasing,
+fusion and indirect submission are not prerequisites for this first completion.
+
+RG1 extends affected R5.2/R5.3 contracts without declaring those stages closed.
+RG0-F1--F9 remain open until dated resolution evidence is recorded in the review.
+The historical ledger below is bounded by RG0's current recheck, including
+incomplete command enforcement, unproduced exports and failure/storage/transition gaps.
+
+## Historical foundation snapshot
+
 **Status: R3 complete and closed. R4.2 is complete; R4.3's graph/import slice
 is complete, R4.4's scheduled BLAS/TLAS build slice is implemented, R4.5
 evidence remains open, and R4.6 Vulkan dispatch is observed with visual and
@@ -118,9 +151,9 @@ part of R4.6's visual and lifecycle acceptance.
   resources remain Graphics-owned and retire only after submitted work is safe.
 - [x] Common graph and Graphics contracts contain no Vulkan/OpenGL types.
 - [ ] Graph callbacks record only through the common command seam and cannot
-  access resources they did not declare. Recording goes through the common
-  recorder, but a callback's declared uses are not enforced against what it
-  touches; the declaration is authored, not policed.
+  access resources they did not declare. RG1 adds a checked renderer recorder,
+  descriptor provenance and explicit retained inputs; runtime acceptance is
+  tracked in the RG1 plan. The host presentation callback has a separate contract.
 - [x] Compilation is cached while topology/descriptions are unchanged, and
   graph build/compile/execute CPU costs are observable.
 - [ ] Raster output and pass metrics match the R3.0 baseline on Vulkan and
@@ -141,7 +174,8 @@ This file tracks only the render graph roadmap. Architecture lives in
 reviews in [.review/](../.review/), and dated implementation evidence in
 [.spec/journal/](../../../.spec/journal/).
 
-The two unchecked ledger items above are deliberately unmet acceptance criteria,
-not unfinished stages. Unlock criteria for the gated extensions stay in the
+The historical unchecked entries remain acceptance limitations, not a claim that
+current source lacks all later R5 implementation. Current findings and completion
+work are tracked in RG0--RG8 above. Unlock criteria for the gated extensions stay in the
 [R3 plan](../.plan/R3.md); reference engines informed these decisions, but they
 do not define this API.

@@ -81,23 +81,7 @@ namespace kpengine::render
         if (history_targets_[0] || history_targets_[1])
             backend.WaitIdle();
         Invalidate("extent_changed");
-        graphics::RenderTargetDesc desc{};
-        desc.width = width;
-        desc.height = height;
-        desc.color_attachments = {
-            {graphics::RenderTargetColorAttachment{
-                TextureFormat::TEXTURE_FORMAT_RGBA16F,
-                graphics::RenderTargetLoadOp::Clear,
-                graphics::RenderTargetStoreOp::Store, {0.f, 0.f, 0.f, 0.f}}},
-            {graphics::RenderTargetColorAttachment{
-                TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM,
-                graphics::RenderTargetLoadOp::Clear,
-                graphics::RenderTargetStoreOp::Store, {0.f, 0.f, 0.f, 0.f}}},
-            {graphics::RenderTargetColorAttachment{
-                TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM,
-                graphics::RenderTargetLoadOp::Clear,
-                graphics::RenderTargetStoreOp::Store, {0.f, 0.f, 0.f, 0.f}}},
-        };
+        const auto desc = DescribeHistory(width, height);
         for (auto &target : history_targets_)
         {
             if (!target)
@@ -217,9 +201,9 @@ namespace kpengine::render
             }});
         if (!bindings.IsValid())
             return false;
-        recorder.BindPipeline(pipeline_);
+        if (!recorder.BindPipeline(pipeline_)) return false;
         recorder.BindMesh(fullscreen.Mesh());
-        recorder.BindResourceBindings(pipeline_, bindings);
+        if (!recorder.BindResourceBindings(pipeline_, bindings)) return false;
         recorder.DrawIndexed();
         pending_commit_ = true;
         return true;

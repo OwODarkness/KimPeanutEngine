@@ -1395,6 +1395,28 @@ TEST(DeferredRendererTest, InvalidatesDirectionalShadowWhenLightOrCasterChanges)
     resolver.Cleanup();
 }
 
+TEST(RenderSystemLifecycleTest, WithholdsFailedGraphViewsFromFallbackPresentationAndRecovers)
+{
+    const auto probe = std::make_shared<BackendProbe>();
+    InitFixtures fixtures;
+    render::RenderSystem system;
+    ASSERT_TRUE(system.Initialize(fixtures.Info([probe](GraphicsAPIType) {
+        return std::make_unique<FakeBackend>(probe);
+    })));
+    probe->fail_pipeline_binding = true;
+    ASSERT_TRUE(system.BeginFrame(1.0f / 60.0f));
+    EXPECT_FALSE(system.GetSceneRenderTargetView().IsValid());
+    EXPECT_FALSE(system.GetDebugRenderTargetView().IsValid());
+    EXPECT_FALSE(system.ExecuteEditorCompositePass([] {}));
+    EXPECT_FALSE(system.EndFrame());
+    probe->fail_pipeline_binding = false;
+    ASSERT_TRUE(system.BeginFrame(1.0f / 60.0f));
+    EXPECT_TRUE(system.GetSceneRenderTargetView().IsValid());
+    EXPECT_TRUE(system.ExecuteEditorCompositePass([] {}));
+    EXPECT_TRUE(system.EndFrame());
+    system.Shutdown();
+}
+
 TEST(RenderSystemLifecycleTest, CharacterizesFrameCaptureResizeEditorAndTeardownOrder)
 {
     const auto probe = std::make_shared<BackendProbe>();

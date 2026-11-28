@@ -1,16 +1,116 @@
 # Render Graph Plans
 
-**Status: raster foundation built and closed with R3 (2026-09-18); R4.2's common
-RT contract is complete and R4.3's graph/import slice is implemented.** This page records
-KimPeanutEngine's architecture after inspecting Sakura Engine's actual
-render-graph source. The evidence and adopt/modify/reject decisions are in the
-[Sakura analysis](sakura_analysis.md).
+**Status: RG1 foundation changes implemented with scoped correctness evidence;
+RG2--RG8 remain proposed (2026-11-28).**
+Read the [completion overview](overview.md) for the current component map and
+[RG0 analysis](.review/RG0.md) for source-backed capability and correctness gaps.
+The R3 design below is preserved as foundation/history; its stage non-goals and
+future-tense migration descriptions do not describe current feature completion.
 
 **Parent module:** [Render plans](../PLANS.md)
 
 **Roadmap:** [Render Graph TODO](TODO.md)
 
-**Concrete stages:** completed [R3](../.plan/R3.md); active [R4](../.plan/R4.md)
+**Concrete stages:** [completion roadmap](TODO.md#completion-program), historical
+[R3](../.plan/R3.md), [R4](../.plan/R4.md), and affected [R5](../.plan/R5.md).
+
+## Completion architecture
+
+One data-driven composition lowers into the existing Render-owned graph. Native
+pass contracts define typed ports, parameters, requirements and callbacks.
+Asset loads source and tracks dependencies; Resource prepares neutral CPU
+artifacts; Render performs semantic lowering using its catalog. No loader may
+introduce an Asset-to-Render cycle or make Render open arbitrary files.
+
+Compiled plans retain content dependencies, physical ordering, liveness/export
+provenance and source locations. A frame pins coherent plan, parameters, scene,
+shader revisions and bindings. Execution checks declared command contracts and
+publishes outcomes; Graphics retains physical state and safe retirement.
+Logical versions do not imply distinct physical allocations.
+
+Measurement derives from graph instances and execution/resource events. Baseline
+timing, work counts and outcomes extend automatically with graph edits; inspector
+and agent exports consume one dynamic catalog. Native query capacity/retirement
+stays in Graphics. Domain-specific metrics have typed producers; fixed Render
+pass enums cannot remain the measurement registration authority.
+
+External declarations express supported composition without C++ rebuilds. They
+cannot invent a native operation. Shader edits use shader processing and ABI/
+pipeline validation. Candidate preparation and first-frame recovery must retain
+last-good state; publication alone cannot undo GPU writes.
+
+Render draw scheduling extends existing draw-list/recorder owners inside explicit
+ordering domains. Clustered assignment belongs to Render lighting and reduces
+local-light shading separately. Strategies describe legal transformations and
+evidence; agents inspect/choose experiments over Runtime commands. The frame
+executor embeds neither an LLM nor unrestricted optimization search.
+
+Concrete designs: [core](.plan/RG1.md), [inspection](.plan/RG2.md),
+[external declarations](.plan/RG3.md), [activation](.plan/RG4.md),
+[draw scheduling](.plan/RG5.md), [clustered lighting](.plan/RG6.md),
+[strategies](.plan/RG7.md), [acceptance](.plan/RG8.md).
+The [reference study](references.md) records pinned source and adaptation limits.
+
+## Implemented RG1 contracts
+
+Compiled passes retain content-read, preserving-write, explicit-success and
+storage-order dependencies. Only the first three propagate failed content.
+Content liveness is established before storage anti-dependencies; old-version
+readers precede later overwrites of the same allocation. Conflicting constraints
+fail compilation. Logical versions share storage; they do not request copies.
+Unproduced exports and unsupported ranges/kind combinations fail validation.
+
+The compiled resource catalog carries imported/transient ownership and optional
+neutral target/buffer descriptions. Production texture descriptions reuse target
+and history owners. Frame-relative extents are explicit. Bindings check storage
+compatibility, version consistency, mutable aliases and executable attachment
+operations. Attachment recording currently covers one complete physical target;
+partial-target writes, feedback sampling and unsupported load overrides fail.
+
+Every declared usage reaches Graphics with stage intent. Graphics owns physical
+state, shader-stage visibility and write hazards. OpenGL uses its implicit
+synchronization contract. Vulkan handles same-layout writes and changed reader
+stages, including fragment ray-query consumption. Imported targets retain backend
+state across frames; graph completion never resets them to an invented state.
+Failed recording may still submit the already recorded commands during the normal
+frame unwind. Those transitions remain real; the failed output is not accepted
+as history. Recovery from a native submission/device failure requires backend
+recovery and is not established by graph failure tests.
+
+Renderer callbacks receive a local checked recorder. Typed frames reject the
+unchecked CPU cursor adapters. The executor owns attachment
+brackets, transitions and transient leases. Descriptor descriptions are retained
+at creation, and actual bindings are checked against declared attachment scopes,
+storage read/write intent and AS/buffer groups. Prepared immutable mesh, material,
+uniform, environment and reference-table reads use the explicit retained-input
+contract. This is a native pass ABI promise, not shader-instruction reflection.
+The external application presentation callback retains its host-owned contract.
+
+Binding validation reuses a bounded set of four exact certificates over immutable graph identity and
+generational physical bindings. Unchanged bindings reconstructed for another frame
+reuse that certificate; changed bindings receive full checks before recording.
+Descriptor checks are cached per pass/handle. Heavy structural graph analysis
+stays at compile time. Necessary native readiness and generation checks remain
+immediate; no asynchronous result is treated as a safety proof.
+
+Outcomes distinguish recorded execution, reused output, failure and dependency
+skips. Reuse relies on the pass owner's signature and records no write transitions
+or attachment clears. Scene transforms, TAA/PT histories, shadow caches and AS
+build caches are committed or invalidated at submitted-frame acceptance.
+
+Transient texture leases borrow Graphics pool handles. Views expire on release,
+the next acquisition, abort or executor destruction. Returning a lease does not
+destroy an imported target or imply GPU completion: Graphics quarantines pooled
+storage by submission serial. Logical first/last use is a different interval.
+The existing live/pooled/quarantined estimates and native allocation metrics keep
+their separate meanings. General transient storage buffers remain consumer-gated
+in RG6; current AS input/scratch groups are Graphics-owned imports. Eager variants
+remain intact and coverage uses all current condition bits.
+
+## Preserved R3 foundation design
+
+The following describes the original raster migration and its contracts. The
+completion architecture extends it; historical R3 gates remain historical.
 
 ## Objective
 

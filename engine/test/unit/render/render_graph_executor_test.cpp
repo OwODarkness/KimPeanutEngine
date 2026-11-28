@@ -2,6 +2,7 @@
 
 #include <array>
 #include <optional>
+#include <stdexcept>
 
 #include "render/render_graph/render_graph_executor.h"
 #include "render/renderer_frame_targets.h"
@@ -61,6 +62,25 @@ TEST(RenderGraphExecutorTest, AbortIsIdempotentAndDoesNotInventSuccessfulOutcome
     EXPECT_FALSE(error.empty());
 }
 
+TEST(RenderGraphExecutorTest, TypedFramesRejectUncheckedCursorAdapters)
+{
+    RenderGraphBuilder builder;
+    builder.AddPass({"Terminal", RenderGraphPassCondition::Always, true, true,
+        RenderGraphPassOwner::External, true});
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RenderGraphBindings bindings;
+    RenderGraphExecutor executor;
+    ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+    EXPECT_FALSE(executor.ExecuteRenderer([](const CompiledRenderGraph::Pass &) { return true; }));
+    EXPECT_TRUE(executor.ExecuteRenderer({}, [](const RenderGraphPassContext &) { return true; }));
+    EXPECT_FALSE(executor.ExecuteExternal([] {}));
+    EXPECT_TRUE(executor.ExecuteExternal([] {}, {}, {}));
+    EXPECT_TRUE(executor.Finalize().Succeeded());
+}
+
 TEST(RenderGraphExecutorTest, IgnoredUndeclaredLookupFailsTypedPassRecording)
 {
     RenderGraphBuilder builder;
@@ -114,9 +134,15 @@ TEST(RenderGraphExecutorTest, ExternalTransitionFailureStaysFailedAfterDuplicate
     kpengine::test::FakeBackend backend(probe);
     RenderGraphBindings bindings;
     RenderGraphExecutor executor;
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    std::string error;
+    ASSERT_TRUE(bindings.AddTexture(imported, RenderFrameResourceRole::SceneColor,
+        targets.GetTarget(RenderTargetName::SceneColor), error));
     ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+    probe->fail_render_target_usage = true;
     ASSERT_TRUE(executor.ExecuteRenderer(
-        [](const CompiledRenderGraph::Pass &) { return true; }));
+        {}, [](const RenderGraphPassContext &) { return true; }));
 
     int callback_count = 0;
     EXPECT_FALSE(executor.ExecuteExternal([&callback_count] { ++callback_count; }, {}, {}));
@@ -128,6 +154,8 @@ TEST(RenderGraphExecutorTest, ExternalTransitionFailureStaysFailedAfterDuplicate
     EXPECT_TRUE(result.finalized);
     EXPECT_FALSE(result.Succeeded());
     EXPECT_NE(result.diagnostic.find("External terminal transition failed"), std::string::npos);
+    executor.Abort();
+    targets.Cleanup();
 }
 
 TEST(RenderGraphExecutorTest, EndsAttachmentAndProfileBracketsWhenRecordingFails)
@@ -213,4 +241,205 @@ TEST(RenderGraphExecutorTest, PartialTransientAcquisitionRollsBackExactlyOnce)
     EXPECT_EQ(probe->render_target_destroy_count, 0);
     executor.Abort();
     EXPECT_EQ(probe->transient_release_count, 1);
+}
+
+TEST(RenderGraphExecutorTest, DestructionReturnsSuccessfulBorrowedLeasesExactlyOnce)
+{
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RenderGraphBuilder builder;
+    const auto image = builder.CreateTexture("Transient", 101u);
+    builder.AddPass({"Write", RenderGraphPassCondition::Always, true, true})
+        .Write(image, RenderGraphUsage::ColorAttachment);
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    {
+        RenderGraphExecutor executor;
+        std::string error;
+        EXPECT_TRUE(executor.AcquireTransients(*plan.graph, backend, {320, 200},
+            [](uint64_t, kpengine::graphics::Extent2D extent) {
+                return RendererFrameTargets::DescribeSceneHdr(extent.width, extent.height);
+            }, error)) << error;
+        ASSERT_NE(executor.ResolveTransient(101u), nullptr);
+    }
+    EXPECT_EQ(probe->transient_acquire_count, 1);
+    EXPECT_EQ(probe->transient_release_count, 1);
+    EXPECT_EQ(probe->render_target_destroy_count, 0);
+}
+
+TEST(RenderGraphExecutorTest, ReusedOutputDoesNotOpenOrClearAttachments)
+{
+    const auto plan = MakePlan();
+    ASSERT_TRUE(plan);
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    RenderGraphBindings bindings;
+    std::string error;
+    ASSERT_TRUE(bindings.AddTexture(plan->Passes()[0].uses[0].handle,
+        RenderFrameResourceRole::SceneColor, targets.GetTarget(RenderTargetName::SceneColor), error));
+    RenderGraphExecutor executor;
+    ASSERT_TRUE(executor.BeginFrame(*plan, bindings, *backend.GetCommandRecorder()));
+    bool recorded = false;
+    ASSERT_TRUE(executor.ExecuteRenderer([](const auto &) { return RenderGraphPassDisposition::ReusePreviousOutput; },
+        [&](const auto &) { recorded = true; return true; }));
+    EXPECT_FALSE(recorded);
+    EXPECT_EQ(probe->render_target_begin_count, 0);
+    EXPECT_TRUE(probe->target_usage_requirements.empty());
+    EXPECT_EQ(executor.GetOutcome(0), RenderGraphPassOutcome::Reused);
+    EXPECT_TRUE(executor.Finalize().Succeeded());
+    executor.Abort();
+    targets.Cleanup();
+}
+
+TEST(RenderGraphExecutorTest, IgnoredNativeBindingRejectionFailsThePass)
+{
+    RenderGraphBuilder builder;
+    auto pass = builder.AddPass({"Draw", RenderGraphPassCondition::Always, true, true});
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    probe->fail_pipeline_binding = true;
+    kpengine::test::FakeBackend backend(probe);
+    RenderGraphBindings bindings;
+    RenderGraphExecutor executor;
+    ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+    ASSERT_TRUE(executor.ExecuteRenderer({}, [](const RenderGraphPassContext &context) {
+        (void)context.GetRecorder().BindPipeline({9, 1});
+        return true;
+    }));
+    const auto result = executor.Finalize();
+    EXPECT_FALSE(result.Succeeded());
+    EXPECT_TRUE(result.required_pass_failed);
+    EXPECT_EQ(result.pass_outcomes[0].second, RenderGraphPassOutcome::Failed);
+    EXPECT_FALSE(result.diagnostic.empty());
+}
+
+TEST(RenderGraphExecutorTest, CallbackCannotOwnGraphAttachmentOrTransitionBrackets)
+{
+    RenderGraphBuilder builder;
+    builder.AddPass({"Draw", RenderGraphPassCondition::Always, true, true});
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RenderGraphBindings bindings;
+    RenderGraphExecutor executor;
+    ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+    ASSERT_TRUE(executor.ExecuteRenderer({}, [](const RenderGraphPassContext &context) {
+        (void)context.GetRecorder().BeginRenderTarget({9, 1});
+        (void)context.GetRecorder().RequireBufferUsage({7, 1}, kpengine::graphics::ResourceUsage::StorageWrite);
+        return true;
+    }));
+    EXPECT_FALSE(executor.Finalize().Succeeded());
+    EXPECT_EQ(probe->render_target_begin_count, 0);
+    EXPECT_TRUE(probe->buffer_usage_requirements.empty());
+}
+
+TEST(RenderGraphExecutorTest, DescriptorCannotSampleAnUndeclaredAttachment)
+{
+    using namespace kpengine;
+    auto probe = std::make_shared<test::BackendProbe>();
+    test::FakeBackend backend(probe);
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    auto *target = targets.GetTarget(RenderTargetName::GBuffer);
+    RenderGraphBuilder builder;
+    const auto imported = builder.ImportTexture("GBuffer");
+    builder.AddPass({"ReadAlbedo", RenderGraphPassCondition::Always, true, true})
+        .Read(imported, RenderGraphUsage::Sampled, RenderGraphAttachmentScope::Colors(1));
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    const graphics::ResourceBindingSetDesc description{0, {
+        graphics::SampledTextureBinding{0, 0, target->GetColorAttachmentTexture(1), {3, 1}}}};
+    const auto descriptor = backend.CreateResourceBindingSet({1, 1}, description);
+    RenderGraphBindings bindings;
+    std::string error;
+    ASSERT_TRUE(bindings.AddTexture(imported, RenderFrameResourceRole::GBuffer, target, error));
+    RenderGraphExecutor executor;
+    ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+    ASSERT_TRUE(executor.ExecuteRenderer({}, [&](const RenderGraphPassContext &context) {
+        (void)context.GetRecorder().BindResourceBindings({1, 1}, descriptor);
+        return true;
+    }));
+    EXPECT_FALSE(executor.Finalize().Succeeded());
+    executor.Abort();
+    targets.Cleanup();
+}
+
+TEST(RenderGraphExecutorTest, ExceptionClosesBracketsAndBlocksRequiredConsumer)
+{
+    auto probe = std::make_shared<kpengine::test::BackendProbe>();
+    kpengine::test::FakeBackend backend(probe);
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    RenderGraphBuilder builder;
+    const auto image = builder.CreateTexture("Image");
+    const auto producer = builder.AddPass({"Throw", RenderGraphPassCondition::Always, true, true});
+    const auto written = builder.WriteTexture(producer, image, RenderGraphUsage::ColorAttachment);
+    ASSERT_TRUE(written);
+    builder.AddPass({"Consume", RenderGraphPassCondition::Always, true, true})
+        .Read(*written, RenderGraphUsage::Sampled);
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    RenderGraphBindings bindings;
+    std::string error;
+    ASSERT_TRUE(bindings.AddTexture(*written, RenderFrameResourceRole::SceneColor,
+        targets.GetTarget(RenderTargetName::SceneColor), error));
+    RenderGraphExecutor executor;
+    ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+    int begins = 0;
+    int ends = 0;
+    int callbacks = 0;
+    ASSERT_TRUE(executor.ExecuteRenderer({}, [&](const RenderGraphPassContext &) -> bool {
+        ++callbacks;
+        throw std::runtime_error("injected recording exception");
+    }, [&](uint64_t) { ++begins; }, [&](uint64_t) { ++ends; }));
+    const auto result = executor.Finalize();
+    EXPECT_FALSE(result.Succeeded());
+    EXPECT_EQ(callbacks, 1);
+    EXPECT_EQ(begins, ends);
+    EXPECT_EQ(probe->render_target_begin_count, probe->render_target_end_count);
+    ASSERT_EQ(result.pass_outcomes.size(), 2u);
+    EXPECT_EQ(result.pass_outcomes[0].second, RenderGraphPassOutcome::Failed);
+    EXPECT_EQ(result.pass_outcomes[1].second, RenderGraphPassOutcome::SkippedDependency);
+    EXPECT_NE(result.diagnostic.find("injected recording exception"), std::string::npos);
+    executor.Abort();
+    targets.Cleanup();
+}
+
+TEST(RenderGraphExecutorTest, StorageImageReadIntentAllowsHistoryAndRejectsWrites)
+{
+    using namespace kpengine;
+    auto probe = std::make_shared<test::BackendProbe>();
+    test::FakeBackend backend(probe);
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    auto *target = targets.GetTarget(RenderTargetName::SceneColor);
+    RenderGraphBuilder builder;
+    const auto history = builder.ImportTexture("History");
+    builder.AddPass({"ReadHistory", RenderGraphPassCondition::Always, true, true})
+        .Read(history, RenderGraphUsage::StorageRead);
+    const auto plan = builder.Compile();
+    ASSERT_TRUE(plan.Succeeded());
+    RenderGraphBindings bindings;
+    std::string error;
+    ASSERT_TRUE(bindings.AddTexture(history, RenderFrameResourceRole::PathTraceHistory, target, error));
+    const graphics::DescriptorSetHandle descriptor{91, 1};
+    for (auto access : {graphics::StorageBindingAccess::ReadOnly, graphics::StorageBindingAccess::WriteOnly,
+                        graphics::StorageBindingAccess::ReadWrite})
+    {
+        probe->ray_binding_descriptions[descriptor] = {0, {
+            graphics::RayTracingStorageTextureBinding{0, 35, target->GetColorAttachmentTexture(0), access}}};
+        RenderGraphExecutor executor;
+        ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+        ASSERT_TRUE(executor.ExecuteRenderer({}, [&](const RenderGraphPassContext &context) {
+            (void)context.GetRecorder().BindRayTracingResourceBindings(descriptor);
+            (void)context.GetRecorder().DispatchRays({{1, 1}, descriptor, 320, 200, 1});
+            return true;
+        }));
+        EXPECT_EQ(executor.Finalize().Succeeded(), access == graphics::StorageBindingAccess::ReadOnly);
+    }
+    targets.Cleanup();
 }

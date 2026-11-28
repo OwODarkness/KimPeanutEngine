@@ -1,10 +1,12 @@
 #include "render_graph.h"
+#include "graphics/backend/common/render_target_validation.h"
 
 #include <algorithm>
 #include <atomic>
 #include <map>
 #include <queue>
 #include <set>
+#include <type_traits>
 #include <utility>
 
 namespace kpengine::render
@@ -217,6 +219,38 @@ namespace kpengine::render
         return GraphAccelerationStructureHandle{graph_id_, resource, 0};
     }
 
+    bool RenderGraphBuilder::DescribeTexture(GraphTextureHandle texture,
+                                              graphics::RenderTargetDesc description, bool frame_extent)
+    {
+        if (!IsValidTexture(texture))
+        {
+            RecordDeclarationError("Texture description references a foreign or stale handle.");
+            return false;
+        }
+        if (frame_extent) description.width = description.height = 1;
+        std::string error;
+        if (!graphics::ValidateRenderTargetDesc(description, &error))
+        {
+            RecordDeclarationError("Texture '" + textures_[texture.resource].name + "': " + error);
+            return false;
+        }
+        auto &resource = textures_[texture.resource];
+        resource.description = std::move(description);
+        resource.frame_extent = frame_extent;
+        return true;
+    }
+
+    bool RenderGraphBuilder::DescribeBuffer(GraphBufferHandle buffer, graphics::BufferDesc description)
+    {
+        if (!IsValidBuffer(buffer) || description.capacity_bytes == 0)
+        {
+            RecordDeclarationError("Buffer description requires a live logical handle and nonzero capacity.");
+            return false;
+        }
+        buffers_[buffer.resource].description = description;
+        return true;
+    }
+
     RenderGraphPassRef RenderGraphBuilder::AddPass(RenderGraphPassDesc desc)
     {
         const GraphPassId pass{graph_id_, static_cast<uint32_t>(passes_.size())};
@@ -258,20 +292,21 @@ namespace kpengine::render
     }
 
     RenderGraphPassRef &RenderGraphPassRef::Read(GraphTextureHandle texture, RenderGraphUsage usage,
-                                                 RenderGraphAttachmentScope scope)
+                                                 RenderGraphAttachmentScope scope, RenderGraphStage stage)
     {
         if (builder_ != nullptr)
         {
-            builder_->ReadTexture(pass_, builder_->CurrentVersion(texture), usage, scope);
+            builder_->ReadTexture(pass_, builder_->CurrentVersion(texture), usage, scope, stage);
         }
         return *this;
     }
 
-    RenderGraphPassRef &RenderGraphPassRef::Read(GraphBufferHandle buffer, RenderGraphUsage usage)
+    RenderGraphPassRef &RenderGraphPassRef::Read(GraphBufferHandle buffer, RenderGraphUsage usage,
+                                               RenderGraphStage stage)
     {
         if (builder_ != nullptr)
         {
-            builder_->ReadBuffer(pass_, builder_->CurrentVersion(buffer), usage);
+            builder_->ReadBuffer(pass_, builder_->CurrentVersion(buffer), usage, stage);
         }
         return *this;
     }
@@ -290,23 +325,23 @@ namespace kpengine::render
 
     RenderGraphPassRef &RenderGraphPassRef::Write(GraphTextureHandle texture, RenderGraphUsage usage,
                                                   RenderGraphAttachmentOp attachment_op,
-                                                  RenderGraphAttachmentScope scope)
+                                                  RenderGraphAttachmentScope scope, RenderGraphStage stage)
     {
         if (builder_ != nullptr)
         {
             // A rejected write records a declaration error, which Compile reports.
             builder_->WriteTexture(pass_, builder_->CurrentVersion(texture), usage, attachment_op,
-                                   scope);
+                                   scope, stage);
         }
         return *this;
     }
 
     RenderGraphPassRef &RenderGraphPassRef::Write(GraphBufferHandle buffer, RenderGraphUsage usage,
-                                                  RenderGraphAttachmentOp attachment_op)
+                                                  RenderGraphAttachmentOp attachment_op, RenderGraphStage stage)
     {
         if (builder_ != nullptr)
         {
-            builder_->WriteBuffer(pass_, builder_->CurrentVersion(buffer), usage, attachment_op);
+            builder_->WriteBuffer(pass_, builder_->CurrentVersion(buffer), usage, attachment_op, stage);
         }
         return *this;
     }
@@ -334,7 +369,7 @@ namespace kpengine::render
 
     bool RenderGraphBuilder::ReadTexture(GraphPassId pass, GraphTextureHandle texture,
                                          RenderGraphUsage usage,
-                                         RenderGraphAttachmentScope scope)
+                                         RenderGraphAttachmentScope scope, RenderGraphStage stage)
     {
         if (!IsValidPass(pass) || !IsValidTexture(texture))
         {
@@ -342,12 +377,12 @@ namespace kpengine::render
             return false;
         }
         passes_[ToIndex(pass)].uses.push_back(
-            {texture, RenderGraphAccess::Read, usage, RenderGraphAttachmentOp::None, {}, scope});
+            {texture, RenderGraphAccess::Read, usage, RenderGraphAttachmentOp::None, {}, scope, stage});
         return true;
     }
 
     bool RenderGraphBuilder::ReadBuffer(GraphPassId pass, GraphBufferHandle buffer,
-                                        RenderGraphUsage usage)
+                                        RenderGraphUsage usage, RenderGraphStage stage)
     {
         if (!IsValidPass(pass) || !IsValidBuffer(buffer))
         {
@@ -355,7 +390,7 @@ namespace kpengine::render
             return false;
         }
         passes_[ToIndex(pass)].uses.push_back(
-            {buffer, RenderGraphAccess::Read, usage, RenderGraphAttachmentOp::None, {}, {}});
+            {buffer, RenderGraphAccess::Read, usage, RenderGraphAttachmentOp::None, {}, {}, stage});
         return true;
     }
 
@@ -416,7 +451,7 @@ namespace kpengine::render
 
     std::optional<GraphTextureHandle> RenderGraphBuilder::WriteTexture(
         GraphPassId pass, GraphTextureHandle previous_version, RenderGraphUsage usage,
-        RenderGraphAttachmentOp attachment_op, RenderGraphAttachmentScope scope)
+        RenderGraphAttachmentOp attachment_op, RenderGraphAttachmentScope scope, RenderGraphStage stage)
     {
         if (!IsValidPass(pass) || !IsValidTexture(previous_version))
         {
@@ -442,13 +477,13 @@ namespace kpengine::render
         pass_record.written_textures.push_back(previous_version.resource);
         const GraphTextureHandle output{graph_id_, previous_version.resource, version};
         pass_record.uses.push_back(
-            {output, RenderGraphAccess::Write, usage, attachment_op, {}, scope});
+            {output, RenderGraphAccess::Write, usage, attachment_op, {}, scope, stage});
         return output;
     }
 
     std::optional<GraphBufferHandle> RenderGraphBuilder::WriteBuffer(
         GraphPassId pass, GraphBufferHandle previous_version, RenderGraphUsage usage,
-        RenderGraphAttachmentOp attachment_op)
+        RenderGraphAttachmentOp attachment_op, RenderGraphStage stage)
     {
         if (!IsValidPass(pass) || !IsValidBuffer(previous_version))
         {
@@ -475,7 +510,7 @@ namespace kpengine::render
         const GraphBufferHandle output{graph_id_, previous_version.resource, version};
         // A buffer has no attachments, so a use of one never carries a scope.
         pass_record.uses.push_back(
-            {output, RenderGraphAccess::Write, usage, attachment_op, {}, {}});
+            {output, RenderGraphAccess::Write, usage, attachment_op, {}, {}, stage});
         return output;
     }
 
@@ -597,7 +632,19 @@ namespace kpengine::render
         const std::size_t pass_count = passes_.size();
         std::vector<std::vector<std::size_t>> edges(pass_count);
         std::vector<std::vector<std::size_t>> reverse_edges(pass_count);
-        const auto add_edge = [&](std::size_t producer, std::size_t consumer) {
+        struct DependencyRecord
+        {
+            std::size_t producer;
+            std::size_t consumer;
+            RenderGraphDependencyKind kind;
+            std::optional<RenderGraphResourceHandle> resource;
+            std::string source_field;
+        };
+        std::vector<DependencyRecord> dependency_records;
+        const auto add_edge = [&](std::size_t producer, std::size_t consumer,
+                                  RenderGraphDependencyKind kind,
+                                  std::optional<RenderGraphResourceHandle> resource,
+                                  std::string source_field) {
             if (producer == consumer)
             {
                 result.diagnostics.push_back(
@@ -605,12 +652,16 @@ namespace kpengine::render
                      "A render graph pass depends on itself through resource flow."});
                 return;
             }
+            dependency_records.push_back(
+                {producer, consumer, kind, std::move(resource), std::move(source_field)});
             edges[producer].push_back(consumer);
             reverse_edges[consumer].push_back(producer);
         };
 
         const auto add_producer_edge = [&](const std::optional<GraphPassId> &producer,
-                                           GraphPassId consumer) {
+                                           GraphPassId consumer,
+                                           const RenderGraphResourceUse &use,
+                                           bool preserving = false) {
             if (!producer.has_value())
             {
                 return;
@@ -630,7 +681,13 @@ namespace kpengine::render
                     {RenderGraphDiagnosticCode::ConditionalDependency,
                      "An enabled render graph pass depends on a disabled conditional producer."});
             }
-            add_edge(ToIndex(*producer), ToIndex(consumer));
+            RenderGraphResourceHandle input = use.handle;
+            if (preserving)
+                std::visit([](auto &handle) { --handle.version; }, input);
+            add_edge(ToIndex(*producer), ToIndex(consumer),
+                     preserving ? RenderGraphDependencyKind::PreservingWrite
+                                : RenderGraphDependencyKind::ContentRead,
+                     input, preserving ? "writes.previous" : "reads");
         };
 
         for (std::size_t pass_index = 0; pass_index < pass_count; ++pass_index)
@@ -670,6 +727,38 @@ namespace kpengine::render
                              "A render graph attachment operation requires an attachment usage."});
                     }
                 }
+                const bool as_usage = use.usage == RenderGraphUsage::AccelerationStructureBuildOutput ||
+                                      use.usage == RenderGraphUsage::AccelerationStructureRead;
+                const bool attachment = use.usage == RenderGraphUsage::ColorAttachment ||
+                                        use.usage == RenderGraphUsage::DepthAttachment;
+                const bool shader_usage = use.usage == RenderGraphUsage::Sampled ||
+                    use.usage == RenderGraphUsage::StorageRead || use.usage == RenderGraphUsage::StorageWrite ||
+                    use.usage == RenderGraphUsage::AccelerationStructureRead;
+                const bool transfer_usage = use.usage == RenderGraphUsage::TransferSource ||
+                                            use.usage == RenderGraphUsage::TransferDestination;
+                const bool shader_stage = use.stage == RenderGraphStage::FragmentShader ||
+                    use.stage == RenderGraphStage::ComputeShader || use.stage == RenderGraphStage::RayTracingShader;
+                if (use.stage != RenderGraphStage::None &&
+                    !(shader_stage && shader_usage) && !(use.stage == RenderGraphStage::Transfer && transfer_usage))
+                {
+                    result.diagnostics.push_back({RenderGraphDiagnosticCode::InvalidUsage,
+                        "Pass '" + record.desc.name + "' declares an incompatible stage and usage.",
+                        pass, {}, "uses.stage"});
+                }
+                if (!use.range.IsWholeResource() ||
+                    (!use.scope.all && use.scope.color_mask == 0 && !use.scope.depth) ||
+                    (as_usage && !std::holds_alternative<GraphAccelerationStructureHandle>(use.handle)) ||
+                    (std::holds_alternative<GraphAccelerationStructureHandle>(use.handle) &&
+                        use.usage != RenderGraphUsage::Undefined && !as_usage &&
+                        use.usage != RenderGraphUsage::AccelerationStructureBuildInput) ||
+                    (use.usage == RenderGraphUsage::AccelerationStructureBuildInput &&
+                        std::holds_alternative<GraphTextureHandle>(use.handle)) ||
+                    (attachment && !std::holds_alternative<GraphTextureHandle>(use.handle)))
+                {
+                    result.diagnostics.push_back({RenderGraphDiagnosticCode::InvalidUsage,
+                        "Pass '" + record.desc.name + "' has an unsupported resource kind, range or scope.",
+                        pass, {}, "uses"});
+                }
                 if (const auto *texture = std::get_if<GraphTextureHandle>(&use.handle))
                 {
                     if (!IsValidTexture(*texture))
@@ -689,7 +778,7 @@ namespace kpengine::render
                     }
                     if (use.access == RenderGraphAccess::Read)
                     {
-                        add_producer_edge(version.producer, pass);
+                        add_producer_edge(version.producer, pass, use);
                     }
                     else if (use.attachment_op != RenderGraphAttachmentOp::Clear &&
                              texture->version > 0)
@@ -706,7 +795,7 @@ namespace kpengine::render
                                 {RenderGraphDiagnosticCode::MissingProducer,
                                  "A render graph attachment loads an unproduced texture version."});
                         }
-                        add_producer_edge(previous.producer, pass);
+                        add_producer_edge(previous.producer, pass, use, true);
                     }
                 }
                 else if (const auto *buffer = std::get_if<GraphBufferHandle>(&use.handle))
@@ -728,14 +817,14 @@ namespace kpengine::render
                     }
                     if (use.access == RenderGraphAccess::Read)
                     {
-                        add_producer_edge(version.producer, pass);
+                        add_producer_edge(version.producer, pass, use);
                     }
                     else if (use.attachment_op != RenderGraphAttachmentOp::Clear &&
                              buffer->version > 0)
                     {
                         const BufferVersion &previous =
                             buffers_[buffer->resource].versions[buffer->version - 1];
-                        add_producer_edge(previous.producer, pass);
+                        add_producer_edge(previous.producer, pass, use, true);
                     }
                 }
                 else
@@ -762,14 +851,14 @@ namespace kpengine::render
                     }
                     if (use.access == RenderGraphAccess::Read)
                     {
-                        add_producer_edge(version.producer, pass);
+                        add_producer_edge(version.producer, pass, use);
                     }
                     else if (acceleration_structure->version > 0)
                     {
                         const AccelerationStructureVersion &previous =
                             acceleration_structures_[acceleration_structure->resource]
                                 .versions[acceleration_structure->version - 1];
-                        add_producer_edge(previous.producer, pass);
+                        add_producer_edge(previous.producer, pass, use, true);
                     }
                 }
             }
@@ -788,7 +877,9 @@ namespace kpengine::render
                         {RenderGraphDiagnosticCode::ConditionalDependency,
                          "An enabled render graph pass depends on a disabled conditional pass."});
                 }
-                add_edge(ToIndex(dependency), pass_index);
+                add_edge(ToIndex(dependency), pass_index,
+                         RenderGraphDependencyKind::SuccessPrerequisite,
+                         std::nullopt, "depends_on");
             }
         }
 
@@ -803,6 +894,13 @@ namespace kpengine::render
                     return;
                 }
                 const TextureVersion &version = textures_[texture->resource].versions[texture->version];
+                if (!version.imported && !version.producer.has_value())
+                {
+                    result.diagnostics.push_back(
+                        {RenderGraphDiagnosticCode::MissingProducer,
+                         "Export '" + export_record.name + "' has no imported or produced version.",
+                         std::nullopt, textures_[texture->resource].name, "exports"});
+                }
                 if (version.producer.has_value() &&
                     !passes_[ToIndex(*version.producer)].desc.enabled)
                 {
@@ -821,6 +919,13 @@ namespace kpengine::render
                     return;
                 }
                 const BufferVersion &version = buffers_[buffer->resource].versions[buffer->version];
+                if (!version.imported && !version.producer.has_value())
+                {
+                    result.diagnostics.push_back(
+                        {RenderGraphDiagnosticCode::MissingProducer,
+                         "Export '" + export_record.name + "' has no imported or produced version.",
+                         std::nullopt, buffers_[buffer->resource].name, "exports"});
+                }
                 if (version.producer.has_value() &&
                     !passes_[ToIndex(*version.producer)].desc.enabled)
                 {
@@ -989,6 +1094,82 @@ namespace kpengine::render
             }
         }
 
+        // Physical ordering constrains only content-live work; it never revives
+        // a discarded producer just because both versions share storage.
+        const auto resource_index = [](const RenderGraphResourceHandle &handle) {
+            return std::visit([](const auto &value) { return value.resource; }, handle);
+        };
+        const auto resource_version = [](const RenderGraphResourceHandle &handle) {
+            return std::visit([](const auto &value) { return value.version; }, handle);
+        };
+        for (std::size_t writer = 0; writer < pass_count; ++writer)
+        {
+            if (!live[writer]) continue;
+            for (const auto &write : passes_[writer].uses)
+            {
+                if (write.access != RenderGraphAccess::Write) continue;
+                for (std::size_t prior = 0; prior < pass_count; ++prior)
+                {
+                    if (!live[prior] || prior == writer) continue;
+                    for (const auto &use : passes_[prior].uses)
+                    {
+                        if (use.handle.index() != write.handle.index() ||
+                            resource_index(use.handle) != resource_index(write.handle) ||
+                            resource_version(use.handle) >= resource_version(write.handle))
+                            continue;
+                        add_edge(prior, writer, RenderGraphDependencyKind::StorageOrder,
+                                 use.handle, "storage.previous_version");
+                    }
+                }
+            }
+        }
+        indegree.assign(pass_count, 0);
+        for (std::size_t producer = 0; producer < pass_count; ++producer)
+        {
+            auto &outgoing = edges[producer];
+            std::sort(outgoing.begin(), outgoing.end());
+            outgoing.erase(std::unique(outgoing.begin(), outgoing.end()), outgoing.end());
+            if (!live[producer]) continue;
+            for (auto consumer : outgoing)
+                if (live[consumer]) ++indegree[consumer];
+        }
+        topological_order.clear();
+        for (std::size_t index = 0; index < pass_count; ++index)
+            if (live[index] && indegree[index] == 0) ready.push(index);
+        while (!ready.empty())
+        {
+            const auto index = ready.top();
+            ready.pop();
+            topological_order.push_back(index);
+            for (auto consumer : edges[index])
+                if (live[consumer] && --indegree[consumer] == 0) ready.push(consumer);
+        }
+        if (topological_order.size() != static_cast<std::size_t>(std::count(live.begin(), live.end(), true)))
+        {
+            for (std::size_t index = 0; index < pass_count; ++index)
+                if (live[index] && indegree[index] != 0)
+                {
+                    const auto witness = std::find_if(dependency_records.begin(), dependency_records.end(),
+                        [&](const auto &edge) {
+                            return edge.consumer == index && indegree[edge.producer] != 0 &&
+                                edge.kind == RenderGraphDependencyKind::StorageOrder && edge.resource;
+                        });
+                    std::string name;
+                    if (witness != dependency_records.end())
+                        name = std::visit([&](const auto &handle) -> std::string {
+                            using T = std::decay_t<decltype(handle)>;
+                            if constexpr (std::is_same_v<T, GraphTextureHandle>) return textures_[handle.resource].name;
+                            else if constexpr (std::is_same_v<T, GraphBufferHandle>) return buffers_[handle.resource].name;
+                            else return acceleration_structures_[handle.resource].name;
+                        }, *witness->resource);
+                    result.diagnostics.push_back({RenderGraphDiagnosticCode::Cycle,
+                        "Physical storage ordering conflicts at pass '" + passes_[index].desc.name +
+                            "' for resource '" + name + "'.",
+                        GraphPassId{graph_id_, static_cast<uint32_t>(index)}, name, "storage"});
+                }
+            return result;
+        }
+
         std::vector<CompiledRenderGraph::Pass> compiled_passes;
         compiled_passes.reserve(topological_order.size());
         std::vector<std::size_t> live_order(pass_count, std::numeric_limits<std::size_t>::max());
@@ -1003,7 +1184,17 @@ namespace kpengine::render
             compiled_passes.push_back(
                 {GraphPassId{graph_id_, static_cast<uint32_t>(pass_index)}, record.desc.name,
                  pass_index, record.uses, record.desc.condition, record.desc.owner,
-                 record.desc.terminal, record.desc.user_key, record.desc.failure_policy, 0, 0});
+                 record.desc.terminal, record.desc.user_key, record.desc.failure_policy, 0, 0,
+                 {}, record.desc.retained_external_reads});
+        }
+
+        for (const auto &dependency : dependency_records)
+        {
+            if (!live[dependency.producer] || !live[dependency.consumer]) continue;
+            compiled_passes[live_order[dependency.consumer]].dependencies.push_back({
+                GraphPassId{graph_id_, static_cast<uint32_t>(dependency.producer)},
+                live_order[dependency.producer], dependency.kind,
+                dependency.resource, dependency.source_field});
         }
 
         std::vector<RenderGraphLifetimeInterval> lifetimes;
@@ -1071,50 +1262,19 @@ namespace kpengine::render
             }
         }
 
-        // State requirements, in compiled execution order. A use emits an intent
-        // only when it asks for a usage the resource is not already required to
-        // be in, so consecutive same-usage uses cost nothing. The intent names
-        // the usage and never the state the resource is currently in, which the
-        // backend owns and tracks across frames.
+        // The physical state owner elides requirements against actual state.
+        // Logical versions and overlapping scopes cannot prove a barrier redundant.
         std::vector<RenderGraphTransitionIntent> transitions;
+        for (auto &pass : compiled_passes)
         {
-            // Keyed per resource version and per attachment scope: a requirement
-            // covering one attachment is not the same requirement as one covering
-            // the whole target, so a narrower later use still has to be stated.
-            using ScopeRequirements =
-                std::vector<std::pair<RenderGraphAttachmentScope, RenderGraphUsage>>;
-            std::map<LifetimeKey, ScopeRequirements> required_usage;
-            for (CompiledRenderGraph::Pass &pass : compiled_passes)
+            pass.transition_offset = transitions.size();
+            for (const auto &use : pass.uses)
             {
-                const std::size_t execution_index = live_order[pass.id.index];
-                pass.transition_offset = transitions.size();
-                for (const RenderGraphResourceUse &use : pass.uses)
-                {
-                    if (use.usage == RenderGraphUsage::Undefined)
-                    {
-                        continue;
-                    }
-                    ScopeRequirements &requirements = required_usage[lifetime_key(use.handle)];
-                    const auto known = std::find_if(
-                        requirements.begin(), requirements.end(),
-                        [&use](const auto &entry) { return entry.first == use.scope; });
-                    if (known != requirements.end())
-                    {
-                        if (known->second == use.usage)
-                        {
-                            continue;
-                        }
-                        known->second = use.usage;
-                    }
-                    else
-                    {
-                        requirements.push_back({use.scope, use.usage});
-                    }
-                    transitions.push_back({use.handle, resource_name(use.handle), execution_index,
-                                           use.usage, use.scope, use.stage});
-                }
-                pass.transition_count = transitions.size() - pass.transition_offset;
+                if (use.usage != RenderGraphUsage::Undefined)
+                    transitions.push_back({use.handle, resource_name(use.handle),
+                        live_order[pass.id.index], use.usage, use.scope, use.stage});
             }
+            pass.transition_count = transitions.size() - pass.transition_offset;
         }
 
         // Every declared transient that a live pass actually touches, with the
@@ -1153,9 +1313,28 @@ namespace kpengine::render
             }
         }
 
+        std::vector<CompiledRenderGraph::Resource> resources;
+        const auto used = [&](std::size_t kind, uint32_t index) {
+            return std::any_of(compiled_passes.begin(), compiled_passes.end(), [&](const auto &pass) {
+                return std::any_of(pass.uses.begin(), pass.uses.end(), [&](const auto &use) {
+                    return use.handle.index() == kind && resource_index(use.handle) == index;
+                });
+            });
+        };
+        for (uint32_t index = 0; index < textures_.size(); ++index)
+            if (used(0, index)) resources.push_back({GraphTextureHandle{graph_id_, index, 0},
+                textures_[index].name, textures_[index].lifetime, textures_[index].description,
+                std::nullopt, textures_[index].frame_extent});
+        for (uint32_t index = 0; index < buffers_.size(); ++index)
+            if (used(1, index)) resources.push_back({GraphBufferHandle{graph_id_, index, 0},
+                buffers_[index].name, buffers_[index].lifetime, std::nullopt, buffers_[index].description});
+        for (uint32_t index = 0; index < acceleration_structures_.size(); ++index)
+            if (used(2, index)) resources.push_back({GraphAccelerationStructureHandle{graph_id_, index, 0},
+                acceleration_structures_[index].name, acceleration_structures_[index].lifetime});
+
         result.graph = CompiledRenderGraph::Create(graph_id_, std::move(compiled_passes),
                                                    std::move(lifetimes), std::move(transitions),
-                                                   std::move(transients));
+                                                   std::move(transients), std::move(resources));
         return result;
     }
 }

@@ -80,6 +80,7 @@ namespace kpengine::render
     class RenderGraphExecutor
     {
     public:
+        ~RenderGraphExecutor() { Abort(); }
         bool BeginFrame(const CompiledRenderGraph &plan);
         bool BeginFrame(const CompiledRenderGraph &plan,
                         const RenderGraphBindings &bindings,
@@ -92,6 +93,7 @@ namespace kpengine::render
             std::string &error);
         RenderTarget *ResolveTransient(uint64_t key) const noexcept;
         bool IsActive() const noexcept { return frame_.has_value(); }
+        // CPU-only cursor adapter; typed frames must use the checked callback.
         bool ExecuteRenderer(
             const std::function<bool(const CompiledRenderGraph::Pass &)> &record_pass);
         bool ExecuteRenderer(

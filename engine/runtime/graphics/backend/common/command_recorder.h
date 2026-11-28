@@ -52,6 +52,15 @@ namespace kpengine::graphics
         Present,
     };
 
+    enum class ResourcePipelineStage : uint8_t
+    {
+        Automatic,
+        FragmentShader,
+        ComputeShader,
+        RayTracingShader,
+        Transfer,
+    };
+
     // Commands are valid only while the owning RenderBackend is between
     // BeginFrame() and EndFrame(). Implementations translate these intents to
     // the native graphics API command stream.
@@ -84,6 +93,17 @@ namespace kpengine::graphics
         // Backends translate the requirement to their native synchronization
         // model; Render does not name stages or barriers.
         virtual bool RequireBufferUsage(BufferHandle buffer, ResourceUsage usage) = 0;
+        virtual bool RequireRenderTargetUsage(RenderTargetHandle target, ResourceUsage usage,
+                                              RenderTargetAttachmentScope scope,
+                                              ResourcePipelineStage)
+        {
+            return RequireRenderTargetUsage(target, usage, scope);
+        }
+        virtual bool RequireBufferUsage(BufferHandle buffer, ResourceUsage usage,
+                                        ResourcePipelineStage)
+        {
+            return RequireBufferUsage(buffer, usage);
+        }
         // Requires a Graphics-owned acceleration structure to be visible for
         // the declared portable operation. Unsupported backends fail rather
         // than silently treating an AS hazard as a raster resource.
@@ -95,6 +115,12 @@ namespace kpengine::graphics
             return false;
         }
         virtual bool BindPipeline(PipelineHandle pipeline) = 0;
+        virtual bool RequireAccelerationStructureUsage(AccelerationStructureHandle handle,
+                                                       ResourceUsage usage,
+                                                       ResourcePipelineStage)
+        {
+            return RequireAccelerationStructureUsage(handle, usage);
+        }
         virtual void BindMesh(MeshHandle mesh) = 0;
         virtual bool BindGeometry(const GeometryView &geometry) = 0;
         virtual bool BindResourceBindings(PipelineHandle pipeline,
@@ -141,6 +167,9 @@ namespace kpengine::graphics
                                  int32_t vertex_offset = 0,
                                  uint32_t first_instance = 0) = 0;
 
+        virtual const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle) const { return nullptr; }
+        virtual const RayTracingResourceBindingSetDesc *GetRayTracingBindings(DescriptorSetHandle) const { return nullptr; }
+        virtual bool HasRecordingFailure() const noexcept { return false; }
         virtual CommandRecorderProfileCounters GetProfileCounters() const { return {}; }
     };
 }

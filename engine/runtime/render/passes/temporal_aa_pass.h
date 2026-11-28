@@ -18,6 +18,28 @@ namespace kpengine::render
     class TemporalAaPass final
     {
     public:
+        static graphics::RenderTargetDesc DescribeHistory(uint32_t width, uint32_t height)
+        {
+            graphics::RenderTargetDesc desc{};
+            desc.width = width;
+            desc.height = height;
+            desc.color_attachments = {
+                {graphics::RenderTargetColorAttachment{
+                    TextureFormat::TEXTURE_FORMAT_RGBA16F,
+                    graphics::RenderTargetLoadOp::Clear,
+                    graphics::RenderTargetStoreOp::Store, {0.f, 0.f, 0.f, 0.f}}},
+                {graphics::RenderTargetColorAttachment{
+                    TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM,
+                    graphics::RenderTargetLoadOp::Clear,
+                    graphics::RenderTargetStoreOp::Store, {0.f, 0.f, 0.f, 0.f}}},
+                {graphics::RenderTargetColorAttachment{
+                    TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM,
+                    graphics::RenderTargetLoadOp::Clear,
+                    graphics::RenderTargetStoreOp::Store, {0.f, 0.f, 0.f, 0.f}}},
+            };
+            return desc;
+        }
+
         bool PrepareResources(graphics::RenderBackend &backend,
                               const PreparedRenderAssetCatalog &assets);
         bool EnsureHistoryTargets(graphics::RenderBackend &backend,

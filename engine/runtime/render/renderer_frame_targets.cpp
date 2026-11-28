@@ -43,7 +43,7 @@ namespace kpengine::render
 
     graphics::RenderTargetDesc RendererFrameTargets::BuildDesc(RenderTargetName name,
                                                                uint32_t width,
-                                                               uint32_t height) const
+                                                               uint32_t height)
     {
         graphics::RenderTargetDesc desc{};
         desc.width = width;
@@ -154,6 +154,17 @@ namespace kpengine::render
         case RenderTargetName::Count:
             break;
         }
+        return desc;
+    }
+
+    graphics::RenderTargetDesc RendererFrameTargets::DescribeScreenSpaceAo(uint32_t width, uint32_t height)
+    {
+        graphics::RenderTargetDesc desc{};
+        desc.width = width;
+        desc.height = height;
+        desc.color_attachments = {graphics::RenderTargetColorAttachment{
+            TextureFormat::TEXTURE_FORMAT_R8_UNORM, graphics::RenderTargetLoadOp::Clear,
+            graphics::RenderTargetStoreOp::Store, {1.f, 1.f, 1.f, 1.f}}};
         return desc;
     }
 

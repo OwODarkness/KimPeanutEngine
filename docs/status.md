@@ -1,5 +1,15 @@
 # Project Status
 
+- **Render graph RG1 (2026-11-28; implemented, scoped correctness verified)** —
+  Dependencies/storage ordering, stage intent, checked recording, submitted cache
+  validity and transient lease cleanup now agree for current consumers. Targeted
+  tests, native smoke and visible Vulkan/OpenGL rendering passed. Cornell archive,
+  transient-buffer consumer and broader R5/performance gates remain open; RG2--RG8
+  remain proposed. → [review](render/render_graph/.review/RG1.md),
+  [overview](render/render_graph/overview.md),
+  [roadmap](render/render_graph/TODO.md#completion-program),
+  [evidence](../.spec/journal/2026-11-28-render-graph-rg1.md)
+
 - **Audio module / Editor icons (2026-11-11; scoped task closed)** —
   Player policy and presentation move to `module/audio`; Runtime Audio no
   longer builds a player-editor target. Audio Player and TTS share neutral

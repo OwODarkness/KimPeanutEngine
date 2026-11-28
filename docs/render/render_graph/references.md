@@ -1,0 +1,61 @@
+# Render Graph Completion Reference Study
+
+Date: 2026-11-28. Questions: how to separate editable composition from compiled
+pass algorithms, and how to divide clustered-light assignment, GPU storage and
+shading. This study informs [RG3](.plan/RG3.md) and [RG6](.plan/RG6.md).
+Source was read through the GitHub connector; web fetch returned cache misses.
+No source is imported and no reference license or backend assumption is inherited.
+
+## Existing foundation: Sakura
+
+The [pinned Sakura study](sakura_analysis.md) remains authoritative for the
+original Render/Graphics split. This chat also inspected dependency-analysis
+source at `c0fdb2bb30074058cb98df98b8134559d13d67b0`. It retains access/state
+dependency records and exposes dependency/topology inspection. Adopt inspectable
+reason records, while retaining explicit content versions and physical storage
+hazards rather than copying its last-access model.
+
+## External composition: Falcor
+
+Repository: NVIDIAGameWorks/Falcor, `master`, inspected commit
+`759aad033ff610fb0d82c74f7e0a508d0096d5f2`.
+
+- [scripts/MinimalPathTracer.py](https://github.com/NVIDIAGameWorks/Falcor/blob/759aad033ff610fb0d82c74f7e0a508d0096d5f2/scripts/MinimalPathTracer.py)
+  creates registered passes, sets parameters, connects named ports and marks
+  an output outside the C++ renderer.
+- [Source/Falcor/RenderGraph/RenderGraph.h](https://github.com/NVIDIAGameWorks/Falcor/blob/759aad033ff610fb0d82c74f7e0a508d0096d5f2/Source/Falcor/RenderGraph/RenderGraph.h)
+  exposes pass/edge/output mutation, compilation and execution, and records
+  recompile state when the graph changes.
+
+KimPeanut adaptation: use a typed native pass catalog plus external composition;
+start with strict JSON for deterministic validation and source-mapped edits.
+Preserve the existing compiler and Graphics ownership. Keep shader/native ABI
+validation and candidate retirement explicit. Do not copy Python execution,
+pass-to-pass mutable dictionaries, string-driven native binding or assume that
+graph compilation alone provides transactional reload safety.
+
+## Clustered lighting: Filament
+
+Repository: google/filament, `main`, inspected commit
+`863e7d72420e99f4efbed8cafa6a343f3407018d`.
+
+[filament/src/Froxelizer.h](https://github.com/google/filament/blob/863e7d72420e99f4efbed8cafa6a343f3407018d/filament/src/Froxelizer.h)
+separates view/projection preparation, light assignment, packed froxel/record
+data and GPU commit. It exposes cluster dimensions and CPU-visible records for
+inspection. This header supports studying a CPU assignment path independently
+of a GPU compute implementation; it does not establish a KimPeanut speedup.
+
+KimPeanut adaptation: Render owns conservative assignment and a versioned
+grid/index ABI, while Graphics owns physical buffers and publication. Use a CPU
+oracle before adding GPU assignment. Derive capacities, indexing and depth
+conventions from current consumers; do not copy packed limits or assume Vulkan/
+OpenGL storage/compute contracts already exist.
+
+## Local constraints that override reference convenience
+
+- Asset/Resource own loading and CPU preparation; Render consumes prepared data.
+- Common contracts contain no native backend types.
+- Logical versions, physical overlap, failed output and submitted history must
+  be explicit before graph transforms are automated.
+- Draw instancing and clustered lighting optimize different work granularities.
+- Performance claims require matched local experiments and correct fallbacks.

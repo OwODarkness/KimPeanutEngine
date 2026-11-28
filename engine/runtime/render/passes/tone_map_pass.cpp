@@ -124,9 +124,9 @@ namespace kpengine::render
             }});
         if (!bindings.IsValid())
             return false;
-        recorder.BindPipeline(pipeline_);
+        if (!recorder.BindPipeline(pipeline_)) return false;
         recorder.BindMesh(fullscreen_resources.Mesh());
-        recorder.BindResourceBindings(pipeline_, bindings);
+        if (!recorder.BindResourceBindings(pipeline_, bindings)) return false;
         recorder.DrawIndexed();
         return true;
     }

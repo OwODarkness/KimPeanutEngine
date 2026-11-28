@@ -220,10 +220,10 @@ namespace kpengine::render
             return {};
         }
 
-        recorder.BindPipeline(pipeline);
+        if (!recorder.BindPipeline(pipeline)) return {};
         recorder.BindMesh(proxy.mesh);
-        recorder.BindResourceBindings(pipeline, resource_binding.descriptor_set,
-                                      resource_binding.dynamic_offsets);
+        if (!recorder.BindResourceBindings(pipeline, resource_binding.descriptor_set,
+                                      resource_binding.dynamic_offsets)) return {};
         const uint64_t draw_count = DrawMeshSections(
             resource_resolver, recorder, proxy.mesh, section_index);
         return {true, draw_count, draw_count};
@@ -308,11 +308,11 @@ namespace kpengine::render
             return {};
         }
 
-        recorder.BindPipeline(material_binding.pipeline);
+        if (!recorder.BindPipeline(material_binding.pipeline)) return {};
         recorder.BindMesh(proxy.mesh);
-        recorder.BindResourceBindings(material_binding.pipeline,
+        if (!recorder.BindResourceBindings(material_binding.pipeline,
                                       material_binding.descriptor_set,
-                                      material_binding.dynamic_offsets);
+                                      material_binding.dynamic_offsets)) return {};
         const uint64_t draw_count = DrawMeshSections(
             resource_resolver, recorder, proxy.mesh, section_index);
         return {true, draw_count, draw_count};

@@ -51,7 +51,8 @@ namespace kpengine::graphics
         // differs. The tracked layout is the authority on the current state, so
         // this is safe to call repeatedly and across frames.
         bool RequireUsage(VkCommandBuffer command_buffer, RenderTargetHandle handle,
-                          ResourceUsage usage, RenderTargetAttachmentScope scope);
+                          ResourceUsage usage, RenderTargetAttachmentScope scope,
+                          ResourcePipelineStage stage = ResourcePipelineStage::Automatic);
 
         void CreateSwapchainAttachments(uint32_t width, uint32_t height,
                                         uint32_t color_sample_count);
@@ -63,7 +64,11 @@ namespace kpengine::graphics
         {
             // One layout per color attachment, kept in sync with the attachment.
             std::vector<VkImageLayout> color_layouts;
+            std::vector<ResourcePipelineStage> color_read_stages;
+            std::vector<bool> color_write_pending;
             VkImageLayout depth_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            ResourcePipelineStage depth_read_stage = ResourcePipelineStage::Automatic;
+            bool depth_write_pending = false;
             // A compatible UNORM view avoids applying a second sRGB decode when
             // the editor samples an sRGB scene target for an UNORM presentation path.
             VkImageView editor_preview_view = VK_NULL_HANDLE;

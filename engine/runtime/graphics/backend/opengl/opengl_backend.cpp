@@ -900,6 +900,7 @@ namespace kpengine::graphics
         }
 
         auto set = std::make_unique<OpenglDescriptorSet>();
+        set->description = desc;
         bool valid = true;
         for (const ResourceBinding &binding : desc.bindings)
         {

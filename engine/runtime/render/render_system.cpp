@@ -777,7 +777,8 @@ namespace kpengine::render
 
     graphics::RenderTargetView RenderSystem::GetSceneRenderTargetView() const
     {
-        return deferred_renderer_ ? deferred_renderer_->GetSceneRenderTarget().GetView()
+        return deferred_renderer_ && !deferred_renderer_->HasFrameRecordingFailure()
+                   ? deferred_renderer_->GetSceneRenderTarget().GetView()
                                    : graphics::RenderTargetView{};
     }
 
@@ -1025,7 +1026,8 @@ namespace kpengine::render
 
     graphics::RenderTargetView RenderSystem::GetDebugRenderTargetView() const
     {
-        return deferred_renderer_ ? deferred_renderer_->GetViewportRenderTargetView(debug_view_)
+        return deferred_renderer_ && !deferred_renderer_->HasFrameRecordingFailure()
+                   ? deferred_renderer_->GetViewportRenderTargetView(debug_view_)
                                    : graphics::RenderTargetView{};
     }
 

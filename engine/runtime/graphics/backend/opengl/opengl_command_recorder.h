@@ -96,6 +96,8 @@ namespace kpengine::graphics
         void DrawIndexed(uint32_t index_count, uint32_t instance_count,
                          uint32_t first_index, int32_t vertex_offset,
                          uint32_t first_instance) override;
+        const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle handle) const override;
+        bool HasRecordingFailure() const noexcept override { return draws_suppressed_; }
         CommandRecorderProfileCounters GetProfileCounters() const override
         {
             return profile_counters_;

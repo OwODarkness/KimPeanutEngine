@@ -1,3 +1,4 @@
+#include "vulkan_resource_usage.h"
 #include "vulkan_acceleration_structure_owner.h"
 
 #include <algorithm>
@@ -855,6 +856,7 @@ namespace kpengine::graphics
         resource.descriptor_set = descriptor_set;
         resource.pipeline = pipeline;
         resource.set = desc.set;
+        resource.description = desc;
         resource.referenced_address_tables = std::move(referenced_address_tables);
         resource.alive = true;
         for (const RayTracingBufferReferenceTableHandle table_handle :
@@ -916,6 +918,14 @@ namespace kpengine::graphics
         const uint32_t index = ray_tracing_descriptor_set_handle_system_.Get(handle);
         return index < ray_tracing_descriptor_sets_.size() && ray_tracing_descriptor_sets_[index].alive
                    ? ray_tracing_descriptor_sets_[index].descriptor_set : VK_NULL_HANDLE;
+    }
+
+    const RayTracingResourceBindingSetDesc *VulkanAccelerationStructureOwner::GetBindingDescription(
+        DescriptorSetHandle handle) const noexcept
+    {
+        const auto index = ray_tracing_descriptor_set_handle_system_.Get(handle);
+        return index < ray_tracing_descriptor_sets_.size() && ray_tracing_descriptor_sets_[index].alive
+            ? &ray_tracing_descriptor_sets_[index].description : nullptr;
     }
 
     uint32_t VulkanAccelerationStructureOwner::GetRayTracingDescriptorSetIndex(
@@ -1594,7 +1604,7 @@ namespace kpengine::graphics
 
     bool VulkanAccelerationStructureOwner::RequireUsage(
         VkCommandBuffer command_buffer, AccelerationStructureHandle handle,
-        ResourceUsage usage)
+        ResourceUsage usage, ResourcePipelineStage stage)
     {
         const Resource *resource = GetResource(handle);
         if (!supported_ || command_buffer == VK_NULL_HANDLE || !resource)
@@ -1617,7 +1627,7 @@ namespace kpengine::graphics
         barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
         barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-        barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        barrier.dstStageMask = VulkanResourceStage(stage);
         barrier.dstAccessMask = usage == ResourceUsage::AccelerationStructureRead
                                     ? VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
                                     : VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;

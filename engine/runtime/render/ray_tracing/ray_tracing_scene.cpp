@@ -486,6 +486,18 @@ namespace kpengine::render
         return true;
     }
 
+    void RayTracingScene::CommitSubmittedFrame(bool accepted) noexcept
+    {
+        if (accepted) return;
+        for (const MeshBuild &build : frame_ray_tracing_mesh_builds_)
+        {
+            if (!build.needs_build) continue;
+            const auto found = ray_tracing_blas_.find(build.key);
+            if (found != ray_tracing_blas_.end()) found->second.built = false;
+        }
+        if (!frame_ray_tracing_tlas_builds_.empty()) ray_tracing_tlas_built_ = false;
+    }
+
     bool RayTracingScene::RecordBlasBuild(const RenderGraphPassContext &context)
     {
         graphics::CommandRecorder &recorder = context.GetRecorder();

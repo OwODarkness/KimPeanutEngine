@@ -119,6 +119,8 @@ namespace kpengine::render
 
     void ShadowPass::BeginFrame() noexcept
     {
+        directional_written_ = false;
+        point_written_ = false;
         directional_frame_.reset();
         spot_frame_.reset();
         point_frame_.reset();
@@ -305,18 +307,27 @@ namespace kpengine::render
         profile.point_shadow_cache_misses = point_frame_.has_value() && !point_cache_hit_ ? 1 : 0;
     }
 
+    void ShadowPass::CommitSubmittedFrame(bool accepted) noexcept
+    {
+        if (!accepted)
+        {
+            if (directional_written_) directional_valid_ = false;
+            if (point_written_) point_valid_ = false;
+        }
+        directional_written_ = false;
+        point_written_ = false;
+    }
+
     bool ShadowPass::RecordDirectional(
-        graphics::RenderBackend &backend, RenderTarget *target, FrameContext &frame_context,
+        graphics::CommandRecorder &recorder, RenderTarget *target, FrameContext &frame_context,
         RenderResourceResolver &resource_resolver, MaterialSystem &materials,
         SceneDrawRecorder &draw_recorder, ShadowPassDrawCounts &counts)
     {
         if (!target)
             return false;
-        auto *const recorder = backend.GetCommandRecorder();
-        if (!recorder)
-            return false;
         if (directional_cache_hit_)
             return true;
+        directional_written_ = true;
         if (!directional_frame_.has_value())
         {
             directional_valid_ = false;
@@ -343,7 +354,8 @@ namespace kpengine::render
             {
                 const SceneDrawRecordResult draw = draw_recorder.RecordShadowCaster(
                     proxy, per_pass, pipeline_, frame_context, resource_resolver,
-                    *recorder, candidate.section_index);
+                    recorder, candidate.section_index);
+                if (!draw.succeeded) return false;
                 counts.draw_calls += draw.draw_calls;
                 counts.sections += draw.sections;
             }
@@ -354,14 +366,11 @@ namespace kpengine::render
     }
 
     bool ShadowPass::RecordSpot(
-        graphics::RenderBackend &backend, RenderTarget *target, FrameContext &frame_context,
+        graphics::CommandRecorder &recorder, RenderTarget *target, FrameContext &frame_context,
         RenderResourceResolver &resource_resolver, MaterialSystem &materials,
         SceneDrawRecorder &draw_recorder, ShadowPassDrawCounts &counts)
     {
         if (!target)
-            return false;
-        auto *const recorder = backend.GetCommandRecorder();
-        if (!recorder)
             return false;
         if (!spot_frame_.has_value())
             return true;
@@ -389,7 +398,8 @@ namespace kpengine::render
                 continue;
             const SceneDrawRecordResult draw = draw_recorder.RecordShadowCaster(
                 proxy, per_pass, pipeline_, frame_context, resource_resolver,
-                *recorder, candidate.section_index);
+                recorder, candidate.section_index);
+            if (!draw.succeeded) return false;
             counts.draw_calls += draw.draw_calls;
             counts.sections += draw.sections;
         }
@@ -398,15 +408,13 @@ namespace kpengine::render
     }
 
     bool ShadowPass::RecordPoint(
-        graphics::RenderBackend &backend, RenderTarget *target, FrameContext &frame_context,
+        graphics::CommandRecorder &recorder, RenderTarget *target, FrameContext &frame_context,
         RenderResourceResolver &resource_resolver, SceneDrawRecorder &draw_recorder,
         ShadowPassDrawCounts &counts)
     {
         if (!target)
             return false;
-        auto *const recorder = backend.GetCommandRecorder();
-        if (!recorder)
-            return false;
+        point_written_ = true;
         if (!point_frame_.has_value())
             return true;
         if (!pipeline_.IsValid())
@@ -419,7 +427,7 @@ namespace kpengine::render
             const Matrix4f view = Matrix4f::MakeCameraMatrix(shadow.position, face.direction, face.up);
             const Matrix4f projection = Matrix4f::MakePerProjMatrix(
                 1.570796327f, 1.0f, shadow.near_plane, shadow.far_plane);
-            recorder->SetViewport(graphics::Viewport{
+            recorder.SetViewport(graphics::Viewport{
                 static_cast<float>(face.tile_x * shadow_pass_detail::kPointShadowFaceResolution),
                 static_cast<float>(face.tile_y * shadow_pass_detail::kPointShadowFaceResolution),
                 static_cast<float>(shadow_pass_detail::kPointShadowFaceResolution),
@@ -438,7 +446,8 @@ namespace kpengine::render
                     continue;
                 const auto draw = draw_recorder.RecordShadowCaster(
                     candidate.proxy, per_pass, pipeline_, frame_context,
-                    resource_resolver, *recorder, candidate.section_index);
+                    resource_resolver, recorder, candidate.section_index);
+                if (!draw.succeeded) return false;
                 counts.draw_calls += draw.draw_calls;
                 counts.sections += draw.sections;
             }

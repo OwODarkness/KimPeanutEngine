@@ -439,6 +439,14 @@ namespace kpengine::graphics
         return true;
     }
 
+    const ResourceBindingSetDesc *OpenglCommandRecorder::GetResourceBindings(DescriptorSetHandle handle) const
+    {
+        if (!services_.resource_binding_set_handles || !services_.resource_binding_sets) return nullptr;
+        const auto index = services_.resource_binding_set_handles->Get(handle);
+        return index < services_.resource_binding_sets->size() && (*services_.resource_binding_sets)[index]
+            ? &(*services_.resource_binding_sets)[index]->description : nullptr;
+    }
+
     bool OpenglCommandRecorder::BindResourceBindings(PipelineHandle pipeline,
                                                       DescriptorSetHandle bindings,
                                                       const DynamicUniformOffsets &dynamic_offsets)
