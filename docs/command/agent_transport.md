@@ -11,19 +11,25 @@ harness and cannot capture the running Engine's frame.
 Implement a development-only, loopback-only JSON-lines transport:
 
 ```text
-Agent -> loopback I/O worker -> inbound queue -> Engine::GameTick()
+Agent -> loopback I/O worker -> read-only bootstrap queries
+                            -> inbound queue -> Engine::GameTick()
       <- outbound queue    <- CommandAgentEndpoint <- CommandRegistry
 ```
 
-The transport worker only frames I/O. It never invokes a handler; `GameTick`
-executes requests against the live registry. Start the Engine with
+The worker answers `identity`, `list` and `startup_status` from copied,
+read-only state so startup discovery does not wait on asset loading or block the
+main/game thread. Command execution and completion still go through `GameTick`
+and the live registry. Start the Engine with
 `--agent-port 37373` to enable it (the default is disabled). It binds
 `127.0.0.1` only, accepts one sequential client, limits a request to 64 KiB,
 limits each handoff queue to 128 entries, and drains at most 32 requests per
 game tick. Only Agent-allowed commands and configured capabilities pass the
 registry policy check.
 
-Each request gets exactly one immediate JSON-line response. Async commands
+The port starts once the core command registry and host providers exist, before
+render setup and startup asset loading. Providers may add descriptors as their
+subsystems initialize; handlers do not run until `GameTick` after initialization.
+Each request gets exactly one JSON-line response. Async commands
 return `pending` plus a Registry request ID; send a later `poll` request to
 receive the terminal completion. Disconnecting a client does not cancel work
 already accepted by the registry. Engine joins the worker before Runtime clears
@@ -61,7 +67,7 @@ machine-readable [`command_catalog.json`](../../mcp/command_catalog.json)
 documents bridge operations and workflows; it is not a second command list.
 MCP also exposes it as the `kimpeanut://command-catalog` resource.
 
-MCP launch readiness is separate from transport readiness: `launch_engine()`
-first waits for the port, then waits for a successful `stats` result with a
-completed frame. The default port timeout is 30 seconds and the default render
-readiness timeout is 120 seconds; both are configurable in the MCP tool.
+MCP launch returns promptly with the process state. `engine_startup_status()`
+reads the current phase and asset operation counts without waiting for
+`GameTick`; `wait_engine_ready()` waits for the port, startup completion and a
+completed frame before command execution.

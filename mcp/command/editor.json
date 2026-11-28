@@ -1,0 +1,104 @@
+{
+  "commands": [
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "List GUI sessions registered by Editor instances",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/editor/ui/editor_ui_session_commands.commands.h::UiSessions",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "ui.sessions",
+      "provider": "Editor",
+      "source": {
+        "line": 7,
+        "path": "engine/editor/ui/editor_ui_session_commands.commands.h"
+      },
+      "usage": "ui.sessions"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "session_id",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": "visual",
+          "enum_values": [
+            "semantic",
+            "spatial",
+            "visual"
+          ],
+          "name": "view",
+          "required": false,
+          "type": "enum"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Query a completed Editor UI session frame",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/editor/ui/editor_ui_session_commands.commands.h::UiSnapshot",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "view": {
+            "default": "visual",
+            "enum": [
+              "semantic",
+              "spatial",
+              "visual"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "ui.snapshot",
+      "provider": "Editor",
+      "source": {
+        "line": 10,
+        "path": "engine/editor/ui/editor_ui_session_commands.commands.h"
+      },
+      "usage": "ui.snapshot [session_id] [view]"
+    }
+  ],
+  "definition_hash": "016b80d6b4328c0a9f9d644c002dabf4885864805a2d928c158ae1d3a96d33ba",
+  "module": "editor",
+  "schema_version": "2"
+}

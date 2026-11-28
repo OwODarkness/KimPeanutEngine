@@ -1,0 +1,363 @@
+{
+  "commands": [
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Re-arm a Single trigger capture",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalArm",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.arm",
+      "provider": "SignalLab",
+      "source": {
+        "line": 19,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.arm"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [
+            "sine",
+            "cosine",
+            "square",
+            "constant"
+          ],
+          "name": "waveform",
+          "required": true,
+          "type": "enum"
+        },
+        {
+          "enum_values": [],
+          "name": "sample_rate_hz",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "frequency_hz",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "amplitude",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "phase_degrees",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "offset",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "harmonic_distortion",
+          "required": false,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "noise_rms",
+          "required": false,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "seed",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Set simulated waveform, harmonic level and noise RMS",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalConfigure",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "amplitude": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "frequency_hz": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "harmonic_distortion": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "noise_rms": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "offset": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "phase_degrees": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "sample_rate_hz": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "seed": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "waveform": {
+            "enum": [
+              "sine",
+              "cosine",
+              "square",
+              "constant"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [
+          "waveform",
+          "sample_rate_hz",
+          "frequency_hz",
+          "amplitude",
+          "phase_degrees",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.configure",
+      "provider": "SignalLab",
+      "source": {
+        "line": 22,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.configure <waveform> <sample_rate_hz> <frequency_hz> <amplitude> <phase_degrees> <offset> [harmonic_distortion] [noise_rms] [seed]"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Pause without clearing acquisition state",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalPause",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.pause",
+      "provider": "SignalLab",
+      "source": {
+        "line": 10,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.pause"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Clear sample history and reset source phase",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalReset",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.reset",
+      "provider": "SignalLab",
+      "source": {
+        "line": 13,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.reset"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Start simulated acquisition",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalRun",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.run",
+      "provider": "SignalLab",
+      "source": {
+        "line": 7,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.run"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Read sample position, current capture and measured values",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalStatus",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.status",
+      "provider": "SignalLab",
+      "source": {
+        "line": 30,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.status"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Generate one 256-sample block while paused",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalStep",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.step",
+      "provider": "SignalLab",
+      "source": {
+        "line": 16,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.step"
+    }
+  ],
+  "definition_hash": "4debb478328f54442507a53fd8965d93978c89a15453a393f139bf4c33dbb7aa",
+  "module": "signal",
+  "schema_version": "2"
+}

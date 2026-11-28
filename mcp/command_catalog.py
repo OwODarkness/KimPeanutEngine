@@ -10,7 +10,7 @@ from typing import Any
 
 
 class CommandCatalog:
-    """Cache a validated catalog by its content identity."""
+    """Load module shards listed by the generated index, then cache by content identity."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -19,14 +19,32 @@ class CommandCatalog:
         self._catalog: dict[str, Any] | None = None
 
     def read(self) -> dict[str, Any]:
-        data = self._path.read_bytes()
-        identity = hashlib.sha256(data).hexdigest()
+        index_data = self._path.read_bytes()
+        index = json.loads(index_data.decode("utf-8"))
+        if not isinstance(index, dict) or index.get("catalog_schema") != "module-shards-v1":
+            raise ValueError("generated command catalog index has an invalid shape")
+        commands: list[dict[str, Any]] = []
+        shard_data: list[bytes] = []
+        for module in index.get("modules", []):
+            if not isinstance(module, dict) or not isinstance(module.get("path"), str):
+                raise ValueError("generated command catalog index has an invalid module entry")
+            shard_path = (self._path.parent / module["path"]).resolve()
+            if shard_path.parent != self._path.parent.resolve():
+                raise ValueError("generated command catalog shard path escapes its directory")
+            data = shard_path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != module.get("sha256"):
+                raise ValueError(f"generated command catalog shard is stale: {module['path']}")
+            shard = json.loads(data.decode("utf-8"))
+            if (not isinstance(shard, dict) or shard.get("module") != module.get("name")
+                    or not isinstance(shard.get("commands"), list)
+                    or len(shard["commands"]) != module.get("command_count")):
+                raise ValueError(f"generated command catalog shard has an invalid shape: {module['path']}")
+            commands.extend(shard["commands"])
+            shard_data.append(data)
+        identity = hashlib.sha256(index_data + b"".join(shard_data)).hexdigest()
         with self._lock:
             if identity != self._identity:
-                catalog = json.loads(data.decode("utf-8"))
-                if not isinstance(catalog, dict) or not isinstance(catalog.get("commands"), list):
-                    raise ValueError("generated command catalog has an invalid shape")
-                self._catalog = catalog
+                self._catalog = {**index, "commands": commands}
                 self._identity = identity
             assert self._catalog is not None
             return self._catalog
@@ -38,6 +56,7 @@ class CommandCatalog:
         mode: str | None = None,
         limit: int = 25,
         cursor: str | None = None,
+        module: str | None = None,
     ) -> dict[str, Any]:
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
@@ -45,12 +64,14 @@ class CommandCatalog:
         needle = query.casefold().strip()
         matches = []
         for command in catalog["commands"]:
+            if module and command.get("module", "").casefold() != module.casefold():
+                continue
             if provider and command.get("provider", "").casefold() != provider.casefold():
                 continue
             declared_modes = command.get("conditions", {}).get("modes", [])
             if mode and declared_modes and mode not in declared_modes:
                 continue
-            searchable = " ".join((command.get("name", ""), command.get("provider", ""),
+            searchable = " ".join((command.get("name", ""), command.get("module", ""), command.get("provider", ""),
                                    command.get("description", ""))).casefold()
             if needle and needle not in searchable:
                 continue
@@ -66,7 +87,7 @@ class CommandCatalog:
             "coverage": catalog.get("coverage", {}),
             "total_matches": len(matches),
             "commands": [{key: command[key] for key in (
-                "name", "provider", "description", "category", "execution_thread", "usage", "conditions"
+                "name", "module", "provider", "description", "category", "execution_thread", "usage", "conditions"
             )} for command in page],
             "next_cursor": str(next_offset) if next_offset < len(matches) else None,
         }

@@ -1,0 +1,85 @@
+{
+  "commands": [
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "RegistryConstructed"
+        ],
+        "requires": []
+      },
+      "description": "List registered command names",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed"
+      ],
+      "id": "engine/runtime/command/command_registry.commands.h::CommandsList",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "command",
+      "name": "commands.list",
+      "provider": "RuntimeCommand",
+      "source": {
+        "line": 7,
+        "path": "engine/runtime/command/command_registry.commands.h"
+      },
+      "usage": "commands.list"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "name",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "RegistryConstructed"
+        ],
+        "requires": []
+      },
+      "description": "Show command help; omit 'name' to list commands",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed"
+      ],
+      "id": "engine/runtime/command/command_registry.commands.h::Help",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "command",
+      "name": "help",
+      "provider": "RuntimeCommand",
+      "source": {
+        "line": 16,
+        "path": "engine/runtime/command/command_registry.commands.h"
+      },
+      "usage": "help [name]"
+    }
+  ],
+  "definition_hash": "ddaef261240c51e0f1b6829b92b8747ddea9b58cf587c59ff907cd10d19fb8d8",
+  "module": "command",
+  "schema_version": "2"
+}

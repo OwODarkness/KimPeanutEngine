@@ -57,6 +57,9 @@ class EngineLaunchOptions:
     extra_args: tuple[str, ...]
     timeout_seconds: float
     ready_timeout_seconds: float
+    wait_for_ready: bool
+    stdout_log: str
+    stderr_log: str
 
 
 def normalize_capture_path(path: str | None) -> str:
@@ -139,6 +142,7 @@ class EngineBridge:
         extra_args: Sequence[str] | None = None,
         timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SECONDS,
         ready_timeout_seconds: float = DEFAULT_READY_TIMEOUT_SECONDS,
+        wait_for_ready: bool = False,
     ) -> dict[str, Any]:
         """Launch a runtime with the agent endpoint and attach to it."""
 
@@ -186,6 +190,11 @@ class EngineBridge:
         if extra_args:
             arguments.extend(str(argument) for argument in extra_args)
 
+        log_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        log_directory = REPOSITORY_ROOT / "save" / "logs"
+        log_directory.mkdir(parents=True, exist_ok=True)
+        stdout_log = log_directory / f"mcp-engine-{log_stamp}.stdout.log"
+        stderr_log = log_directory / f"mcp-engine-{log_stamp}.stderr.log"
         launch_options = EngineLaunchOptions(
             mode=mode,
             build_configuration=build_configuration,
@@ -196,13 +205,10 @@ class EngineBridge:
             extra_args=tuple(str(argument) for argument in (extra_args or ())),
             timeout_seconds=timeout_seconds,
             ready_timeout_seconds=ready_timeout_seconds,
+            wait_for_ready=wait_for_ready,
+            stdout_log=str(stdout_log),
+            stderr_log=str(stderr_log),
         )
-
-        log_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
-        log_directory = REPOSITORY_ROOT / "save" / "logs"
-        log_directory.mkdir(parents=True, exist_ok=True)
-        stdout_log = log_directory / f"mcp-engine-{log_stamp}.stdout.log"
-        stderr_log = log_directory / f"mcp-engine-{log_stamp}.stderr.log"
         try:
             with stdout_log.open("wb") as stdout_stream, stderr_log.open("wb") as stderr_stream:
                 process = subprocess.Popen(
@@ -220,36 +226,22 @@ class EngineBridge:
             self._process = process
             self._host = DEFAULT_HOST
             self._port = port
+            self._launch_options = launch_options
 
-        deadline = time.monotonic() + timeout_seconds
-        last_error: OSError | None = None
-        connected = False
-        while time.monotonic() < deadline:
-            if process.poll() is not None:
-                self._clear_process()
-                raise EngineBridgeError(
-                    f"engine exited during startup with code {process.returncode}; "
-                    f"logs: stdout={stdout_log}, stderr={stderr_log}"
-                )
-            try:
-                self.connect(DEFAULT_HOST, port, timeout_seconds=0.5)
-                with self._lock:
-                    self._process = process
-                connected = True
-                break
-            except EngineBridgeError as error:
-                last_error = error.__cause__ if isinstance(error.__cause__, OSError) else None
-                time.sleep(0.1)
-
-        if not connected:
-            self.stop()
-            detail = f": {last_error}" if last_error else ""
-            raise EngineBridgeError(
-                f"engine did not open agent port {port} before timeout{detail}; "
-                f"logs: stdout={stdout_log}, stderr={stderr_log}"
-            )
+        if not wait_for_ready:
+            result = self.status()
+            result.update({
+                "startup_state": "starting",
+                "mode": mode,
+                "build_configuration": build_configuration,
+                "executable": str(executable_path),
+                "stdout_log": str(stdout_log),
+                "stderr_log": str(stderr_log),
+            })
+            return result
 
         try:
+            self.wait_for_agent_port(timeout_seconds)
             readiness = self.wait_until_ready(ready_timeout_seconds)
         except EngineBridgeError as error:
             self.stop()
@@ -267,8 +259,6 @@ class EngineBridge:
                 "stderr_log": str(stderr_log),
             }
         )
-        with self._lock:
-            self._launch_options = launch_options
         return result
 
     def disconnect(self) -> dict[str, Any]:
@@ -316,11 +306,60 @@ class EngineBridge:
             extra_args=launch_options.extra_args,
             timeout_seconds=launch_options.timeout_seconds,
             ready_timeout_seconds=launch_options.ready_timeout_seconds,
+            wait_for_ready=launch_options.wait_for_ready,
         )
 
     def status(self) -> dict[str, Any]:
         with self._lock:
             return self._status_locked()
+
+    def wait_for_agent_port(
+        self,
+        timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SECONDS,
+    ) -> dict[str, Any]:
+        """Attach after the launched process opens its command transport."""
+
+        if timeout_seconds <= 0:
+            raise EngineBridgeError("connect timeout must be greater than zero")
+        with self._lock:
+            process = self._process
+            if self._socket is not None:
+                return self._status_locked()
+            if process is None:
+                raise EngineBridgeError("no MCP-launched process is waiting for its agent port")
+            launch_options = self._launch_options
+            host, port = self._host, self._port
+
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                self._clear_process()
+                logs = ""
+                if launch_options is not None:
+                    logs = f"; logs: stdout={launch_options.stdout_log}, stderr={launch_options.stderr_log}"
+                raise EngineBridgeError(f"engine exited during startup with code {process.returncode}{logs}")
+            try:
+                return self.connect(host, port, timeout_seconds=min(0.5, max(0.1, deadline - time.monotonic())))
+            except EngineBridgeError:
+                time.sleep(0.1)
+
+        raise EngineBridgeError(
+            f"engine is still starting; agent port {port} did not open within "
+            f"{timeout_seconds:.1f} seconds. The process remains running."
+        )
+
+    def wait_until_ready_after_launch(
+        self,
+        connect_timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SECONDS,
+        ready_timeout_seconds: float = DEFAULT_READY_TIMEOUT_SECONDS,
+    ) -> dict[str, Any]:
+        """Connect to a launched engine, then wait for its first completed frame."""
+
+        self.wait_for_agent_port(connect_timeout_seconds)
+        readiness = self.wait_until_ready(ready_timeout_seconds)
+        result = self.status()
+        result.update(readiness)
+        return result
 
     def wait_until_ready(
         self,
@@ -333,8 +372,17 @@ class EngineBridge:
         started = time.monotonic()
         deadline = started + timeout_seconds
         last_result: dict[str, Any] | None = None
+        last_startup: dict[str, Any] | None = None
         while time.monotonic() < deadline:
             try:
+                last_startup = self._request({"op": "startup_status"})
+                phase = last_startup.get("phase")
+                if phase in {"failed", "cancelled", "rolled_back"}:
+                    diagnostic = last_startup.get("diagnostic") or phase
+                    raise EngineBridgeError(f"engine startup {phase}: {diagnostic}")
+                if phase != "ready":
+                    time.sleep(0.25)
+                    continue
                 result = self.execute(
                     "stats",
                     {"json": True},
@@ -353,15 +401,44 @@ class EngineBridge:
                         "ready_after_seconds": round(time.monotonic() - started, 3),
                     }
             except EngineBridgeError:
-                if not self.is_connected:
+                if (not self.is_connected or
+                        (last_startup is not None and last_startup.get("phase") in
+                         {"failed", "cancelled", "rolled_back"})):
                     raise
             time.sleep(0.25)
 
         status = last_result.get("status") if last_result else "no response"
+        progress = ""
+        if last_startup is not None:
+            phase = last_startup.get("phase", "unknown")
+            label = last_startup.get("display_label", "")
+            assets = last_startup.get("assets", {})
+            progress = (
+                f"; startup phase={phase} ({label}), asset operations="
+                f"{assets.get('operations_succeeded', 0)} succeeded/"
+                f"{assets.get('operations_active', 0)} active/"
+                f"{assets.get('operations_failed', 0)} failed"
+            )
         raise EngineBridgeError(
             f"engine port opened but no completed frame was published within "
-            f"{timeout_seconds:.1f} seconds (last stats status: {status})"
+            f"{timeout_seconds:.1f} seconds (last stats status: {status}{progress})"
         )
+
+    def startup_status(self) -> dict[str, Any]:
+        """Read startup progress without sending work to the game thread."""
+
+        with self._lock:
+            connected = self._socket is not None
+            process = self._process
+        if not connected and process is not None and process.poll() is None:
+            try:
+                self.wait_for_agent_port(timeout_seconds=0.5)
+            except EngineBridgeError:
+                return {"status": "starting", "phase": "waiting_for_agent_port",
+                        "engine": self.status()}
+        if not self.is_connected:
+            return {"status": "disconnected", "engine": self.status()}
+        return self._request({"op": "startup_status"})
 
     @property
     def is_connected(self) -> bool:
@@ -484,6 +561,10 @@ class EngineBridge:
             "process_running": process is not None and process.poll() is None,
             "ready": self._ready_frame is not None,
             "ready_frame": self._ready_frame,
+            "startup_state": ("ready" if self._ready_frame is not None else
+                              "connected" if self._socket is not None else
+                              "starting" if process is not None and process.poll() is None else
+                              "stopped"),
             "catalog_identity": dict(self._catalog_identity),
         }
 
@@ -496,7 +577,7 @@ class EngineBridge:
             return {"compatibility": "unknown", "reason": "endpoint does not report catalog identity"}
         if response.get("status") != "success" or not isinstance(response.get("definition_hash"), str):
             return {"compatibility": "unknown", "reason": "endpoint predates identity support"}
-        catalog_path = REPOSITORY_ROOT / "mcp" / "engine_commands.generated.json"
+        catalog_path = REPOSITORY_ROOT / "mcp" / "command" / "index.json"
         try:
             catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):

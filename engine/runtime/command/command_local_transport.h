@@ -3,10 +3,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
-#include "command/command_types.h"
+#include "command/command_agent_endpoint.h"
 
 namespace kpengine::runtime::command
 {
@@ -20,10 +21,11 @@ namespace kpengine::runtime::command
         std::size_t queue_capacity = 128U;
         std::size_t max_requests_per_tick = 32U;
         CommandCapability capabilities = CommandCapability::None;
+        CommandAgentEndpoint::StartupStatusProvider startup_status_provider;
     };
 
-    // Socket I/O never enters the command registry. Engine::GameTick() calls
-    // PumpGameThread(), which is the only handler-execution boundary.
+    // Socket I/O runs on a worker. Bootstrap metadata is read there; command
+    // handlers execute only when Engine::GameTick() calls PumpGameThread().
     class CommandLocalTransport final
     {
     public:

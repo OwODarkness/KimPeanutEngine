@@ -1,0 +1,72 @@
+{
+  "commands": [
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "width",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "height",
+          "required": true,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "Window"
+        ]
+      },
+      "description": "Resize the active window's client area",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/window/window_commands.commands.h::WindowResize",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "width": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "module": "window",
+      "name": "window.resize",
+      "provider": "RuntimeWindow",
+      "source": {
+        "line": 7,
+        "path": "engine/runtime/window/window_commands.commands.h"
+      },
+      "usage": "window.resize <width> <height>"
+    }
+  ],
+  "definition_hash": "31447b531b9f86b27a330cf887d1455f6c2c943ef8297739ad71e0d7b483043a",
+  "module": "window",
+  "schema_version": "2"
+}

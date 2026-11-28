@@ -16,7 +16,8 @@ The same declaration model supplies Runtime descriptors and MCP discovery/schema
 - Introduce a restricted declaration grammar and offline parser/exporters.
 - Reuse CommandDesc/CommandArgumentDesc and the existing registry, handlers,
   authorization, lanes, tokens and async completion semantics.
-- Generate one checked-in JSON artifact and build-local native binding helpers.
+- Generate a checked-in module index and one JSON shard per owning module, plus
+  build-local native binding helpers.
 - Keep provider lifetimes and application attachment in their existing owners.
 - No Runtime dependency on MCP, Editor, feature handlers, Clang or GPU APIs.
 - Distinguish static definitions, build inclusion, conditional registration and

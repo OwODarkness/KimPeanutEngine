@@ -1,0 +1,144 @@
+{
+  "commands": [
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [],
+          "name": "affect_sky",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [],
+          "name": "density",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "reference_height",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "height_falloff",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "max_distance",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "red",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "green",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "blue",
+          "required": true,
+          "type": "float"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Set raster exponential height fog",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render_settings_commands.commands.h::HeightFogSettings",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "affect_sky": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "blue": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "density": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "green": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "height_falloff": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "max_distance": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "red": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "reference_height": {
+            "type": "number",
+            "x-command-type": "float"
+          }
+        },
+        "required": [
+          "enabled",
+          "affect_sky",
+          "density",
+          "reference_height",
+          "height_falloff",
+          "max_distance",
+          "red",
+          "green",
+          "blue"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.height_fog_settings",
+      "provider": "RenderSettings",
+      "source": {
+        "line": 7,
+        "path": "engine/runtime/render_settings_commands.commands.h"
+      },
+      "usage": "render.height_fog_settings <enabled> <affect_sky> <density> <reference_height> <height_falloff> <max_distance> <red> <green> <blue>"
+    }
+  ],
+  "definition_hash": "1eef03538eeaf54cf4bec71c6d40cd1580228e96b5b0c9ed02c8111a4e0e826b",
+  "module": "render",
+  "schema_version": "2"
+}

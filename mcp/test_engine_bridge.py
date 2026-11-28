@@ -29,7 +29,9 @@ class EngineBridgeContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "mcp").mkdir()
-            (root / "mcp" / "engine_commands.generated.json").write_text(
+            catalog_dir = root / "mcp" / "command"
+            catalog_dir.mkdir()
+            (catalog_dir / "index.json").write_text(
                 json.dumps({"definition_hash": "catalog-hash"}), encoding="utf-8")
             bridge = EngineBridge()
             with patch.object(engine_bridge, "REPOSITORY_ROOT", root), \

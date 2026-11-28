@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-GENERATOR_VERSION = "1"
-SCHEMA_VERSION = "1"
+GENERATOR_VERSION = "2"
+SCHEMA_VERSION = "2"
 COMMAND_SUFFIX = ".commands.h"
 EXCLUDED_PARTS = {"test", "tests", "third_party", "build", "save"}
 VALUE_TYPES = {
@@ -527,6 +527,7 @@ def _command_json(command: Command) -> dict[str, Any]:
     return {
         "id": f"{command.source}::{command.declaration_id}",
         "name": command.name,
+        "module": _command_module(command.source),
         "provider": command.provider,
         "description": command.description,
         "category": command.category,
@@ -539,6 +540,24 @@ def _command_json(command: Command) -> dict[str, Any]:
         "conditions": command.conditions,
         "source": {"path": command.source, "line": command.line},
     }
+
+
+def _command_module(source: str) -> str:
+    """Return the source-owning engine module for a declared command."""
+    parts = Path(source).parts
+    if len(parts) >= 3 and parts[0] == "engine":
+        if parts[1] == "module":
+            return parts[2]
+        if parts[1] == "runtime":
+            if len(parts) >= 4:
+                return parts[2]
+            filename = parts[2]
+            if filename.startswith("render_"):
+                return "render"
+            if filename.startswith("runtime_"):
+                return "runtime"
+            return filename.removesuffix(COMMAND_SUFFIX)
+    return "editor" if len(parts) >= 2 and parts[:2] == ("engine", "editor") else "engine"
 
 
 def canonical_catalog(commands: list[Command], source_root: Path) -> dict[str, Any]:
@@ -649,6 +668,32 @@ def _safe_output(cpp_root: Path, source: str) -> Path:
     return cpp_root / relative.parent / name
 
 
+def _catalog_outputs(catalog: dict[str, Any]) -> dict[str, bytes]:
+    commands_by_module: dict[str, list[dict[str, Any]]] = {}
+    for command in catalog["commands"]:
+        commands_by_module.setdefault(command["module"], []).append(command)
+    outputs: dict[str, bytes] = {}
+    modules = []
+    for module, commands in sorted(commands_by_module.items()):
+        semantic = [{key: value for key, value in command.items() if key != "source"}
+                    for command in commands]
+        module_hash = hashlib.sha256(json.dumps(
+            semantic, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")).hexdigest()
+        shard = {"schema_version": SCHEMA_VERSION, "module": module,
+                 "definition_hash": module_hash, "commands": commands}
+        shard_bytes = (json.dumps(shard, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        relative_path = f"{module}.json"
+        outputs[relative_path] = shard_bytes
+        modules.append({"name": module, "path": relative_path,
+                        "sha256": hashlib.sha256(shard_bytes).hexdigest(),
+                        "command_count": len(commands), "definition_hash": module_hash})
+    index = {key: value for key, value in catalog.items() if key != "commands"}
+    index.update({"catalog_schema": "module-shards-v1", "modules": modules})
+    outputs["index.json"] = (json.dumps(index, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    return outputs
+
+
 def generate(source_root: Path, cpp_root: Path, catalog_path: Path) -> dict[str, Any]:
     headers = discover_headers(source_root)
     commands_by_header: dict[str, list[Command]] = {}
@@ -680,13 +725,36 @@ def generate(source_root: Path, cpp_root: Path, catalog_path: Path) -> dict[str,
     for source, commands in commands_by_header.items():
         _write_if_changed(_safe_output(cpp_root, source), generated_header(commands, source, catalog["definition_hash"]).encode("utf-8"))
     _write_if_changed(hash_header, hash_text.encode("utf-8"))
-    catalog_bytes = (json.dumps(catalog, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    _write_if_changed(catalog_path, catalog_bytes)
+    catalog_path.parent.mkdir(parents=True, exist_ok=True)
+    catalog_outputs = _catalog_outputs(catalog)
+    index_path = catalog_path.parent / "index.json"
+    previous_shards: set[str] = set()
+    if index_path.exists():
+        try:
+            previous_index = json.loads(index_path.read_text(encoding="utf-8"))
+            previous_shards = {item["path"] for item in previous_index.get("modules", [])
+                               if isinstance(item, dict) and isinstance(item.get("path"), str)}
+        except (OSError, json.JSONDecodeError):
+            previous_shards = set()
+    for relative_path, data in catalog_outputs.items():
+        if relative_path != "index.json":
+            _write_if_changed(catalog_path.parent / relative_path, data)
+    _write_if_changed(index_path, catalog_outputs["index.json"])
+    current_shards = set(catalog_outputs) - {"index.json"}
+    for stale_name in previous_shards - current_shards:
+        if Path(stale_name).name == stale_name:
+            (catalog_path.parent / stale_name).unlink(missing_ok=True)
     output_paths = [path.relative_to(cpp_root).as_posix() for path in generated_files]
     output_paths.append(hash_header.relative_to(cpp_root).as_posix())
     _write_if_changed(manifest_path, (json.dumps({"outputs": sorted(output_paths)}, indent=2) + "\n").encode("utf-8"))
+    current_outputs = set(output_paths)
+    if catalog_path.parent.resolve().is_relative_to(cpp_root.resolve()):
+        current_outputs.update(
+            (catalog_path.parent / relative_path).relative_to(cpp_root).as_posix()
+            for relative_path in catalog_outputs
+        )
     for stale in old_outputs:
-        if stale not in generated_files and stale != hash_header:
+        if stale.relative_to(cpp_root).as_posix() not in current_outputs:
             stale.unlink(missing_ok=True)
     return catalog
 
@@ -694,11 +762,14 @@ def generate(source_root: Path, cpp_root: Path, catalog_path: Path) -> dict[str,
 def check_catalog(source_root: Path, catalog_path: Path) -> dict[str, Any]:
     headers = discover_headers(source_root)
     commands = [command for path in headers for command in parse_header(path, source_root)]
-    expected = (json.dumps(canonical_catalog(commands, source_root), ensure_ascii=False,
-                            indent=2, sort_keys=True) + "\n").encode("utf-8")
-    if not catalog_path.exists() or catalog_path.read_bytes() != expected:
-        raise CatalogError(f"catalog is stale: run generate_catalog.py --generate --catalog {catalog_path}")
-    return json.loads(expected)
+    catalog = canonical_catalog(commands, source_root)
+    expected_outputs = _catalog_outputs(catalog)
+    for relative_path, expected in expected_outputs.items():
+        path = catalog_path.parent / relative_path
+        if not path.exists() or path.read_bytes() != expected:
+            raise CatalogError(f"catalog is stale: run generate_catalog.py --generate --catalog {catalog_path}")
+    actual = json.loads((catalog_path.parent / "index.json").read_text(encoding="utf-8"))
+    return {**actual, "commands": catalog["commands"]}
 
 
 def audit_sources(source_root: Path, declarations: list[Command]) -> dict[str, Any]:
@@ -744,7 +815,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("--audit", action="store_true")
     args = parser.parse_args(argv)
     source_root = args.source_root.resolve()
-    catalog_path = (args.catalog or source_root / "mcp" / "engine_commands.generated.json").resolve()
+    catalog_path = (args.catalog or source_root / "mcp" / "command" / "index.json").resolve()
     try:
         headers = discover_headers(source_root)
         commands = [command for path in headers for command in parse_header(path, source_root)]

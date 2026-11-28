@@ -31,13 +31,20 @@ of these explicit workflows:
 
 1. Call `launch_engine(mode="scene3d")` to start
    `build/Debug/KimPeanutEngine.exe` with Vulkan,
-   `level/sponza.level`, and port `37373`. Select another
+   `level/sponza.level`, and port `37373`. It returns the process ID and
+   `startup_state="starting"` as soon as the process is created. Select another
    registered application id such as `audio-player`, `tts`, `live2d-viewer`,
    `terrain-viewer`, `panel-viewer`, or `signal-lab` with the `mode` argument.
    The scene3d mode defaults to `level/sponza.level`; the
    `startup_level` option is scene3d-only and is omitted for standalone modes.
-   It waits for the first completed frame; the port timeout and
-   level-readiness timeout are separate and configurable.
+   Call `wait_engine_ready()` before sending commands. It waits for the agent
+   port and first completed frame; both timeouts are configurable. A readiness
+   timeout leaves a still-running process available for another wait or stop.
+   Use `engine_startup_status()` to inspect the current startup phase and asset
+   operation counts while it loads. The transport answers this and other
+   read-only bootstrap queries on its worker; command handlers remain on
+   `Engine::GameTick`. Pass `wait_for_ready=True` to make `launch_engine` block
+   for readiness.
    The default `build_configuration="Debug"` is for development and
    correctness checks. Select `"RelWithDebInfo"` for performance measurements
    or when showing the engine to a user. The launch result includes stdout and
@@ -80,16 +87,18 @@ tool accepts a view string and lets the Runtime's current schema validate it,
 then waits for its asynchronous request and returns the terminal result with
 `data.output_path`.
 
-`launch_engine` reports `ready_frame` and `ready_after_seconds`. Its default
-`connect_timeout_seconds` is 30 seconds for opening the port, while its
-default `ready_timeout_seconds` is 120 seconds for level loading and the first
-completed frame. Increase the latter for larger scenes.
+Use `search_engine_commands(module="render")` to constrain offline discovery to
+one owner shard. `launch_engine` returns promptly with `process_id` and
+`startup_state`; `wait_engine_ready` reports `ready_frame` and
+`ready_after_seconds`. Its default connection wait is 60 seconds, and its
+default first-frame wait is 120 seconds. Increase those bounds for larger
+scenes; a timed-out wait does not terminate a still-running process.
 
 Read the [`command_catalog.json`](command_catalog.json) resource for the
 transport contract, launch defaults, supported workflows, and safety rules.
-Its tool list describes bridge operations; `engine_commands.generated.json`
-contains offline static metadata while `list_engine_commands` describes the
-connected Runtime session.
+Its tool list describes bridge operations; [`command/index.json`](command/index.json)
+indexes offline static metadata shards in the same directory, while
+`list_engine_commands` describes the connected Runtime session.
 
 ## Safety and ownership
 

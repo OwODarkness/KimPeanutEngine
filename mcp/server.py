@@ -32,6 +32,7 @@ try:
         DEFAULT_PORT,
         DEFAULT_READY_TIMEOUT_SECONDS,
         EngineBridge,
+        EngineBridgeError,
     )
 except ImportError:
     from engine_bridge import (  # type: ignore[no-redef]
@@ -42,19 +43,21 @@ except ImportError:
         DEFAULT_PORT,
         DEFAULT_READY_TIMEOUT_SECONDS,
         EngineBridge,
+        EngineBridgeError,
     )
 
 
 LOGGER = logging.getLogger("kimpeanut-engine-mcp")
 CATALOG_PATH = Path(__file__).with_name("command_catalog.json")
-ENGINE_COMMANDS_PATH = Path(__file__).with_name("engine_commands.generated.json")
+ENGINE_COMMANDS_PATH = Path(__file__).with_name("command") / "index.json"
 
 mcp = MCPServer(
     "KimPeanutEngine",
     version="0.1.0",
     instructions=(
         "Use launch_engine to start the Debug Vulkan runtime for development "
-        "and correctness checks, or select RelWithDebInfo for performance "
+        "and correctness checks, then wait_engine_ready before commands when "
+        "startup_state is starting. Select RelWithDebInfo for performance "
         "measurements and user demos. Use connect_engine when the EXE is "
         "already running with --agent-port. "
         "Use gpu_stats, cpu_stats, and stats for completed-frame performance "
@@ -100,10 +103,11 @@ def search_engine_commands(
     mode: str | None = None,
     limit: int = 25,
     cursor: str | None = None,
+    module: str | None = None,
 ) -> dict[str, Any]:
     """Search the offline generated native command catalog."""
 
-    return command_catalog_reader.search(query, provider, mode, limit, cursor)
+    return command_catalog_reader.search(query, provider, mode, limit, cursor, module)
 
 
 @mcp.tool()
@@ -124,8 +128,9 @@ def launch_engine(
     extra_args: list[str] | None = None,
     connect_timeout_seconds: float = 30.0,
     ready_timeout_seconds: float = DEFAULT_READY_TIMEOUT_SECONDS,
+    wait_for_ready: bool = False,
 ) -> dict[str, Any]:
-    """Launch and connect to KimPeanutEngine.
+    """Start KimPeanutEngine quickly; optionally wait for runtime readiness.
 
     The default launches build/Debug/KimPeanutEngine.exe in scene3d mode with
     Vulkan, level/sponza.level, and loopback agent port 37373. Use
@@ -134,23 +139,30 @@ def launch_engine(
     a registered application id such as audio-player, tts,
     live2d-viewer, or terrain-viewer. startup_level defaults to the checked-in
     fixture for scene3d and is omitted for standalone modes. The connection
-    timeout only waits for the port; ready_timeout_seconds separately waits for
-    the first completed frame, which accounts for level-loading cost. Use
-    executable only when the built EXE is in another location. Extra arguments
-    are passed as argv values without a shell.
+    By default this returns as soon as the process starts; call
+    wait_engine_ready() before issuing commands. Set wait_for_ready=True to use
+    a blocking launch. The timeouts bound agent-port connection and the first
+    completed frame separately. Use executable only when the built EXE is in
+    another location. Extra arguments are passed as argv values without a
+    shell.
     """
 
-    return bridge.launch(
-        mode=mode,
-        build_configuration=build_configuration,
-        graphics_api=graphics_api,
-        startup_level=startup_level,
-        port=agent_port,
-        executable=executable,
-        extra_args=extra_args,
-        timeout_seconds=connect_timeout_seconds,
-        ready_timeout_seconds=ready_timeout_seconds,
-    )
+    try:
+        return bridge.launch(
+            mode=mode,
+            build_configuration=build_configuration,
+            graphics_api=graphics_api,
+            startup_level=startup_level,
+            port=agent_port,
+            executable=executable,
+            extra_args=extra_args,
+            timeout_seconds=connect_timeout_seconds,
+            ready_timeout_seconds=ready_timeout_seconds,
+            wait_for_ready=wait_for_ready,
+        )
+    except EngineBridgeError as error:
+        LOGGER.error("Engine launch failed: %s", error)
+        return {"status": "error", "error": str(error), "engine": bridge.status()}
 
 
 @mcp.tool()
@@ -176,6 +188,35 @@ def engine_status() -> dict[str, Any]:
 
 
 @mcp.tool()
+def engine_startup_status() -> dict[str, Any]:
+    """Read startup phase and asset-loading progress without blocking GameTick."""
+
+    return bridge.startup_status()
+
+
+@mcp.tool()
+def wait_engine_ready(
+    connect_timeout_seconds: float = 60.0,
+    ready_timeout_seconds: float = DEFAULT_READY_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Connect to an MCP-launched engine and wait for its first completed frame."""
+
+    try:
+        return bridge.wait_until_ready_after_launch(
+            connect_timeout_seconds=connect_timeout_seconds,
+            ready_timeout_seconds=ready_timeout_seconds,
+        )
+    except EngineBridgeError as error:
+        LOGGER.error("Engine readiness wait: %s", error)
+        engine = bridge.status()
+        return {
+            "status": "starting" if engine["process_running"] else "error",
+            "error": str(error),
+            "engine": engine,
+        }
+
+
+@mcp.tool()
 def disconnect_engine() -> dict[str, Any]:
     """Disconnect from the engine without stopping it."""
 
@@ -186,14 +227,22 @@ def disconnect_engine() -> dict[str, Any]:
 def stop_engine() -> dict[str, Any]:
     """Stop only an engine process launched by this MCP server."""
 
-    return bridge.stop()
+    try:
+        return bridge.stop()
+    except EngineBridgeError as error:
+        LOGGER.error("Engine shutdown failed: %s", error)
+        return {"status": "error", "error": str(error), "engine": bridge.status()}
 
 
 @mcp.tool()
 def restart_engine() -> dict[str, Any]:
     """Restart the engine using the same launch settings from launch_engine."""
 
-    return bridge.restart()
+    try:
+        return bridge.restart()
+    except EngineBridgeError as error:
+        LOGGER.error("Engine restart failed: %s", error)
+        return {"status": "error", "error": str(error), "engine": bridge.status()}
 
 
 @mcp.tool()

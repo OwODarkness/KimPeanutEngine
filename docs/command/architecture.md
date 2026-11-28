@@ -35,7 +35,7 @@ still passes capability checks.
 
 Provider-owned macro declarations feed a restricted offline parser and one
 canonical metadata model. It generates existing CommandDesc construction helpers
-per owner and a persistent JSON catalog for agents/MCP. Native callbacks, token
+per owner and a persistent index plus module JSON shards for agents/MCP. Native callbacks, token
 lifetime, provider attachment, scheduling and permissions stay with their current
 owners. Macro parsing never bootstraps the registry or invokes a handler.
 

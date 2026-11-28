@@ -1,0 +1,130 @@
+{
+  "catalog_schema": "module-shards-v1",
+  "coverage": {
+    "audit_scope": "CommandRegistry/CommandDesc source-shape scan; not C++ reachability analysis",
+    "conditional_definitions": 49,
+    "dynamic_exclusions": [
+      "Lua-defined commands",
+      "runtime-created plugin commands"
+    ],
+    "static_definitions": 54,
+    "status": "incomplete",
+    "unresolved_site_count": 4,
+    "unresolved_sites": [
+      {
+        "generated_bindings": 0,
+        "kind": "possible native registration not migrated",
+        "path": "engine/editor/ui/editor_panel_command_provider.cpp",
+        "registration_calls": 4
+      },
+      {
+        "generated_bindings": 0,
+        "kind": "possible native registration not migrated",
+        "path": "engine/editor/ui/editor_workspace_command_provider.cpp",
+        "registration_calls": 1
+      },
+      {
+        "generated_bindings": 0,
+        "kind": "possible native registration not migrated",
+        "path": "engine/module/panel/panel_command_provider.cpp",
+        "registration_calls": 3
+      },
+      {
+        "generated_bindings": 0,
+        "kind": "possible native registration not migrated",
+        "path": "engine/module/terrain/tools/terrain_viewer_host.cpp",
+        "registration_calls": 6
+      }
+    ]
+  },
+  "definition_hash": "eea2e3375d3a4eb9d5a052da633f8c7e01cc44d27847d850090bce68d57f2dfa",
+  "generator_version": "2",
+  "input_fingerprint": "c3c467285fcb3e12cc154bd5ca2f2a06edd6ecf1f409d10c48823c266b44985a",
+  "modules": [
+    {
+      "command_count": 18,
+      "definition_hash": "404598954d4d073cac5fabb980bd90fb11140e464099a9d4c30171c70857d1a5",
+      "name": "audio",
+      "path": "audio.json",
+      "sha256": "e77008a738193247a81aadc2638ec38c6d9627c70a9c28aa2d579234cfb49868"
+    },
+    {
+      "command_count": 2,
+      "definition_hash": "ddaef261240c51e0f1b6829b92b8747ddea9b58cf587c59ff907cd10d19fb8d8",
+      "name": "command",
+      "path": "command.json",
+      "sha256": "c9f0a756cb2c05b704c2274953b3016c55f1514e49922755ce20e88d93f2aba5"
+    },
+    {
+      "command_count": 2,
+      "definition_hash": "016b80d6b4328c0a9f9d644c002dabf4885864805a2d928c158ae1d3a96d33ba",
+      "name": "editor",
+      "path": "editor.json",
+      "sha256": "a0098ffadc1825764c2ef9eafdcbcda6253e020f7e5d0aff2ee1db99d5ddf72e"
+    },
+    {
+      "command_count": 3,
+      "definition_hash": "e3e94c61ca5738124c91ccddf1c8d7655f63549868fb59658f4c3022b637465c",
+      "name": "gameplay_command",
+      "path": "gameplay_command.json",
+      "sha256": "b085572ea9c34a91aee4afe0e25513184948e177bacbdad8caa00ae042ada8cf"
+    },
+    {
+      "command_count": 1,
+      "definition_hash": "dd6baa0fb404d0b413543636cffda8b5bc19a5a4efb1887605736ec016449edb",
+      "name": "live2d",
+      "path": "live2d.json",
+      "sha256": "fc5897cf88ac70ad8e62545bbaba93c8f057d7c90e7118d90c7e0f5c439e1ea3"
+    },
+    {
+      "command_count": 1,
+      "definition_hash": "1eef03538eeaf54cf4bec71c6d40cd1580228e96b5b0c9ed02c8111a4e0e826b",
+      "name": "render",
+      "path": "render.json",
+      "sha256": "faa15910fc69d2c06ce905d4cbadd6e8262f94324f2b34cf06fcabba95b580bf"
+    },
+    {
+      "command_count": 6,
+      "definition_hash": "57775bb6813096efc9d596f138acf8dc15c07dd5e60d629647a054a80c16acec",
+      "name": "runtime",
+      "path": "runtime.json",
+      "sha256": "98fbba3df5586402f0571ef9d19affeb235451fc3a9330663e7eccde1905730e"
+    },
+    {
+      "command_count": 2,
+      "definition_hash": "977a1cc5a6e74577b547c689dc1df5d3860a0f5a0923914c3a9df9c6bf4e3833",
+      "name": "screenshot",
+      "path": "screenshot.json",
+      "sha256": "0049cf3b0182f6aa27debe22cb3bfe28a3d9f2eb8960e9055265038a41b13b4f"
+    },
+    {
+      "command_count": 7,
+      "definition_hash": "4debb478328f54442507a53fd8965d93978c89a15453a393f139bf4c33dbb7aa",
+      "name": "signal",
+      "path": "signal.json",
+      "sha256": "1a45a4d49dec2534ca9b739421fd00bf2d50c506b96a741ab691db9b4c2a3819"
+    },
+    {
+      "command_count": 3,
+      "definition_hash": "648fbf47b44809a1252627cc6c898dcb65ee4529dda38d83b591619bdb73c31e",
+      "name": "stats",
+      "path": "stats.json",
+      "sha256": "4f59aa47c59861318448549990b50877170fb44d9763883e4e77d18b16d098df"
+    },
+    {
+      "command_count": 8,
+      "definition_hash": "d84b19b412cf43f98f0b8d33e1f2830ac16794ca63da43a558552b4f46c40db2",
+      "name": "tts",
+      "path": "tts.json",
+      "sha256": "79a0ceb53eeb6cd9b0b8e199142a34f9777733e303bfd2d1b8b455a21ca3c885"
+    },
+    {
+      "command_count": 1,
+      "definition_hash": "31447b531b9f86b27a330cf887d1455f6c2c943ef8297739ad71e0d7b483043a",
+      "name": "window",
+      "path": "window.json",
+      "sha256": "24e05be5020d85cd8cd8c7fc9a6dd059df2df97286fc486bb09fecca4c4f7150"
+    }
+  ],
+  "schema_version": "2"
+}

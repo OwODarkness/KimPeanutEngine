@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -64,7 +65,9 @@ namespace kpengine::runtime::command
         struct Outgoing { uint64_t id = 0; std::string line; };
 
         State(CommandRegistry &registry, LocalCommandTransportConfig initial_config)
-            : endpoint(registry, initial_config.capabilities), config(std::move(initial_config)) {}
+            : endpoint(registry, initial_config.capabilities,
+                       initial_config.startup_status_provider),
+              config(std::move(initial_config)) {}
 
         void Run();
         void ServeClient(SOCKET client);
@@ -252,6 +255,12 @@ namespace kpengine::runtime::command
                 if (line.size() > config.max_request_bytes)
                 {
                     if (!SendLine(client, MakeTransportError("request exceeds maximum size"))) return;
+                    continue;
+                }
+                if (const std::optional<std::string> response =
+                        endpoint.HandleBootstrapJsonLine(line))
+                {
+                    if (!SendLine(client, *response)) return;
                     continue;
                 }
                 uint64_t id = 0;

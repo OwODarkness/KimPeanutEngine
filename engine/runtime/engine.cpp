@@ -56,6 +56,49 @@ namespace kpengine
             bool active_ = true;
         };
 
+        const char *StartupPhaseName(const StartupPhase phase) noexcept
+        {
+            switch (phase)
+            {
+            case StartupPhase::Cold: return "cold";
+            case StartupPhase::PresentationStarting: return "presentation_starting";
+            case StartupPhase::PresentationReady: return "presentation_ready";
+            case StartupPhase::LoadingAssets: return "loading_assets";
+            case StartupPhase::PreparingCpuArtifacts: return "preparing_cpu_artifacts";
+            case StartupPhase::PromotingSceneRenderer: return "promoting_scene_renderer";
+            case StartupPhase::InstantiatingLevel: return "instantiating_level";
+            case StartupPhase::ActivatingApplicationPresentation: return "activating_presentation";
+            case StartupPhase::Ready: return "ready";
+            case StartupPhase::Closing: return "closing";
+            case StartupPhase::Failed: return "failed";
+            case StartupPhase::Cancelled: return "cancelled";
+            case StartupPhase::RolledBack: return "rolled_back";
+            }
+            return "unknown";
+        }
+
+        command::CommandAgentStartupStatus ToCommandAgentStartupStatus(
+            const StartupSnapshot &snapshot)
+        {
+            command::CommandAgentStartupStatus result;
+            result.phase = StartupPhaseName(snapshot.phase);
+            result.display_label = snapshot.display_label;
+            result.diagnostic = snapshot.diagnostic;
+            result.completed_units = snapshot.progress.completed_units;
+            result.total_units = snapshot.progress.total_units;
+            result.total_known = snapshot.progress.total_known;
+            result.fraction = snapshot.progress.fraction;
+            if (snapshot.asset.has_value())
+            {
+                const asset::AssetLoadSummary &summary = snapshot.asset->summary;
+                result.asset_operations_started = summary.operations_started;
+                result.asset_operations_active = summary.operations_active;
+                result.asset_operations_succeeded = summary.operations_succeeded;
+                result.asset_operations_failed = summary.operations_failed;
+            }
+            return result;
+        }
+
         constexpr float fps_alpha = 0.1f;
 
         Engine::Engine() = default;
@@ -233,16 +276,18 @@ namespace kpengine
 
             InitializeModules();
 
+            // Open a bootstrap-safe registry before render and asset startup.
+            global_runtime_context.game_thread_id_ = std::this_thread::get_id();
+            global_runtime_context.InitializeCommandServices();
+            StartCommandTransport();
+
             if (IsStandaloneViewerMode())
             {
-                global_runtime_context.game_thread_id_ = std::this_thread::get_id();
                 // The viewer serves Runtime commands without scene services: it
                 // owns its own window and backend, so only the registry is
                 // created here and AreSceneServicesInitialized stays false.
                 // Started before the render thread so the port is already
                 // listening by the time the first frame is produced.
-                global_runtime_context.InitializeCommandServices();
-                StartCommandTransport();
                 {
                     std::lock_guard<std::mutex> lock(render_start_mutex_);
                     is_render_thread_loaded_ = false;
@@ -301,7 +346,6 @@ namespace kpengine
             // [thread model] Main OS thread = game thread. The render thread is spawned
             // below; it creates the window/context itself (RenderThreadFunc) so the GPU
             // context lives on the render thread.
-            global_runtime_context.game_thread_id_ = std::this_thread::get_id();
             {
                 std::lock_guard<std::mutex> lock(render_start_mutex_);
                 is_render_thread_loaded_ = false;
@@ -365,6 +409,37 @@ namespace kpengine
                 startup_coordinator_.Fail(reflection_result.diagnostic);
                 throw std::runtime_error("Runtime reflection startup failed: " +
                                          reflection_result.diagnostic);
+            }
+
+            command::CommandRegistry *const registry =
+                global_runtime_context.GetCommandRegistry();
+            if (registry != nullptr && global_runtime_context.render_system_ != nullptr)
+            {
+                auto registration = RegisterPerformanceStatsCommands(
+                    *registry,
+                    [this]
+                    {
+                        const render::RenderSystem::RenderSystemMetrics metrics =
+                            global_runtime_context.render_system_->GetPublishedMetrics();
+                        const FrameLoopMetrics frame = GetFrameLoopMetrics();
+                        return PerformanceStatsSnapshot{
+                            metrics.profile,
+                            {frame.frame_total_ms, frame.game_wait_ms, frame.render_work_ms,
+                             frame.frame_pacing_ms, frame.game_tick_work_ms,
+                             frame.game_tick_pacing_ms},
+                            metrics.triangle_count,
+                            metrics.gpu_usage_percent};
+                    });
+                if (!registration.IsSuccess())
+                {
+                    KP_LOG("EngineLog", LOG_LEVEL_ERROR,
+                           "Could not register performance stats commands: %s",
+                           registration.diagnostic.c_str());
+                }
+                else
+                {
+                    performance_stats_commands_ = std::move(registration);
+                }
             }
 
             startup_coordinator_.SetPhase(StartupPhase::LoadingAssets,
@@ -491,37 +566,6 @@ namespace kpengine
                 throw std::runtime_error("Runtime startup failed: " + startup_result.diagnostic);
             }
 
-            command::CommandRegistry *const registry =
-                global_runtime_context.GetCommandRegistry();
-            if (registry != nullptr && global_runtime_context.render_system_ != nullptr)
-            {
-                auto registration = RegisterPerformanceStatsCommands(
-                    *registry,
-                    [this]
-                    {
-                        const render::RenderSystem::RenderSystemMetrics metrics =
-                            global_runtime_context.render_system_->GetPublishedMetrics();
-                        const FrameLoopMetrics frame = GetFrameLoopMetrics();
-                        return PerformanceStatsSnapshot{
-                            metrics.profile,
-                            {frame.frame_total_ms, frame.game_wait_ms, frame.render_work_ms,
-                             frame.frame_pacing_ms, frame.game_tick_work_ms,
-                             frame.game_tick_pacing_ms},
-                            metrics.triangle_count,
-                            metrics.gpu_usage_percent};
-                    });
-                if (!registration.IsSuccess())
-                {
-                    KP_LOG("EngineLog", LOG_LEVEL_ERROR,
-                           "Could not register performance stats commands: %s",
-                           registration.diagnostic.c_str());
-                }
-                else
-                {
-                    performance_stats_commands_ = std::move(registration);
-                }
-            }
-
             if (!UsesHostPresentation() && application_host_ != nullptr)
             {
                 startup_coordinator_.SetPhase(
@@ -532,12 +576,6 @@ namespace kpengine
                     throw std::runtime_error(
                         "Application presentation activation failed: " + diagnostic);
             }
-
-            // Complete all game-thread work that may throw before publishing
-            // Commit. Once Commit is visible, the render thread may begin
-            // teardown independently, so no further RuntimeContext access is
-            // allowed on this thread during Initialize().
-            StartCommandTransport();
 
             PublishStartupDecision(StartupDecision::Commit);
             {
@@ -594,6 +632,11 @@ namespace kpengine
 
         void Engine::AbortStartupTransaction() noexcept
         {
+            if (command_transport_)
+            {
+                command_transport_->Stop();
+                command_transport_.reset();
+            }
             SealStartupObservation();
             EndStartupAccess();
             shutdown_requested_.store(true, std::memory_order_release);
@@ -783,6 +826,10 @@ namespace kpengine
                        "Local command transport was requested, but Runtime has no command registry");
                 return;
             }
+            command_transport_config_.startup_status_provider = [this]
+            {
+                return ToCommandAgentStartupStatus(GetStartupSnapshot());
+            };
             command_transport_ = std::make_unique<command::CommandLocalTransport>(
                 *registry, command_transport_config_);
             std::string diagnostic;
@@ -791,7 +838,7 @@ namespace kpengine
                 KP_LOG("EngineLog", LOG_LEVEL_ERROR,
                        "Local command transport did not start: %s", diagnostic.c_str());
                 command_transport_.reset();
-                return;
+                throw std::runtime_error("Local command transport startup failed: " + diagnostic);
             }
             KP_LOG("EngineLog", LOG_LEVEL_INFO,
                    "Local command transport listening on 127.0.0.1:%u",

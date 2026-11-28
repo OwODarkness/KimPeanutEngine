@@ -186,8 +186,8 @@ provider files remain unresolved. [Concrete plan](.plan/C9.md),
 - [ ] C9.7 focused acceptance and migrated-provider integration.
 
 **Done when:** macro declarations generate the native descriptor metadata and
-one persistent agent/MCP JSON catalog without running the engine or querying
-runtime command listing. Conditions and coverage remain explicit. Runtime
+an indexed set of per-module agent/MCP JSON shards without running the engine
+or querying runtime command listing. Conditions and coverage remain explicit. Runtime
 retains execution policy and actual availability. C8 remains a separate proposal.
 
 ## Deferred extensions

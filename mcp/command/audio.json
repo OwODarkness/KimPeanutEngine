@@ -1,0 +1,775 @@
+{
+  "commands": [
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Stop playback and clear the session queue",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState",
+        "Destructive"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioClear",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.clear",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 29,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.clear"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "path",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "subtitle",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Import a local WAV, MP3, or FLAC file; optionally attach an SRT, WebVTT, or LRC subtitle",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioImportFile",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "subtitle": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.import_file",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 7,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.import_file <path> [subtitle]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Queue supported audio files from one folder",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioImportFolder",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.import_folder",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 11,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.import_folder <path>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Loop only the selected track",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioLoop",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.loop",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 27,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.loop <enabled>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Mute or unmute selected-track output",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioMute",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.mute",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 26,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.mute <enabled>"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Select and play the next queued track",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioNext",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.next",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 19,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.next"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Pause the selected track",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioPause",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.pause",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 17,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.pause"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Start or resume the selected track",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioPlay",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.play",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 15,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.play"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Replay or select the previous queued track",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioPrevious",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.previous",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 20,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.previous"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Remove the selected item from the session queue",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioRemoveSelected",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.remove_selected",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 21,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.remove_selected"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "seconds",
+          "required": true,
+          "type": "float"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Seek the active buffered track in seconds",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioSeek",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "x-command-type": "float"
+          }
+        },
+        "required": [
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.seek",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 23,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.seek <seconds>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "track_id",
+          "required": true,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Select a queued track by stable queue ID",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioSelect",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "track_id": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          }
+        },
+        "required": [
+          "track_id"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.select",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 22,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.select <track_id>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Enable or disable queue shuffle",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioShuffle",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.shuffle",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 28,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.shuffle <enabled>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "value",
+          "required": true,
+          "type": "float"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Set playback speed from 0.5x to 2.0x",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioSpeed",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "number",
+            "x-command-type": "float"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.speed",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 24,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.speed <value>"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Read selected track, queue, and playback state",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioStatus",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.status",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 30,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.status"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Stop the selected track",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioStop",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.stop",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 18,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.stop"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Toggle play and pause for the selected track",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioToggle",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.toggle",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 16,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.toggle"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "value",
+          "required": true,
+          "type": "float"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Set selected-track volume from 0 to 1",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioVolume",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "number",
+            "x-command-type": "float"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.volume",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 25,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.volume <value>"
+    }
+  ],
+  "definition_hash": "404598954d4d073cac5fabb980bd90fb11140e464099a9d4c30171c70857d1a5",
+  "module": "audio",
+  "schema_version": "2"
+}

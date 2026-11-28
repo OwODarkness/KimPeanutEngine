@@ -2,7 +2,7 @@
 
 - **Command C9 offline catalog (2026-11-28; implementation in progress)** — A
   restricted macro parser generates native bindings and the persistent MCP
-  catalog; 54 definitions are migrated across Runtime, Editor UI sessions,
+  module index/shards; 54 definitions are migrated across Runtime, Editor UI sessions,
   Audio Player, Signal Lab, TTS and Live2D. Offline MCP search/describe and a
   compiled identity query are implemented. The audit still finds Editor Panel,
   Editor Workspace, Panel and Terrain providers, so coverage remains incomplete. →

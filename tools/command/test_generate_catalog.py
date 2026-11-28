@@ -75,15 +75,17 @@ class CatalogGeneratorTest(unittest.TestCase):
             source.parent.mkdir(parents=True)
             source.write_text(DECLARATION, encoding="utf-8")
             cpp = root / "generated"
-            catalog_path = root / "catalog.json"
+            catalog_path = root / "catalog" / "index.json"
 
             first = generate(root, cpp, catalog_path)
             generated = cpp / "engine" / "runtime" / "window.commands.generated.h"
             before = (generated.read_bytes(), generated.stat().st_mtime_ns,
-                      catalog_path.read_bytes(), catalog_path.stat().st_mtime_ns)
+                      (catalog_path.parent / "index.json").read_bytes(),
+                      (catalog_path.parent / "index.json").stat().st_mtime_ns)
             second = generate(root, cpp, catalog_path)
             after = (generated.read_bytes(), generated.stat().st_mtime_ns,
-                     catalog_path.read_bytes(), catalog_path.stat().st_mtime_ns)
+                     (catalog_path.parent / "index.json").read_bytes(),
+                     (catalog_path.parent / "index.json").stat().st_mtime_ns)
 
         self.assertEqual(first["definition_hash"], second["definition_hash"])
         self.assertEqual(before, after)

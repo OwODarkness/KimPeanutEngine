@@ -1,0 +1,327 @@
+{
+  "commands": [
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Cancel the selected speech job",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsCancel",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.cancel",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 17,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.cancel"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Delete the selected saved dialog",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsDelete",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.delete",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 27,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.delete"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Duplicate the selected saved dialog",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsDuplicate",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.duplicate",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 24,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.duplicate"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "basename",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Export the selected saved dialog as WAV",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsExport",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "basename": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "basename"
+        ],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.export",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 30,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.export <basename>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "text",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Queue speech for the configured voice",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsGenerate",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.generate",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 10,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.generate <text>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Import and own a local PCM16 WAV",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsImport",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.import",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 20,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.import <path>"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Inspect configured TTS connection and voice selection",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsSettings",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.settings",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 14,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.settings"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Read TTS job and playback state",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsStatus",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.status",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 7,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.status"
+    }
+  ],
+  "definition_hash": "d84b19b412cf43f98f0b8d33e1f2830ac16794ca63da43a558552b4f46c40db2",
+  "module": "tts",
+  "schema_version": "2"
+}

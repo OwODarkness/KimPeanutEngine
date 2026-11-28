@@ -19,13 +19,22 @@ file(GLOB_RECURSE KPENGINE_COMMAND_SCHEMA_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/runtime/*.commands.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/editor/*.commands.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/module/*.commands.h")
+file(GLOB KPENGINE_COMMAND_CATALOG_SHARDS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/mcp/command/*.json")
 file(GLOB_RECURSE KPENGINE_COMMAND_AUDIT_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cpp")
 set(KPENGINE_COMMAND_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(KPENGINE_COMMAND_GENERATED_OUTPUTS
     "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/engine_command_catalog_identity.generated.h"
     "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/engine_commands.generated.manifest.json"
-    "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/engine_commands.generated.json")
+    "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/catalog/index.json")
+foreach(_catalog_shard IN LISTS KPENGINE_COMMAND_CATALOG_SHARDS)
+    get_filename_component(_catalog_name "${_catalog_shard}" NAME)
+    if(NOT _catalog_name STREQUAL "index.json")
+        list(APPEND KPENGINE_COMMAND_GENERATED_OUTPUTS
+            "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/catalog/${_catalog_name}")
+    endif()
+endforeach()
 foreach(_schema_header IN LISTS KPENGINE_COMMAND_SCHEMA_HEADERS)
     file(RELATIVE_PATH _schema_relative "${CMAKE_CURRENT_SOURCE_DIR}" "${_schema_header}")
     string(REGEX REPLACE "\\.commands\\.h$" ".commands.generated.h" _generated_relative "${_schema_relative}")
@@ -39,7 +48,7 @@ add_custom_command(
         --generate
         --source-root "${CMAKE_CURRENT_SOURCE_DIR}"
         --cpp-dir "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}"
-        --catalog "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/engine_commands.generated.json"
+        --catalog "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/catalog/index.json"
     DEPENDS
         ${KPENGINE_COMMAND_AUDIT_SOURCES}
         ${KPENGINE_COMMAND_SCHEMA_HEADERS}

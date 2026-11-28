@@ -86,3 +86,20 @@ engine launch was performed. The audit is
 intentionally nonzero until all production native descriptor sites migrate;
 remaining sites are in Editor Panel, Editor Workspace, Panel and Terrain Viewer.
 Full C9 acceptance is still open.
+
+## Module shard layout update
+
+The user preferred module-owned command JSON files over one large catalog.
+Metadata ownership remains with source modules: nested Runtime and feature
+module directories map to their immediate owner; Runtime-root declarations map
+by their module prefix; Editor declarations map to `editor`. The generator now emits `mcp/command/index.json` plus one shard per
+module. The index carries the global definition hash, coverage and each shard's
+SHA-256/count; MCP verifies the manifest and shards, then builds its existing
+merged response. Offline search accepts a module filter. CMake tracks the index
+and checked-in module shard filenames as generated outputs.
+
+Regenerated 54 static definitions across 12 module shards;
+`generate_catalog.py --check` passes with definition hash
+`eea2e3375d3a4eb9d5a052da633f8c7e01cc44d27847d850090bce68d57f2dfa`.
+Python syntax compilation and `git diff --check` pass. Tests were not run. The
+four previously reported unresolved native provider sites remain unresolved.
