@@ -112,6 +112,7 @@ namespace kpengine::terrain
         // Terrain products are visible through the content catalogue, which
         // reads its model archive from content/.archive.
         const std::filesystem::path archive_root{GetContentArchiveDirectory()};
+        const std::filesystem::path asset_root{GetAssetDirectory()};
         const std::string source_path = "model/terrain/generated/default.kpt";
         result.logical_model_path = "model/terrain/generated/default";
         try
@@ -123,11 +124,10 @@ namespace kpengine::terrain
             if (mesh.vertices.empty() || mesh.indices.empty())
                 throw std::invalid_argument("cannot bake an empty heightfield mesh");
             TerrainMaterialSettings terrain_materials;
-            const std::filesystem::path settings_path =
-                std::filesystem::path{GetAssetDirectory()} /
-                    "terrain/material/mountain_basin.terrainmaterial.json";
+            const std::filesystem::path settings_path = asset_root /
+                "terrain/material/mountain_basin.terrainmaterial.json";
             std::string settings_diagnostic;
-            if (!LoadTerrainMaterialSettings(settings_path, content_root.parent_path() / "asset",
+            if (!LoadTerrainMaterialSettings(settings_path, asset_root,
                                              terrain_materials, settings_diagnostic))
                 throw std::runtime_error("could not load Terrain material settings: " + settings_diagnostic);
             AssignTerrainMaterialSections(mesh);
@@ -256,7 +256,7 @@ namespace kpengine::terrain
                 recipe_bytes.size(), static_cast<std::int64_t>(write_key)}};
             const auto add_dependency = [&](const std::filesystem::path &path)
             {
-                const std::string normalized = std::filesystem::relative(path, content_root.parent_path())
+                const std::string normalized = std::filesystem::relative(path, asset_root)
                                                    .generic_string();
                 const auto timestamp = std::filesystem::last_write_time(path, error);
                 if (error) throw std::runtime_error("could not inspect Terrain material input time: " + error.message());

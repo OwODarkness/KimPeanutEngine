@@ -29,3 +29,18 @@ MCP launch now returns after creating the process by default. `wait_engine_ready
 ## Remaining limits
 
 Startup query values are a snapshot; they may advance between polls. The socket worker serves only the explicitly read-only bootstrap operations. Runtime readiness still means the first completed frame, not a performance measurement or a visual inspection.
+
+## Post-commit command exercise
+
+Commands were discovered and invoked through the repository MCP server and live Runtime registries in Debug/Vulkan modes: scene3d (31 descriptors), audio-player (31), TTS (24), terrain-viewer (19), Signal Lab (23), Live2D viewer (5), and panel-viewer (6). The panel mode required a temporary valid glyph-product fixture; its fixture was removed after `panel.report`, `panel.set_text`, `panel.set_appearance`, and `window.resize` succeeded. Scene3D actor queries/control, captures, stats, UI snapshots, panel/workspace actions, render settings, resize, workspace save, and `level.reload` returned success. Signal Lab's `signal.step` succeeded after pausing acquisition.
+
+Expected limits and findings:
+
+- `audio.clear` was denied by the transport's destructive-capability policy. Audio play/queue operations returned the expected empty-queue or missing-file errors; scalar audio settings succeeded.
+- TTS queue/status commands were invoked. `tts.generate` was not called because it sends text to the configured GPT-SoVITS HTTP endpoint. A test WAV produced by `tts.export` was removed afterward.
+- `signal.arm` reported that Single trigger mode is required; no live command changes the trigger mode. The initial `signal.step` attempt was made before pausing and correctly rejected; a paused retry succeeded.
+- `terrain.bake` exposed that `TerrainBaker` recorded Asset dependencies relative to the project root, yielding `../asset/...` paths that the content archive rejects. The fix uses the same Asset root for settings resolution and dependency-relative paths. `TerrainBaking` and the final Debug engine relink passed. A successful bake was not rerun because it publishes into the existing 3.1 GB `content/.archive`.
+- `panel-viewer` initially failed without its required `--panel-glyph-product`; a temporary product then allowed MCP discovery and command checks.
+- Workspace reset persisted default layout state. The previously observed locked viewport dock was restored through MCP, but there was no pre-test backup for other possible custom layout values. One sequence also timed out on workspace queries after opening Settings; a clean reproduction was inconclusive because scene startup did not reach the MCP command phase during the bounded check.
+
+The generated Terrain recipe and TTS WAV from the checks were removed. Validation screenshots remain under `save/screenshots/validation/`. Focused Python checks passed: 9 MCP tests and 6 command catalog generator tests. No CTest suite was run.
