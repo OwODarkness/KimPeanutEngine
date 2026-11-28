@@ -25,7 +25,7 @@ namespace kpengine::runtime::command
         bool Cancel(uint64_t request_id) const;
 
         // Accepts one JSON object and returns one JSON object. Supported ops are
-        // "list", "execute", "poll", and "cancel".
+        // "identity", "list", "execute", "poll", and "cancel".
         std::string HandleJsonLine(std::string_view request) const;
 
     private:

@@ -23,24 +23,13 @@ DEFAULT_EXECUTABLE = REPOSITORY_ROOT / "build" / "Debug" / "KimPeanutEngine.exe"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 37373
 DEFAULT_GRAPHICS_API = "vulkan"
-DEFAULT_STARTUP_LEVEL = "level/performance_profile.level"
+DEFAULT_APPLICATION_MODE = "scene3d"
+DEFAULT_BUILD_CONFIGURATION = "Debug"
+SUPPORTED_BUILD_CONFIGURATIONS = ("Debug", "RelWithDebInfo")
+DEFAULT_STARTUP_LEVEL = "level/sponza.level"
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 30.0
 DEFAULT_READY_TIMEOUT_SECONDS = 120.0
 DEFAULT_COMMAND_TIMEOUT_SECONDS = 20.0
-
-CAPTURE_VIEWS = (
-    "engine_window",
-    "scene_color",
-    "linear_depth",
-    "world_normal",
-    "base_color",
-    "material_params",
-    "shadow_visibility",
-    "spot_shadow_depth",
-    "spot_shadow_visibility",
-    "point_shadow_depth",
-    "point_shadow_visibility",
-)
 
 ScalarValue = bool | int | float | str
 
@@ -55,6 +44,19 @@ class EngineConnectionInfo:
     port: int
     process_id: int | None
     owns_process: bool
+
+
+@dataclass(frozen=True)
+class EngineLaunchOptions:
+    mode: str
+    build_configuration: str
+    graphics_api: str
+    startup_level: str | None
+    port: int
+    executable: str
+    extra_args: tuple[str, ...]
+    timeout_seconds: float
+    ready_timeout_seconds: float
 
 
 def normalize_capture_path(path: str | None) -> str:
@@ -82,15 +84,6 @@ def normalize_capture_path(path: str | None) -> str:
     return candidate.as_posix()
 
 
-def validate_capture_view(view: str) -> str:
-    """Return a supported capture view or raise a useful MCP tool error."""
-
-    if view not in CAPTURE_VIEWS:
-        supported = ", ".join(CAPTURE_VIEWS)
-        raise EngineBridgeError(f"unsupported capture view '{view}'; use one of: {supported}")
-    return view
-
-
 class EngineBridge:
     """One serialized client session for the engine's loopback endpoint."""
 
@@ -99,9 +92,11 @@ class EngineBridge:
         self._socket: socket.socket | None = None
         self._reader: BinaryIO | None = None
         self._process: subprocess.Popen[bytes] | None = None
+        self._launch_options: EngineLaunchOptions | None = None
         self._host = DEFAULT_HOST
         self._port = DEFAULT_PORT
         self._ready_frame: int | None = None
+        self._catalog_identity: dict[str, Any] = {"compatibility": "unknown"}
 
     def connect(
         self,
@@ -130,12 +125,15 @@ class EngineBridge:
             self._host = host
             self._port = port
             self._ready_frame = None
+            self._catalog_identity = self._query_catalog_identity_locked()
             return self._status_locked()
 
     def launch(
         self,
+        mode: str = DEFAULT_APPLICATION_MODE,
+        build_configuration: str = DEFAULT_BUILD_CONFIGURATION,
         graphics_api: str = DEFAULT_GRAPHICS_API,
-        startup_level: str = DEFAULT_STARTUP_LEVEL,
+        startup_level: str | None = None,
         port: int = DEFAULT_PORT,
         executable: str | None = None,
         extra_args: Sequence[str] | None = None,
@@ -149,38 +147,72 @@ class EngineBridge:
                 self._process is not None and self._process.poll() is None
             ):
                 raise EngineBridgeError("an engine session is already active; stop or disconnect it first")
-        executable_path = Path(executable) if executable else DEFAULT_EXECUTABLE
+        if build_configuration not in SUPPORTED_BUILD_CONFIGURATIONS:
+            supported = ", ".join(SUPPORTED_BUILD_CONFIGURATIONS)
+            raise EngineBridgeError(f"build_configuration must be one of: {supported}")
+        executable_path = (
+            Path(executable)
+            if executable
+            else REPOSITORY_ROOT / "build" / build_configuration / "KimPeanutEngine.exe"
+        )
         if not executable_path.is_absolute():
             executable_path = REPOSITORY_ROOT / executable_path
         executable_path = executable_path.resolve()
         if not executable_path.is_file():
             raise EngineBridgeError(f"engine executable not found: {executable_path}")
+        if not mode.strip() or mode != mode.lower():
+            raise EngineBridgeError("mode must be a non-empty lowercase application id")
         if not graphics_api.strip():
             raise EngineBridgeError("graphics_api must not be empty")
-        if not startup_level.startswith("level/"):
+        if startup_level is not None and mode != DEFAULT_APPLICATION_MODE:
+            raise EngineBridgeError("startup_level is only supported in scene3d mode")
+        effective_startup_level = startup_level
+        if effective_startup_level is None and mode == DEFAULT_APPLICATION_MODE:
+            effective_startup_level = DEFAULT_STARTUP_LEVEL
+        if effective_startup_level is not None and not effective_startup_level.startswith("level/"):
             raise EngineBridgeError("startup_level must be an engine level path beginning with level/")
 
         arguments = [
             str(executable_path),
+            "--mode",
+            mode,
             "--graphics-api",
             graphics_api,
-            "--startup-level",
-            startup_level,
             "--agent-port",
             str(port),
         ]
+        if effective_startup_level is not None:
+            arguments.extend(["--startup-level", effective_startup_level])
         if extra_args:
             arguments.extend(str(argument) for argument in extra_args)
 
+        launch_options = EngineLaunchOptions(
+            mode=mode,
+            build_configuration=build_configuration,
+            graphics_api=graphics_api,
+            startup_level=effective_startup_level,
+            port=port,
+            executable=str(executable_path),
+            extra_args=tuple(str(argument) for argument in (extra_args or ())),
+            timeout_seconds=timeout_seconds,
+            ready_timeout_seconds=ready_timeout_seconds,
+        )
+
+        log_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        log_directory = REPOSITORY_ROOT / "save" / "logs"
+        log_directory.mkdir(parents=True, exist_ok=True)
+        stdout_log = log_directory / f"mcp-engine-{log_stamp}.stdout.log"
+        stderr_log = log_directory / f"mcp-engine-{log_stamp}.stderr.log"
         try:
-            process = subprocess.Popen(
-                arguments,
-                cwd=REPOSITORY_ROOT,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                shell=False,
-            )
+            with stdout_log.open("wb") as stdout_stream, stderr_log.open("wb") as stderr_stream:
+                process = subprocess.Popen(
+                    arguments,
+                    cwd=REPOSITORY_ROOT,
+                    stdin=subprocess.DEVNULL,
+                    stdout=stdout_stream,
+                    stderr=stderr_stream,
+                    shell=False,
+                )
         except OSError as error:
             raise EngineBridgeError(f"could not launch engine: {error}") from error
 
@@ -196,7 +228,8 @@ class EngineBridge:
             if process.poll() is not None:
                 self._clear_process()
                 raise EngineBridgeError(
-                    f"engine exited during startup with code {process.returncode}"
+                    f"engine exited during startup with code {process.returncode}; "
+                    f"logs: stdout={stdout_log}, stderr={stderr_log}"
                 )
             try:
                 self.connect(DEFAULT_HOST, port, timeout_seconds=0.5)
@@ -211,15 +244,31 @@ class EngineBridge:
         if not connected:
             self.stop()
             detail = f": {last_error}" if last_error else ""
-            raise EngineBridgeError(f"engine did not open agent port {port} before timeout{detail}")
+            raise EngineBridgeError(
+                f"engine did not open agent port {port} before timeout{detail}; "
+                f"logs: stdout={stdout_log}, stderr={stderr_log}"
+            )
 
         try:
             readiness = self.wait_until_ready(ready_timeout_seconds)
-        except EngineBridgeError:
+        except EngineBridgeError as error:
             self.stop()
-            raise
+            raise EngineBridgeError(
+                f"{error}; logs: stdout={stdout_log}, stderr={stderr_log}"
+            ) from error
         result = self.status()
         result.update(readiness)
+        result.update(
+            {
+                "mode": mode,
+                "build_configuration": build_configuration,
+                "executable": str(executable_path),
+                "stdout_log": str(stdout_log),
+                "stderr_log": str(stderr_log),
+            }
+        )
+        with self._lock:
+            self._launch_options = launch_options
         return result
 
     def disconnect(self) -> dict[str, Any]:
@@ -245,6 +294,29 @@ class EngineBridge:
                 process.kill()
                 process.wait(timeout=5.0)
         return self.status()
+
+    def restart(self) -> dict[str, Any]:
+        """Restart the last engine launched and owned by this bridge."""
+
+        with self._lock:
+            launch_options = self._launch_options
+        if launch_options is None:
+            raise EngineBridgeError(
+                "cannot restart an externally connected engine; launch it through launch_engine first"
+            )
+
+        self.stop()
+        return self.launch(
+            mode=launch_options.mode,
+            build_configuration=launch_options.build_configuration,
+            graphics_api=launch_options.graphics_api,
+            startup_level=launch_options.startup_level,
+            port=launch_options.port,
+            executable=launch_options.executable,
+            extra_args=launch_options.extra_args,
+            timeout_seconds=launch_options.timeout_seconds,
+            ready_timeout_seconds=launch_options.ready_timeout_seconds,
+        )
 
     def status(self) -> dict[str, Any]:
         with self._lock:
@@ -302,7 +374,11 @@ class EngineBridge:
     def command_help(self, command: str) -> dict[str, Any]:
         if not command.strip():
             raise EngineBridgeError("command must not be empty")
-        return self.execute("help", {"name": command}, wait_for_completion=True)
+        listing = self.list_commands()
+        for descriptor in listing.get("commands", []):
+            if isinstance(descriptor, dict) and descriptor.get("name") == command:
+                return {"status": "success", "command": descriptor}
+        return {"status": "not_found", "command": command}
 
     def execute(
         self,
@@ -337,6 +413,11 @@ class EngineBridge:
             raise EngineBridgeError("request_id must be positive")
         return self._request({"op": "poll", "request_id": request_id})
 
+    def cancel(self, request_id: int) -> dict[str, Any]:
+        if request_id <= 0:
+            raise EngineBridgeError("request_id must be positive")
+        return self._request({"op": "cancel", "request_id": request_id})
+
     def wait_for_completion(
         self,
         request_id: int,
@@ -361,7 +442,7 @@ class EngineBridge:
     def capture_screenshot(self, view: str = "scene_color", path: str | None = None) -> dict[str, Any]:
         return self.execute(
             "capture.screenshot",
-            {"path": normalize_capture_path(path), "view": validate_capture_view(view)},
+            {"path": normalize_capture_path(path), "view": view},
             wait_for_completion=True,
         )
 
@@ -403,7 +484,27 @@ class EngineBridge:
             "process_running": process is not None and process.poll() is None,
             "ready": self._ready_frame is not None,
             "ready_frame": self._ready_frame,
+            "catalog_identity": dict(self._catalog_identity),
         }
+
+    def _query_catalog_identity_locked(self) -> dict[str, Any]:
+        """Compare this executable with the checked-in offline command catalog."""
+
+        try:
+            response = self._request({"op": "identity"})
+        except EngineBridgeError:
+            return {"compatibility": "unknown", "reason": "endpoint does not report catalog identity"}
+        if response.get("status") != "success" or not isinstance(response.get("definition_hash"), str):
+            return {"compatibility": "unknown", "reason": "endpoint predates identity support"}
+        catalog_path = REPOSITORY_ROOT / "mcp" / "engine_commands.generated.json"
+        try:
+            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {"compatibility": "unknown", "runtime": response,
+                    "reason": "offline catalog is unavailable or invalid"}
+        compatible = catalog.get("definition_hash") == response["definition_hash"]
+        return {"compatibility": "match" if compatible else "mismatch",
+                "runtime": response, "catalog_definition_hash": catalog.get("definition_hash")}
 
     def _close_socket_locked(self) -> None:
         reader = self._reader
@@ -422,15 +523,16 @@ class EngineBridge:
 
 
 __all__ = [
-    "CAPTURE_VIEWS",
+    "DEFAULT_APPLICATION_MODE",
+    "DEFAULT_BUILD_CONFIGURATION",
     "DEFAULT_EXECUTABLE",
     "DEFAULT_GRAPHICS_API",
     "DEFAULT_HOST",
     "DEFAULT_PORT",
     "DEFAULT_READY_TIMEOUT_SECONDS",
     "DEFAULT_STARTUP_LEVEL",
+    "SUPPORTED_BUILD_CONFIGURATIONS",
     "EngineBridge",
     "EngineBridgeError",
     "normalize_capture_path",
-    "validate_capture_view",
 ]

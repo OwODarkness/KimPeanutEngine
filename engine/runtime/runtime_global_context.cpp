@@ -18,6 +18,7 @@
 #include "settings/settings_store.h"
 #include "settings/runtime_settings_editor_access.h"
 #include "render_settings_command_provider.h"
+#include "runtime_global_commands.commands.h"
 #include "gameplay/factory/directional_light_actor_factory.h"
 #include "gameplay/factory/point_light_actor_factory.h"
 #include "gameplay/factory/spot_light_actor_factory.h"
@@ -46,6 +47,7 @@ namespace kpengine
 {
     namespace runtime
     {
+        namespace command_specs = command::generated::engine_runtime_runtime_global_commands_commands;
 
         RuntimeContext global_runtime_context;
 
@@ -392,13 +394,8 @@ namespace kpengine
             if (command_registry_ != nullptr)
             {
                 command::CommandRegistrationResult registration = command_registry_->Register(
-                    {"level.reload",
-                     "RuntimeLevel",
-                     "Unload and recreate the active startup level",
-                     command::CommandCategory::Gameplay,
-                     command::CommandFlags::AgentAllowed | command::CommandFlags::MutatesState,
-                     {},
-                     [this](const command::CommandCall &, const command::CommandContext &context)
+                    command_specs::Bind_LevelReload(
+                    [this](const command::CommandCall &, const command::CommandContext &context)
                      {
                          const StartupResult result = ReloadStartupLevel();
                          return command::CommandResult{
@@ -407,8 +404,7 @@ namespace kpengine
                              result.success ? "Startup level reloaded" : result.diagnostic,
                              context.request_id,
                              {}};
-                     },
-                     command::CommandThread::Game});
+                     }));
                 if (registration.IsSuccess())
                 {
                     level_reload_command_registration_ =
@@ -423,22 +419,7 @@ namespace kpengine
 
                 command::CommandRegistrationResult probe_registration =
                     command_registry_->Register(
-                        {"render.path_trace_probe",
-                         "RenderDiagnostics",
-                         "Select the RT path-tracing diagnostic output",
-                         command::CommandCategory::Render,
-                         command::CommandFlags::AgentAllowed |
-                             command::CommandFlags::MutatesState,
-                         {{command::CommandArgumentDesc{
-                             "mode",
-                             command::CommandValueType::Enum,
-                             true,
-                              {},
-                             {"beauty", "primary_visibility", "primary_normal",
-                               "primary_albedo", "direct_only", "surface_parameters",
-                               "ray_query_visibility", "ray_cone_filtering",
-                               "low_spp_preview", "beauty_denoise",
-                               "single_light_preview"}}}},
+                        command_specs::Bind_PathTraceProbe(
                          [this](const command::CommandCall &call,
                                 const command::CommandContext &context)
                          {
@@ -502,8 +483,7 @@ namespace kpengine
                                  "Path-trace probe is pending safe-frame application",
                                  context.request_id,
                                  {}};
-                         },
-                         command::CommandThread::Game});
+                         }));
                 if (probe_registration.IsSuccess())
                 {
                     path_trace_probe_command_registration_ =
@@ -518,72 +498,7 @@ namespace kpengine
 
                 command::CommandRegistrationResult settings_registration =
                     command_registry_->Register(
-                        {"render.path_trace_settings",
-                         "RenderSettings",
-                         "Set independent path-tracing work, visibility, reconstruction and lighting "
-                         "settings",
-                         command::CommandCategory::Render,
-                         command::CommandFlags::AgentAllowed |
-                             command::CommandFlags::MutatesState,
-                         {{command::CommandArgumentDesc{
-                               "enabled", command::CommandValueType::Boolean, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "hybrid_ray_query_shadows", command::CommandValueType::Boolean,
-                               true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "visibility_method", command::CommandValueType::Enum, true, {},
-                               {"ray_pipeline", "ray_query"}},
-                           command::CommandArgumentDesc{
-                               "samples_per_dispatch", command::CommandValueType::UnsignedInteger,
-                               true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "maximum_continuation_bounces",
-                               command::CommandValueType::UnsignedInteger, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "reconstruction", command::CommandValueType::Enum, true, {},
-                               {"raw", "guided_preview", "variance_denoise"}},
-                           command::CommandArgumentDesc{
-                               "adaptive_moving_reconstruction",
-                               command::CommandValueType::Enum, true, {},
-                               {"raw", "guided_preview", "variance_denoise"}},
-                           command::CommandArgumentDesc{
-                               "direct_light_sampling", command::CommandValueType::Enum, true,
-                               {}, {"all_lights", "uniform_one_light"}},
-                           command::CommandArgumentDesc{
-                               "sampling_policy", command::CommandValueType::Enum, true,
-                               {}, {"fixed", "adaptive_camera_motion"}},
-                           command::CommandArgumentDesc{
-                               "moving_samples_per_dispatch",
-                               command::CommandValueType::UnsignedInteger, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "settled_samples_per_dispatch",
-                               command::CommandValueType::UnsignedInteger, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "quality_2spp_samples_per_dispatch",
-                               command::CommandValueType::UnsignedInteger, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "quality_2spp_sample_threshold",
-                               command::CommandValueType::UnsignedInteger, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "quality_1spp_sample_threshold",
-                               command::CommandValueType::UnsignedInteger, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "quality_maintenance_samples_per_dispatch",
-                               command::CommandValueType::UnsignedInteger, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "settle_frame_threshold",
-                               command::CommandValueType::UnsignedInteger, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "camera_translation_threshold",
-                               command::CommandValueType::Float, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "camera_rotation_threshold_degrees",
-                               command::CommandValueType::Float, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "output_probe", command::CommandValueType::Enum, true, {},
-                               {"beauty", "primary_visibility", "primary_normal",
-                                "primary_albedo", "direct_only", "surface_parameters",
-                                "ray_cone_filtering"}}}},
+                        command_specs::Bind_PathTraceSettings(
                          [this](const command::CommandCall &call,
                                 const command::CommandContext &context)
                          {
@@ -687,8 +602,7 @@ namespace kpengine
                                  "render.path_tracing",
                                  render::MakePathTraceSettingValues(settings), context,
                                  *output_probe);
-                         },
-                         command::CommandThread::Game});
+                         }));
                 if (settings_registration.IsSuccess())
                 {
                     path_trace_settings_command_registration_ =
@@ -703,23 +617,7 @@ namespace kpengine
 
                 command::CommandRegistrationResult screen_space_ao_registration =
                     command_registry_->Register(
-                        {"render.screen_space_ao_settings",
-                         "RenderSettings",
-                         "Set screen-space ambient-occlusion enable, radius, bias, strength, and quality",
-                         command::CommandCategory::Render,
-                         command::CommandFlags::AgentAllowed |
-                             command::CommandFlags::MutatesState,
-                         {{command::CommandArgumentDesc{
-                               "enabled", command::CommandValueType::Boolean, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "radius", command::CommandValueType::Float, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "bias", command::CommandValueType::Float, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "strength", command::CommandValueType::Float, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "quality", command::CommandValueType::Enum, true, {},
-                               {"low", "medium", "high"}}}},
+                        command_specs::Bind_ScreenSpaceAoSettings(
                          [this](const command::CommandCall &call,
                                 const command::CommandContext &context)
                          {
@@ -765,8 +663,7 @@ namespace kpengine
                              return SubmitRenderSettingsCommandEdit(
                                  "render.screen_space_ao",
                                  render::MakeScreenSpaceAoSettingValues(normalized), context);
-                         },
-                         command::CommandThread::Game});
+                         }));
                 if (screen_space_ao_registration.IsSuccess())
                 {
                     screen_space_ao_settings_command_registration_ =
@@ -796,16 +693,7 @@ namespace kpengine
 
                 command::CommandRegistrationResult temporal_aa_registration =
                     command_registry_->Register(
-                        {"render.temporal_aa_settings",
-                         "RenderSettings",
-                         "Set raster temporal anti-aliasing enable and history weight",
-                         command::CommandCategory::Render,
-                         command::CommandFlags::AgentAllowed |
-                             command::CommandFlags::MutatesState,
-                         {{command::CommandArgumentDesc{
-                               "enabled", command::CommandValueType::Boolean, true, {}, {}},
-                           command::CommandArgumentDesc{
-                               "history_weight", command::CommandValueType::Float, true, {}, {}}}},
+                        command_specs::Bind_TemporalAaSettings(
                          [this](const command::CommandCall &call,
                                 const command::CommandContext &context)
                          {
@@ -824,8 +712,7 @@ namespace kpengine
                              return SubmitRenderSettingsCommandEdit(
                                  "render.temporal_aa",
                                  render::MakeTemporalAaSettingValues(settings), context);
-                         },
-                         command::CommandThread::Game});
+                         }));
                 if (temporal_aa_registration.IsSuccess())
                 {
                     temporal_aa_settings_command_registration_ =
@@ -840,13 +727,7 @@ namespace kpengine
 
                 command::CommandRegistrationResult failure_registration =
                     command_registry_->Register(
-                        {"render.path_trace_fail_next",
-                         "RenderDiagnostics",
-                         "Reject one path-trace pass before backend dispatch for recovery validation",
-                         command::CommandCategory::Render,
-                         command::CommandFlags::AgentAllowed |
-                             command::CommandFlags::MutatesState,
-                         {},
+                        command_specs::Bind_PathTraceFailNext(
                          [this](const command::CommandCall &,
                                 const command::CommandContext &context)
                          {
@@ -864,8 +745,7 @@ namespace kpengine
                                  "One path-trace pass rejection scheduled",
                                  context.request_id,
                                  {}};
-                         },
-                         command::CommandThread::Game});
+                         }));
                 if (failure_registration.IsSuccess())
                 {
                     path_trace_failure_command_registration_ =

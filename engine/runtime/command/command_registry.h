@@ -111,7 +111,7 @@ namespace kpengine::runtime::command
         static CommandResult MakeCommandListResult(const std::shared_ptr<State> &state);
         static CommandResult MakeHelpResult(const std::shared_ptr<State> &state,
                                              const CommandCall &call);
-        static void InstallBuiltins(const std::shared_ptr<State> &state);
+        void InstallBuiltins();
 
         static CommandResult ExecuteResolved(const std::shared_ptr<State> &state,
                                               CommandDesc descriptor,
@@ -130,6 +130,7 @@ namespace kpengine::runtime::command
                                      CommandResult result);
 
         std::shared_ptr<State> state_;
+        std::vector<CommandRegistration> builtin_registrations_;
     };
 }
 

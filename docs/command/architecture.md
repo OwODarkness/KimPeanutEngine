@@ -1,5 +1,8 @@
 # Command Architecture
 
+Current registry behavior is described below. The separate
+[C9 design](.plan/C9.md) proposes offline metadata generation; it is not implemented.
+
 `RuntimeCommand` owns API-neutral descriptors, schema validation, capability
 checks, dispatch, Game-lane queuing, and terminal results. Subsystems register
 their own commands; the registry never depends on Editor, ImGui, Lua, Render,
@@ -27,3 +30,17 @@ sol2, while `RuntimeCommand` remains independent of Lua. The bridge creates
 Lua primitives/tables into `CommandCall` values and converts structured results
 back to Lua tables. Lua may execute only descriptors marked `LuaAllowed` and
 still passes capability checks.
+
+## Planned offline command metadata (C9)
+
+Provider-owned macro declarations feed a restricted offline parser and one
+canonical metadata model. It generates existing CommandDesc construction helpers
+per owner and a persistent JSON catalog for agents/MCP. Native callbacks, token
+lifetime, provider attachment, scheduling and permissions stay with their current
+owners. Macro parsing never bootstraps the registry or invokes a handler.
+
+The proposed catalog describes commands that can register and their explicit
+conditions, not the live installed set. Build inclusion, provider attachment and
+execution readiness are distinct. Generated hashes distinguish source metadata
+from the executable that is actually connected. Ordinary offline discovery needs
+no Runtime connection. See [C9](.plan/C9.md) for grammar, migration and acceptance.

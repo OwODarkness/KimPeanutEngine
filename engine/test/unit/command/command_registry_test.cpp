@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <utility>
 
 #include "command/command_registry.h"
+#include "command/command_registry.commands.h"
 
 namespace
 {
@@ -160,6 +162,38 @@ TEST(CommandRegistryTest, BuiltinHelpAndListCommandsAreStructured)
     EXPECT_NE(help.message.find("Target help"), std::string::npos);
     EXPECT_NE(help.message.find("Usage: test.help_target"), std::string::npos);
     EXPECT_EQ(std::get<std::string>(help.data.at("provider")), "TestProvider");
+}
+
+TEST(CommandRegistryTest, BuiltinsMatchGeneratedCommandMetadata)
+{
+    namespace specs = kpengine::runtime::command::generated::engine_runtime_command_command_registry_commands;
+    const std::array expected{
+        specs::Bind_CommandsList({}),
+        specs::Bind_Help({}),
+    };
+    CommandRegistry registry;
+    for (const auto &declared : expected)
+    {
+        const auto registered = registry.Find(declared.name);
+        ASSERT_TRUE(registered.has_value());
+        EXPECT_EQ(registered->provider, declared.provider);
+        EXPECT_EQ(registered->help, declared.help);
+        EXPECT_EQ(registered->category, declared.category);
+        EXPECT_EQ(registered->flags, declared.flags);
+        EXPECT_EQ(registered->execution_thread, declared.execution_thread);
+        ASSERT_EQ(registered->schema.arguments.size(), declared.schema.arguments.size());
+        for (size_t index = 0; index < declared.schema.arguments.size(); ++index)
+        {
+            EXPECT_EQ(registered->schema.arguments[index].name,
+                      declared.schema.arguments[index].name);
+            EXPECT_EQ(registered->schema.arguments[index].type,
+                      declared.schema.arguments[index].type);
+            EXPECT_EQ(registered->schema.arguments[index].required,
+                      declared.schema.arguments[index].required);
+            EXPECT_EQ(registered->schema.arguments[index].enum_values,
+                      declared.schema.arguments[index].enum_values);
+        }
+    }
 }
 
 TEST(CommandRegistryTest, ShutdownClearsCommandsAndRejectsFutureWork)

@@ -40,7 +40,8 @@ target_include_directories(TerrainViewer PUBLIC
     "${CMAKE_SOURCE_DIR}/engine")
 target_compile_definitions(TerrainViewer PRIVATE
     KPENGINE_TERRAIN_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
-target_link_libraries(TerrainViewer PUBLIC TerrainGeneration RuntimeLib TerrainEditor TerrainBaking)
+target_link_libraries(TerrainViewer PUBLIC TerrainGeneration RuntimeLib TerrainEditor TerrainBaking
+    PRIVATE RuntimeCommand)
 target_link_libraries(Terrain INTERFACE TerrainViewer)
 
 add_library(TerrainRegistration OBJECT

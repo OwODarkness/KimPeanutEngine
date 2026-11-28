@@ -169,6 +169,27 @@ completion without the core command target linking to Lua/sol2. **Landed
 **Done when:** script reload leaves no stale Lua callbacks in the registry and
 native command behavior is unchanged.
 
+## C9 — macro-declared commands and offline catalog
+
+**Status: implementation in progress, 2026-11-28.** Fifty-four definitions
+are migrated and available through the generated MCP catalog; four production
+provider files remain unresolved. [Concrete plan](.plan/C9.md),
+[spec](../../.spec/specs/command-static-catalog.md),
+[implementation journal](../../.spec/journal/2026-11-28-command-static-catalog.md).
+
+- [x] C9.1 restricted declaration grammar and shared schema; full migration inventory remains open.
+- [x] C9.2 offline parser and canonical metadata model.
+- [x] C9.3 generated native descriptors and incremental CMake integration.
+- [ ] C9.4 migrate native providers and account for dynamic/legacy exclusions.
+- [x] C9.5 offline MCP resource/search/describe while preserving live list/describe.
+- [x] C9.6 artifact freshness, semantic identity and compiled identity query.
+- [ ] C9.7 focused acceptance and migrated-provider integration.
+
+**Done when:** macro declarations generate the native descriptor metadata and
+one persistent agent/MCP JSON catalog without running the engine or querying
+runtime command listing. Conditions and coverage remain explicit. Runtime
+retains execution policy and actual availability. C8 remains a separate proposal.
+
 ## Deferred extensions
 
 - [ ] Console variables with typed storage, defaults, flags, and sinks.

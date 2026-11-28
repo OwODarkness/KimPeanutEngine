@@ -7,6 +7,11 @@ add_library(RuntimeCommand STATIC
 
 target_include_directories(RuntimeCommand PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/..
+    "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}"
+)
+add_dependencies(RuntimeCommand GenerateEngineCommandMetadata)
+target_compile_definitions(RuntimeCommand PRIVATE
+    KPENGINE_BUILD_CONFIGURATION="$<CONFIG>"
 )
 
 target_link_libraries(RuntimeCommand

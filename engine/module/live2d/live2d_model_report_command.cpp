@@ -1,9 +1,11 @@
 #include "live2d_model_report_command.h"
+#include "live2d_commands.commands.h"
 
 #include <utility>
 
 namespace kpengine::live2d
 {
+    namespace command_specs = runtime::command::generated::engine_module_live2d_live2d_commands_commands;
     runtime::command::CommandRegistrationResult RegisterLive2DModelReportCommand(
         runtime::command::CommandRegistry &registry, Live2DModelReportResolver resolver)
     {
@@ -13,14 +15,7 @@ namespace kpengine::live2d
                     "Live2D model report command requires a model resolver"};
         }
 
-        runtime::command::CommandDesc descriptor{
-            "live2d.model_report",
-            "Live2DRuntime",
-            "Report the loaded Live2D product's drawable and blend-mode counts",
-            runtime::command::CommandCategory::Engine,
-            runtime::command::CommandFlags::AgentAllowed |
-                runtime::command::CommandFlags::LuaAllowed,
-            {},
+        return registry.Register(command_specs::Bind_Live2DModelReport(
             [resolver = std::move(resolver)](
                 const runtime::command::CommandCall &call,
                 const runtime::command::CommandContext &context)
@@ -73,9 +68,6 @@ namespace kpengine::live2d
                      {"behavior_history_count", report.behavior_history_count},
                      {"behavior_replay_diagnostic",
                       report.behavior_replay_diagnostic}}};
-            },
-            runtime::command::CommandThread::Game};
-
-        return registry.Register(std::move(descriptor));
+            }));
     }
 }

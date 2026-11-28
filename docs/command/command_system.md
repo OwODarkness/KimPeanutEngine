@@ -3,6 +3,11 @@
 **Status:** C0–C7 landed. The live screenshot transport path has runtime-smoke
 evidence; deterministic visual-regression commands remain deferred.
 
+**Planned C9:** [macro declarations and offline command catalog](.plan/C9.md)
+will generate native metadata and persistent agent/MCP JSON directly from source.
+Offline discovery will require neither engine startup nor runtime command listing.
+This proposal does not change the current live discovery behavior.
+
 KimPeanutEngine has one Runtime-owned command registry. It gives Editor, tests,
 agents, and Lua bindings the same validated commands without making
 Runtime depend on Editor, ImGui, Lua, or graphics backend types.
@@ -23,6 +28,8 @@ Runtime depend on Editor, ImGui, Lua, or graphics backend types.
   development limits.
 - [Risks](risks.md) — local-user trust model and unverified runtime paths.
 - [Implementation plan](TODO.md) — completed milestones and remaining work.
+- [C9 offline catalog design](.plan/C9.md) — macro grammar, generator, native
+  descriptor migration and MCP alignment; proposed.
 
 ## Current boundary
 

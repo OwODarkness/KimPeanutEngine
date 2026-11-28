@@ -8,6 +8,7 @@
 
 #include "tts_editor_controller.h"
 #include "tts_editor_editor.h"
+#include "tts_editor_commands.commands.h"
 #include "runtime/asset/asset_manager.h"
 #include "runtime/asset/level.h"
 #include "runtime/core/config/path.h"
@@ -16,6 +17,7 @@
 
 namespace kpengine::tts_editor
 {
+    namespace command_specs = runtime::command::generated::engine_module_tts_editor_tts_editor_commands_commands;
     TtsEditorHost::TtsEditorHost() = default;
     TtsEditorHost::~TtsEditorHost() { Shutdown(); }
 
@@ -108,9 +110,7 @@ namespace kpengine::tts_editor
             command_registrations_.push_back(std::move(result.registration));
             return true;
         };
-        CommandDesc status{
-            "tts.status", "TtsEditor", "Read TTS job and playback state",
-            CommandCategory::Engine, CommandFlags::AgentAllowed, {},
+        CommandDesc status = command_specs::Bind_TtsStatus(
             [this](const CommandCall &, const CommandContext &context)
             {
                 const auto view = controller_->GetView();
@@ -134,21 +134,15 @@ namespace kpengine::tts_editor
                      {"error", !view.error.empty() ? view.error :
                          has_selected ? selected->error : std::string{}},
                      {"generation_blocker", view.generation_blocker}}};
-            }, CommandThread::Immediate};
-        CommandDesc generate{
-            "tts.generate", "TtsEditor", "Queue speech for the configured voice",
-            CommandCategory::Engine,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState,
-            {{{"text", CommandValueType::String, true, {}, {}}}},
+            });
+        CommandDesc generate = command_specs::Bind_TtsGenerate(
             [this](const CommandCall &call, const CommandContext &context)
             {
                 controller_->QueueGenerate(std::get<std::string>(call.arguments.at("text")));
                 return CommandResult{CommandStatus::Success, "TTS request queued",
                                      context.request_id, {}};
-            }, CommandThread::Game};
-        CommandDesc settings{
-            "tts.settings", "TtsEditor", "Inspect configured TTS connection and voice selection",
-            CommandCategory::Engine, CommandFlags::AgentAllowed, {},
+            });
+        CommandDesc settings = command_specs::Bind_TtsSettings(
             [this](const CommandCall &, const CommandContext &context)
             {
                 const auto view = controller_->GetView();
@@ -166,55 +160,38 @@ namespace kpengine::tts_editor
                      {"reference_audio_configured", voice && !voice->ref_audio_path.empty()},
                      {"reference_text_configured", voice && !voice->ref_text.empty()},
                      {"generation_blocker", view.generation_blocker}}};
-            }, CommandThread::Immediate};
-        CommandDesc cancel{
-            "tts.cancel", "TtsEditor", "Cancel the selected speech job",
-            CommandCategory::Engine,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState, {},
+            });
+        CommandDesc cancel = command_specs::Bind_TtsCancel(
             [this](const CommandCall &, const CommandContext &context)
             {
                 controller_->QueueCancel();
                 return CommandResult{CommandStatus::Success, "TTS cancellation queued",
                                      context.request_id, {}};
-            }, CommandThread::Game};
-        CommandDesc import_wav{
-            "tts.import", "TtsEditor", "Import and own a local PCM16 WAV",
-            CommandCategory::Engine,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState,
-            {{{"path", CommandValueType::String, true, {}, {}}}},
+            });
+        CommandDesc import_wav = command_specs::Bind_TtsImport(
             [this](const CommandCall &call, const CommandContext &context)
             {
                 controller_->QueueImport(std::get<std::string>(call.arguments.at("path")));
                 return CommandResult{CommandStatus::Success, "WAV import queued", context.request_id, {}};
-            }, CommandThread::Game};
-        CommandDesc duplicate{
-            "tts.duplicate", "TtsEditor", "Duplicate the selected saved dialog",
-            CommandCategory::Engine,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState, {},
+            });
+        CommandDesc duplicate = command_specs::Bind_TtsDuplicate(
             [this](const CommandCall &, const CommandContext &context)
             {
                 controller_->QueueDuplicate();
                 return CommandResult{CommandStatus::Success, "Dialog duplication queued", context.request_id, {}};
-            }, CommandThread::Game};
-        CommandDesc delete_dialog{
-            "tts.delete", "TtsEditor", "Delete the selected saved dialog",
-            CommandCategory::Engine,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState, {},
+            });
+        CommandDesc delete_dialog = command_specs::Bind_TtsDelete(
             [this](const CommandCall &, const CommandContext &context)
             {
                 controller_->QueueDelete();
                 return CommandResult{CommandStatus::Success, "Dialog deletion queued", context.request_id, {}};
-            }, CommandThread::Game};
-        CommandDesc export_wav{
-            "tts.export", "TtsEditor", "Export the selected saved dialog as WAV",
-            CommandCategory::Engine,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState,
-            {{{"basename", CommandValueType::String, true, {}, {}}}},
+            });
+        CommandDesc export_wav = command_specs::Bind_TtsExport(
             [this](const CommandCall &call, const CommandContext &context)
             {
                 controller_->QueueExport(std::get<std::string>(call.arguments.at("basename")));
                 return CommandResult{CommandStatus::Success, "WAV export queued", context.request_id, {}};
-            }, CommandThread::Game};
+            });
         if (!install(std::move(status)) || !install(std::move(settings)) ||
             !install(std::move(generate)) ||
             !install(std::move(cancel)) || !install(std::move(import_wav)) ||

@@ -1,5 +1,6 @@
 #include "command/command_registry.h"
 #include "command/command_parser.h"
+#include "command_registry.commands.h"
 #include "containers/trie.h"
 
 #include <algorithm>
@@ -61,7 +62,7 @@ namespace kpengine::runtime::command
 
     namespace
     {
-        constexpr const char *kRuntimeCommandProvider = "RuntimeCommand";
+        namespace command_specs = generated::engine_runtime_command_command_registry_commands;
 
         std::string GetProviderName(const CommandDesc &descriptor)
         {
@@ -162,43 +163,39 @@ namespace kpengine::runtime::command
                 {{"name", descriptor.name}, {"provider", descriptor.provider}}};
     }
 
-    void CommandRegistry::InstallBuiltins(const std::shared_ptr<State> &state)
+    void CommandRegistry::InstallBuiltins()
     {
+        const std::shared_ptr<State> state = state_;
         const std::weak_ptr<State> weak_state = state;
-        std::scoped_lock lock(state->mutex);
-        state->entries.emplace(
-            "commands.list",
-            std::make_shared<State::Entry>(State::Entry{
-                {"commands.list", kRuntimeCommandProvider,
-                 "List registered command names", CommandCategory::Engine,
-                 CommandFlags::AgentAllowed | CommandFlags::LuaAllowed, {},
-                 [weak_state](const CommandCall &, const CommandContext &)
-                 {
-                     const std::shared_ptr<State> locked_state = weak_state.lock();
-                     return locked_state != nullptr
-                                ? CommandRegistry::MakeCommandListResult(locked_state)
-                                : CommandResult{CommandStatus::Shutdown,
-                                                 "Command registry has shut down", 0, {}};
-                 }},
-                0}));
-        state->command_names.Insert("commands.list", 0);
-        state->entries.emplace(
-            "help",
-            std::make_shared<State::Entry>(State::Entry{
-                {"help", kRuntimeCommandProvider,
-                 "Show command help; omit 'name' to list commands", CommandCategory::Engine,
-                 CommandFlags::AgentAllowed | CommandFlags::LuaAllowed,
-                 {{CommandArgumentDesc{"name", CommandValueType::String, false, {}, {}}}},
-                 [weak_state](const CommandCall &call, const CommandContext &)
-                 {
-                     const std::shared_ptr<State> locked_state = weak_state.lock();
-                     return locked_state != nullptr
-                                ? CommandRegistry::MakeHelpResult(locked_state, call)
-                                : CommandResult{CommandStatus::Shutdown,
-                                                 "Command registry has shut down", 0, {}};
-                 }},
-                0}));
-        state->command_names.Insert("help", 0);
+        auto list = Register(command_specs::Bind_CommandsList(
+            [weak_state](const CommandCall &, const CommandContext &)
+            {
+                const std::shared_ptr<State> locked_state = weak_state.lock();
+                return locked_state != nullptr
+                    ? MakeCommandListResult(locked_state)
+                    : CommandResult{CommandStatus::Shutdown,
+                                    "Command registry has shut down", 0, {}};
+            }));
+        if (!list.IsSuccess())
+        {
+            throw std::logic_error("Could not register commands.list: " + list.diagnostic);
+        }
+        builtin_registrations_.push_back(std::move(list.registration));
+
+        auto help = Register(command_specs::Bind_Help(
+            [weak_state](const CommandCall &call, const CommandContext &)
+            {
+                const std::shared_ptr<State> locked_state = weak_state.lock();
+                return locked_state != nullptr
+                    ? MakeHelpResult(locked_state, call)
+                    : CommandResult{CommandStatus::Shutdown,
+                                    "Command registry has shut down", 0, {}};
+            }));
+        if (!help.IsSuccess())
+        {
+            throw std::logic_error("Could not register help: " + help.diagnostic);
+        }
+        builtin_registrations_.push_back(std::move(help.registration));
     }
 
     CommandRegistration::~CommandRegistration()
@@ -233,7 +230,7 @@ namespace kpengine::runtime::command
 
     CommandRegistry::CommandRegistry() : state_(std::make_shared<State>())
     {
-        InstallBuiltins(state_);
+        InstallBuiltins();
     }
 
     CommandRegistry::~CommandRegistry() = default;

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "module/audio/audio_player_controller.h"
+#include "audio_player_commands.commands.h"
 #include "module/audio/editor/audio_player_editor.h"
 #include "runtime/asset/asset_manager.h"
 #include "runtime/asset/level.h"
@@ -16,6 +17,7 @@
 
 namespace kpengine::audio_player
 {
+    namespace command_specs = runtime::command::generated::engine_module_audio_audio_player_commands_commands;
     AudioPlayerHost::AudioPlayerHost() = default;
 
     AudioPlayerHost::~AudioPlayerHost()
@@ -97,7 +99,6 @@ namespace kpengine::audio_player
             return false;
         }
 
-        const CommandFlags mutate = CommandFlags::AgentAllowed | CommandFlags::MutatesState;
         const auto install = [this, &registry, &diagnostic](CommandDesc descriptor)
         {
             CommandRegistrationResult result = registry.Register(std::move(descriptor));
@@ -109,43 +110,33 @@ namespace kpengine::audio_player
             command_registrations_.push_back(std::move(result.registration));
             return true;
         };
-        const auto register_action = [&](const char *name, const char *help,
+        const auto register_action = [&](CommandDesc descriptor,
             std::function<bool(AudioPlayerController &, std::string &)> operation)
         {
-            return install({name, "AudioPlayer", help, CommandCategory::Engine, mutate, {},
-                [this, operation](const CommandCall &, const CommandContext &context)
+            descriptor.handler = [this, operation](const CommandCall &, const CommandContext &context)
                 {
                     std::string message;
                     const bool succeeded = operation(*controller_, message);
                     return CommandResult{succeeded ? CommandStatus::Success : CommandStatus::Failed,
                         succeeded ? "Audio command completed" : message, context.request_id, {}};
-                }, CommandThread::Game});
+                };
+            return install(std::move(descriptor));
         };
-        const auto register_value = [&](const char *name, const char *help,
-            CommandArgumentDesc argument,
+        const auto register_value = [&](CommandDesc descriptor,
             std::function<bool(AudioPlayerController &, const CommandCall &, std::string &)> operation)
         {
-            return install({name, "AudioPlayer", help, CommandCategory::Engine, mutate,
-                {{std::move(argument)}},
-                [this, operation](const CommandCall &call, const CommandContext &context)
+            descriptor.handler = [this, operation](const CommandCall &call, const CommandContext &context)
                 {
                     std::string message;
                     const bool succeeded = operation(*controller_, call, message);
                     return CommandResult{succeeded ? CommandStatus::Success : CommandStatus::Failed,
                         succeeded ? "Audio setting applied" : message, context.request_id, {}};
-                }, CommandThread::Game});
+                };
+            return install(std::move(descriptor));
         };
 
-        CommandDesc import_audio{};
-        import_audio.name = "audio.import_file";
-        import_audio.provider = "AudioPlayer";
-        import_audio.help = "Import a local WAV, MP3, or FLAC file; optionally attach an SRT, WebVTT, or LRC subtitle";
-        import_audio.category = CommandCategory::Engine;
-        import_audio.flags = mutate;
-        import_audio.schema.arguments = {
-            {"path", CommandValueType::String, true, {}, {}},
-            {"subtitle", CommandValueType::String, false, {}, {}}};
-        import_audio.handler = [this](const CommandCall &call, const CommandContext &context)
+        CommandDesc import_audio = command_specs::Bind_AudioImportFile(
+            [this](const CommandCall &call, const CommandContext &context)
         {
             const auto subtitle = call.arguments.find("subtitle");
             const std::string subtitle_path = subtitle == call.arguments.end()
@@ -155,60 +146,55 @@ namespace kpengine::audio_player
                 std::get<std::string>(call.arguments.at("path")), subtitle_path, message);
             return CommandResult{succeeded ? CommandStatus::Success : CommandStatus::Failed,
                 succeeded ? "Audio import queued" : message, context.request_id, {}};
-        };
-        import_audio.execution_thread = CommandThread::Game;
+        });
         if (!install(std::move(import_audio)) ||
-            !register_value("audio.import_folder", "Queue supported audio files from one folder",
-                {"path", CommandValueType::String, true, {}, {}},
+            !register_value(command_specs::Bind_AudioImportFolder({}),
                 [](AudioPlayerController &controller, const CommandCall &call, std::string &message)
                 { return controller.ImportFolder(std::get<std::string>(call.arguments.at("path")), message); }))
         {
             return false;
         }
 
-        if (!register_action("audio.play", "Start or resume the selected track",
+        if (!register_action(command_specs::Bind_AudioPlay({}),
                 [](AudioPlayerController &controller, std::string &message)
                 { return controller.PlaySelected(message); }) ||
-            !register_action("audio.toggle", "Toggle play and pause for the selected track",
+            !register_action(command_specs::Bind_AudioToggle({}),
                 [](AudioPlayerController &controller, std::string &message)
                 { return controller.TogglePlayPause(message); }) ||
-            !register_action("audio.pause", "Pause the selected track",
+            !register_action(command_specs::Bind_AudioPause({}),
                 [](AudioPlayerController &controller, std::string &)
                 { controller.Pause(); return true; }) ||
-            !register_action("audio.stop", "Stop the selected track",
+            !register_action(command_specs::Bind_AudioStop({}),
                 [](AudioPlayerController &controller, std::string &)
                 { controller.Stop(); return true; }) ||
-            !register_action("audio.next", "Select and play the next queued track",
+            !register_action(command_specs::Bind_AudioNext({}),
                 [](AudioPlayerController &controller, std::string &message)
                 { return controller.Next(true, message); }) ||
-            !register_action("audio.previous", "Replay or select the previous queued track",
+            !register_action(command_specs::Bind_AudioPrevious({}),
                 [](AudioPlayerController &controller, std::string &message)
                 { return controller.Previous(true, message); }) ||
-            !register_action("audio.remove_selected", "Remove the selected item from the session queue",
+            !register_action(command_specs::Bind_AudioRemoveSelected({}),
                 [](AudioPlayerController &controller, std::string &message)
                 { if (!controller.RemoveSelected()) { message = "No selected track"; return false; } return true; }))
         {
             return false;
         }
 
-        if (!register_value("audio.select", "Select a queued track by stable queue ID",
-                {"track_id", CommandValueType::UnsignedInteger, true, {}, {}},
+        if (!register_value(command_specs::Bind_AudioSelect({}),
                 [](AudioPlayerController &controller, const CommandCall &call, std::string &message)
                 {
                     if (!controller.Select(std::get<std::uint64_t>(call.arguments.at("track_id"))))
                     { message = "Track ID is not in the queue"; return false; }
                     return true;
                 }) ||
-            !register_value("audio.seek", "Seek the active buffered track in seconds",
-                {"seconds", CommandValueType::Float, true, {}, {}},
+            !register_value(command_specs::Bind_AudioSeek({}),
                 [](AudioPlayerController &controller, const CommandCall &call, std::string &message)
                 {
                     if (!controller.Seek(static_cast<float>(std::get<double>(call.arguments.at("seconds")))))
                     { message = "No seekable track is active"; return false; }
                     return true;
                 }) ||
-            !register_value("audio.speed", "Set playback speed from 0.5x to 2.0x",
-                {"value", CommandValueType::Float, true, {}, {}},
+            !register_value(command_specs::Bind_AudioSpeed({}),
                 [](AudioPlayerController &controller, const CommandCall &call, std::string &message)
                 {
                     if (!controller.SetPlaybackRate(static_cast<float>(
@@ -216,43 +202,35 @@ namespace kpengine::audio_player
                     { message = "Playback speed must be between 0.5x and 2.0x"; return false; }
                     return true;
                 }) ||
-            !register_value("audio.volume", "Set selected-track volume from 0 to 1",
-                {"value", CommandValueType::Float, true, {}, {}},
+            !register_value(command_specs::Bind_AudioVolume({}),
                 [](AudioPlayerController &controller, const CommandCall &call, std::string &)
                 { controller.SetVolume(static_cast<float>(std::get<double>(call.arguments.at("value")))); return true; }) ||
-            !register_value("audio.mute", "Mute or unmute selected-track output",
-                {"enabled", CommandValueType::Boolean, true, {}, {}},
+            !register_value(command_specs::Bind_AudioMute({}),
                 [](AudioPlayerController &controller, const CommandCall &call, std::string &)
                 { controller.SetMuted(std::get<bool>(call.arguments.at("enabled"))); return true; }) ||
-            !register_value("audio.loop", "Loop only the selected track",
-                {"enabled", CommandValueType::Boolean, true, {}, {}},
+            !register_value(command_specs::Bind_AudioLoop({}),
                 [](AudioPlayerController &controller, const CommandCall &call, std::string &)
                 { controller.SetLoopTrack(std::get<bool>(call.arguments.at("enabled"))); return true; }) ||
-            !register_value("audio.shuffle", "Enable or disable queue shuffle",
-                {"enabled", CommandValueType::Boolean, true, {}, {}},
+            !register_value(command_specs::Bind_AudioShuffle({}),
                 [](AudioPlayerController &controller, const CommandCall &call, std::string &)
                 { controller.SetShuffle(std::get<bool>(call.arguments.at("enabled"))); return true; }))
         {
             return false;
         }
 
-        CommandDesc clear{
-            "audio.clear", "AudioPlayer", "Stop playback and clear the session queue",
-            CommandCategory::Engine, mutate | CommandFlags::Destructive, {},
+        CommandDesc clear = command_specs::Bind_AudioClear(
             [this](const CommandCall &, const CommandContext &context)
             {
                 controller_->ClearQueue();
                 return CommandResult{CommandStatus::Success, "Audio queue cleared",
                                      context.request_id, {}};
-            }, CommandThread::Game};
+            });
         if (!install(std::move(clear)))
         {
             return false;
         }
 
-        CommandDesc status{
-            "audio.status", "AudioPlayer", "Read selected track, queue, and playback state",
-            CommandCategory::Engine, CommandFlags::AgentAllowed, {},
+        CommandDesc status = command_specs::Bind_AudioStatus(
             [this](const CommandCall &, const CommandContext &context)
             {
                 const PlaybackView view = controller_->GetPlaybackView();
@@ -270,7 +248,7 @@ namespace kpengine::audio_player
                      {"subtitle_language", view.subtitle_language},
                      {"subtitle_text", view.subtitle_text},
                      {"error", view.error}}};
-            }, CommandThread::Immediate};
+            });
         if (!install(std::move(status)))
         {
             return false;

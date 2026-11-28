@@ -5,10 +5,13 @@
 #include <string>
 #include <utility>
 
+#include "gameplay_commands.commands.h"
 #include "gameplay/world/gameplay_world.h"
 
 namespace kpengine::runtime
 {
+    namespace command_specs = command::generated::engine_runtime_gameplay_command_gameplay_commands_commands;
+
     namespace
     {
         constexpr uint64_t kDefaultActorPageSize = 32;
@@ -97,25 +100,6 @@ namespace kpengine::runtime
             return "unknown";
         }
 
-        command::CommandArgumentDesc UnsignedArgument(
-            std::string name, const bool required,
-            command::CommandValue default_value = {})
-        {
-            return {std::move(name), command::CommandValueType::UnsignedInteger,
-                    required, std::move(default_value), {}};
-        }
-
-        command::CommandArgumentDesc FloatArgument(std::string name)
-        {
-            return {std::move(name), command::CommandValueType::Float, true, {}, {}};
-        }
-
-        command::CommandArgumentDesc StringArgument(std::string name, std::string default_value)
-        {
-            return {std::move(name), command::CommandValueType::String, false,
-                    std::move(default_value), {}};
-        }
-
         void AddTransformData(command::CommandData &data, const std::string &prefix,
                               const Transform3f &transform)
         {
@@ -128,11 +112,6 @@ namespace kpengine::runtime
             data.emplace(prefix + ".scale.x", static_cast<double>(transform.scale_.x_));
             data.emplace(prefix + ".scale.y", static_cast<double>(transform.scale_.y_));
             data.emplace(prefix + ".scale.z", static_cast<double>(transform.scale_.z_));
-        }
-
-        std::vector<command::CommandArgumentDesc> MakeHandleSchema()
-        {
-            return {UnsignedArgument("id", true), UnsignedArgument("generation", true)};
         }
 
         command::CommandResult MakeUnavailableResult(const uint64_t request_id)
@@ -152,15 +131,7 @@ namespace kpengine::runtime
                     "Gameplay commands require a GameplayWorld resolver"};
         }
 
-        command::CommandDesc list_descriptor{
-            "actor.list",
-            "RuntimeGameplay",
-            "List live Actors by generational handle",
-            command::CommandCategory::Gameplay,
-            command::CommandFlags::AgentAllowed,
-            {{UnsignedArgument("offset", false, uint64_t{0}),
-              UnsignedArgument("limit", false, kDefaultActorPageSize),
-              StringArgument("name_contains", "")}},
+        command::CommandDesc list_descriptor = command_specs::Bind_ActorList(
             [resolver = world_resolver](const command::CommandCall &call,
                                         const command::CommandContext &context)
             {
@@ -213,16 +184,9 @@ namespace kpengine::runtime
                 return command::CommandResult{
                     command::CommandStatus::Success, "Actor page listed",
                     context.request_id, std::move(data)};
-            },
-            command::CommandThread::Game};
+            });
 
-        command::CommandDesc query_descriptor{
-            "actor.query",
-            "RuntimeGameplay",
-            "Query one Actor and its root transform by handle",
-            command::CommandCategory::Gameplay,
-            command::CommandFlags::AgentAllowed,
-            {MakeHandleSchema()},
+        command::CommandDesc query_descriptor = command_specs::Bind_ActorQuery(
             [resolver = world_resolver](const command::CommandCall &call,
                                         const command::CommandContext &context)
             {
@@ -265,23 +229,9 @@ namespace kpengine::runtime
                 return command::CommandResult{
                     command::CommandStatus::Success, "Actor queried",
                     context.request_id, std::move(data)};
-            },
-            command::CommandThread::Game};
+            });
 
-        std::vector<command::CommandArgumentDesc> control_arguments = MakeHandleSchema();
-        control_arguments.push_back(FloatArgument("local_position_x"));
-        control_arguments.push_back(FloatArgument("local_position_y"));
-        control_arguments.push_back(FloatArgument("local_position_z"));
-        control_arguments.push_back(FloatArgument("local_pitch"));
-        control_arguments.push_back(FloatArgument("local_yaw"));
-        control_arguments.push_back(FloatArgument("local_roll"));
-        command::CommandDesc control_descriptor{
-            "actor.control",
-            "RuntimeGameplay",
-            "Set an Actor root component's local position and rotation",
-            command::CommandCategory::Gameplay,
-            command::CommandFlags::AgentAllowed | command::CommandFlags::MutatesState,
-            {std::move(control_arguments)},
+        command::CommandDesc control_descriptor = command_specs::Bind_ActorControl(
             [resolver = world_resolver](const command::CommandCall &call,
                                         const command::CommandContext &context)
             {
@@ -336,8 +286,7 @@ namespace kpengine::runtime
                 return command::CommandResult{
                     command::CommandStatus::Success, "Actor transform applied",
                     context.request_id, std::move(data)};
-            },
-            command::CommandThread::Game};
+            });
 
         GameplayCommandRegistrationResult result;
         command::CommandRegistrationResult list_registration =

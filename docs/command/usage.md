@@ -83,6 +83,11 @@ server provides explicit tools for `launch_engine`, `connect_engine`,
 the same live Runtime endpoint documented above; it does not duplicate command
 handlers.
 
+Agents should use these MCP tools as the normal engine interface. The bridge
+uses loopback JSON-lines internally. Open that endpoint directly only when MCP
+is unavailable, does not expose a required operation, or the transport itself
+needs debugging.
+
 The recommended workflow is:
 
 ```text

@@ -1,4 +1,5 @@
 #include "stats/performance_stats_command_provider.h"
+#include "performance_stats_commands.commands.h"
 
 #include <algorithm>
 #include <initializer_list>
@@ -10,7 +11,7 @@ namespace kpengine::runtime
     namespace
     {
         constexpr const char *kSchema = "kimpeanut.profiler.v1";
-        constexpr const char *kCommandNames[] = {"gpu-stats", "cpu-stats", "stats"};
+        namespace command_specs = command::generated::engine_runtime_stats_performance_stats_commands_commands;
 
         const char *GraphicsApiName(const GraphicsAPIType api)
         {
@@ -617,24 +618,6 @@ namespace kpengine::runtime
                     context.request_id, std::move(data)};
         }
 
-        command::CommandDesc MakeDescriptor(
-            const char *name, const char *help,
-            const PerformanceStatsSnapshotProvider &provider, const bool include_gpu,
-            const bool include_cpu)
-        {
-            return {name,
-                    "RuntimePerformanceStats",
-                    help,
-                    command::CommandCategory::Render,
-                    command::CommandFlags::AgentAllowed | command::CommandFlags::LuaAllowed,
-                    {{{"json", command::CommandValueType::Boolean, false, false, {}}}},
-                    [provider, include_gpu, include_cpu](const command::CommandCall &call,
-                                                          const command::CommandContext &context)
-                    {
-                        return ExecuteStats(call, context, provider, include_gpu, include_cpu);
-                    },
-                    command::CommandThread::Game};
-        }
     }
 
     bool PerformanceStatsCommandRegistrationResult::IsSuccess() const noexcept
@@ -656,12 +639,15 @@ namespace kpengine::runtime
         }
 
         const std::array<command::CommandDesc, 3> descriptors{
-            MakeDescriptor(kCommandNames[0], "Return GPU performance statistics", provider, true,
-                           false),
-            MakeDescriptor(kCommandNames[1], "Return CPU performance statistics", provider, false,
-                           true),
-            MakeDescriptor(kCommandNames[2], "Return combined CPU and GPU statistics", provider,
-                           true, true)};
+            command_specs::Bind_GpuStats(
+                [provider](const command::CommandCall &call, const command::CommandContext &context)
+                { return ExecuteStats(call, context, provider, true, false); }),
+            command_specs::Bind_CpuStats(
+                [provider](const command::CommandCall &call, const command::CommandContext &context)
+                { return ExecuteStats(call, context, provider, false, true); }),
+            command_specs::Bind_CombinedStats(
+                [provider](const command::CommandCall &call, const command::CommandContext &context)
+                { return ExecuteStats(call, context, provider, true, true); })};
         for (size_t index = 0; index < descriptors.size(); ++index)
         {
             auto registration = registry.Register(descriptors[index]);

@@ -55,7 +55,7 @@ target_include_directories(PanelModule PUBLIC
 # No ImGui and no EditorUILib: the panel viewer presents its own output target
 # and needs no UI, so it stays clear of the RuntimeLib/EditorLib cycle.
 target_link_libraries(PanelModule PUBLIC PanelRender
-    PRIVATE RuntimeLib RuntimeScreenshot)
+    PRIVATE RuntimeLib RuntimeScreenshot RuntimeCommand)
 
 add_library(PanelRegistration OBJECT
     panel_registration.cpp)

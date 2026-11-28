@@ -1,4 +1,5 @@
 #include "screenshot/screenshot_command_provider.h"
+#include "screenshot_commands.commands.h"
 
 #include <string>
 #include <utility>
@@ -7,6 +8,8 @@
 
 namespace kpengine::runtime
 {
+    namespace command_specs = command::generated::engine_runtime_screenshot_screenshot_commands_commands;
+
     namespace
     {
         const char *ToString(const ScreenshotResultStatus status)
@@ -197,32 +200,8 @@ namespace kpengine::runtime
                     "Screenshot command provider requires a service resolver"};
         }
 
-        command::CommandDesc descriptor{
-            "capture.screenshot",
-            "RuntimeScreenshot",
-            "Capture a rendered final, engine window, or diagnostic view and export it as a PNG",
-            command::CommandCategory::Render,
-            command::CommandFlags::AgentAllowed | command::CommandFlags::LuaAllowed,
-            {{command::CommandArgumentDesc{"path", command::CommandValueType::String, false,
-                                           {}, {}},
-              command::CommandArgumentDesc{"view", command::CommandValueType::Enum, false,
-                                           std::string{"scene_color"},
-                                           {"scene_color", "linear_depth", "world_normal",
-                                            "base_color", "material_params",
-                                            "shadow_visibility", "spot_shadow_depth",
-                                            "spot_shadow_visibility", "point_shadow_depth",
-                                            "point_shadow_visibility", "selection_mask",
-                                            "screen_space_ao_raw", "screen_space_ao_filtered",
-                                            "motion_vectors",
-                                            "fog_transmittance",
-                                            "host_output",
-                                            "live2d",
-                                            "engine_window"}},
-              command::CommandArgumentDesc{"max_dimension",
-                                           command::CommandValueType::UnsignedInteger,
-                                           false, {}, {}}}},
-            MakeCaptureHandler(std::move(screenshot_service_resolver), false),
-            command::CommandThread::Game};
+        command::CommandDesc descriptor = command_specs::Bind_CaptureScreenshot(
+            MakeCaptureHandler(std::move(screenshot_service_resolver), false));
 
         return registry.Register(std::move(descriptor));
     }
@@ -237,19 +216,8 @@ namespace kpengine::runtime
                     "GLFW window capture requires a screenshot service resolver"};
         }
 
-        command::CommandDesc descriptor{
-            "capture.glfw_window",
-            "RuntimeScreenshot",
-            "Capture the full composited GLFW window client area and export a PNG",
-            command::CommandCategory::Render,
-            command::CommandFlags::AgentAllowed | command::CommandFlags::LuaAllowed,
-            {{command::CommandArgumentDesc{"path", command::CommandValueType::String,
-                                           false, {}, {}},
-              command::CommandArgumentDesc{"max_dimension",
-                                           command::CommandValueType::UnsignedInteger,
-                                           false, {}, {}}}},
-            MakeCaptureHandler(std::move(screenshot_service_resolver), true),
-            command::CommandThread::Game};
+        command::CommandDesc descriptor = command_specs::Bind_CaptureGlfwWindow(
+            MakeCaptureHandler(std::move(screenshot_service_resolver), true));
         return registry.Register(std::move(descriptor));
     }
 }

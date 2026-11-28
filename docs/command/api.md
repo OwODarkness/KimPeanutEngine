@@ -102,10 +102,13 @@ one JSON object per line and returns one JSON object per line.
 {"op":"cancel","request_id":1}
 ```
 
-`list` returns `status` plus `commands` (`name`, `provider`, `help`). `execute`
-arguments accept JSON booleans, integer/unsigned integer, floating-point, and
-string values. Arrays, objects, and null argument values are rejected. See
-[agent transport](agent_transport.md) for binding, queue, and trust limits.
+`list` returns `status` plus live descriptors: `name`, `provider`, `help`,
+`category`, `execution_thread`, `flags`, and `schema.arguments` (`name`, `type`,
+`required`, optional `default`, and `enum_values`). The schema reflects commands
+registered in the active runtime mode. `execute` arguments accept JSON
+booleans, integer/unsigned integer, floating-point, and string values. Arrays,
+objects, and null argument values are rejected. See [agent transport](agent_transport.md)
+for binding, queue, and trust limits.
 
 ## Lua API
 

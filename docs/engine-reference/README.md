@@ -19,6 +19,10 @@ This directory contains durable design knowledge extracted from open-source engi
 
 ## Reference conclusions
 
+- [C9 macro-declared commands](../command/.plan/C9.md#references-and-rejected-approaches)
+  — public Unreal Header Tool design and LLVM option records, mapped to a
+  restricted offline parser, generated Runtime descriptors and agent/MCP JSON.
+
 - [Render graph completion references](../render/render_graph/references.md) —
   pinned Falcor external pass composition and Filament froxel/light assignment
   headers, mapped to typed external declarations, native pass contracts,

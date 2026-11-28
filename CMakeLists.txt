@@ -14,6 +14,41 @@ include(RuntimeDependencies)
 
 add_subdirectory(third_party)
 
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+file(GLOB_RECURSE KPENGINE_COMMAND_SCHEMA_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/runtime/*.commands.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/editor/*.commands.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/module/*.commands.h")
+file(GLOB_RECURSE KPENGINE_COMMAND_AUDIT_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cpp")
+set(KPENGINE_COMMAND_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(KPENGINE_COMMAND_GENERATED_OUTPUTS
+    "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/engine_command_catalog_identity.generated.h"
+    "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/engine_commands.generated.manifest.json"
+    "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/engine_commands.generated.json")
+foreach(_schema_header IN LISTS KPENGINE_COMMAND_SCHEMA_HEADERS)
+    file(RELATIVE_PATH _schema_relative "${CMAKE_CURRENT_SOURCE_DIR}" "${_schema_header}")
+    string(REGEX REPLACE "\\.commands\\.h$" ".commands.generated.h" _generated_relative "${_schema_relative}")
+    list(APPEND KPENGINE_COMMAND_GENERATED_OUTPUTS
+        "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/${_generated_relative}")
+endforeach()
+add_custom_command(
+    OUTPUT ${KPENGINE_COMMAND_GENERATED_OUTPUTS}
+    COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/command/generate_catalog.py"
+        --generate
+        --source-root "${CMAKE_CURRENT_SOURCE_DIR}"
+        --cpp-dir "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}"
+        --catalog "${KPENGINE_COMMAND_GENERATED_INCLUDE_DIR}/engine_commands.generated.json"
+    DEPENDS
+        ${KPENGINE_COMMAND_AUDIT_SOURCES}
+        ${KPENGINE_COMMAND_SCHEMA_HEADERS}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/command/generate_catalog.py"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Generating native command bindings and offline catalog"
+    VERBATIM)
+add_custom_target(GenerateEngineCommandMetadata DEPENDS ${KPENGINE_COMMAND_GENERATED_OUTPUTS})
+
 add_subdirectory(engine)
 
 

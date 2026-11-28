@@ -11,7 +11,7 @@ import atexit
 import json
 import logging
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 try:
     from mcp.server import MCPServer
@@ -25,37 +25,38 @@ except ImportError as error:  # pragma: no cover - depends on the MCP host envir
 
 try:
     from .engine_bridge import (
-        CAPTURE_VIEWS,
         DEFAULT_GRAPHICS_API,
+        DEFAULT_APPLICATION_MODE,
+        DEFAULT_BUILD_CONFIGURATION,
         DEFAULT_HOST,
         DEFAULT_PORT,
         DEFAULT_READY_TIMEOUT_SECONDS,
-        DEFAULT_STARTUP_LEVEL,
         EngineBridge,
-        EngineBridgeError,
     )
 except ImportError:
     from engine_bridge import (  # type: ignore[no-redef]
-        CAPTURE_VIEWS,
         DEFAULT_GRAPHICS_API,
+        DEFAULT_APPLICATION_MODE,
+        DEFAULT_BUILD_CONFIGURATION,
         DEFAULT_HOST,
         DEFAULT_PORT,
         DEFAULT_READY_TIMEOUT_SECONDS,
-        DEFAULT_STARTUP_LEVEL,
         EngineBridge,
-        EngineBridgeError,
     )
 
 
 LOGGER = logging.getLogger("kimpeanut-engine-mcp")
 CATALOG_PATH = Path(__file__).with_name("command_catalog.json")
+ENGINE_COMMANDS_PATH = Path(__file__).with_name("engine_commands.generated.json")
 
 mcp = MCPServer(
     "KimPeanutEngine",
     version="0.1.0",
     instructions=(
-        "Use launch_engine to start the validated Debug Vulkan runtime, or "
-        "connect_engine when the EXE is already running with --agent-port. "
+        "Use launch_engine to start the Debug Vulkan runtime for development "
+        "and correctness checks, or select RelWithDebInfo for performance "
+        "measurements and user demos. Use connect_engine when the EXE is "
+        "already running with --agent-port. "
         "Use gpu_stats, cpu_stats, and stats for completed-frame performance "
         "data. Use capture_screenshot with exact diagnostic names such as "
         "world_normal and linear_depth. Async engine commands are automatically "
@@ -70,6 +71,14 @@ def _catalog_text() -> str:
     return CATALOG_PATH.read_text(encoding="utf-8")
 
 
+try:
+    from .command_catalog import CommandCatalog
+except ImportError:
+    from command_catalog import CommandCatalog  # type: ignore[no-redef]
+
+command_catalog_reader = CommandCatalog(ENGINE_COMMANDS_PATH)
+
+
 @mcp.resource("kimpeanut://command-catalog")
 def command_catalog() -> str:
     """Return the versioned agent-facing command and workflow dictionary."""
@@ -77,10 +86,39 @@ def command_catalog() -> str:
     return _catalog_text()
 
 
+@mcp.resource("kimpeanut://engine-commands")
+def engine_commands_catalog() -> str:
+    """Return generated native command definitions, without connecting to Runtime."""
+
+    return json.dumps(command_catalog_reader.read(), ensure_ascii=False, indent=2)
+
+
+@mcp.tool()
+def search_engine_commands(
+    query: str = "",
+    provider: str | None = None,
+    mode: str | None = None,
+    limit: int = 25,
+    cursor: str | None = None,
+) -> dict[str, Any]:
+    """Search the offline generated native command catalog."""
+
+    return command_catalog_reader.search(query, provider, mode, limit, cursor)
+
+
+@mcp.tool()
+def describe_catalog_command(name: str) -> dict[str, Any]:
+    """Describe a statically declared command from the offline generated catalog."""
+
+    return command_catalog_reader.describe(name)
+
+
 @mcp.tool()
 def launch_engine(
+    mode: str = DEFAULT_APPLICATION_MODE,
+    build_configuration: str = DEFAULT_BUILD_CONFIGURATION,
     graphics_api: str = DEFAULT_GRAPHICS_API,
-    startup_level: str = DEFAULT_STARTUP_LEVEL,
+    startup_level: str | None = None,
     agent_port: int = DEFAULT_PORT,
     executable: str | None = None,
     extra_args: list[str] | None = None,
@@ -89,8 +127,13 @@ def launch_engine(
 ) -> dict[str, Any]:
     """Launch and connect to KimPeanutEngine.
 
-    The default launches build/Debug/KimPeanutEngine.exe with Vulkan, the HDR+
-    and Stanford bunny fixture, and loopback agent port 37373. The connection
+    The default launches build/Debug/KimPeanutEngine.exe in scene3d mode with
+    Vulkan, level/sponza.level, and loopback agent port 37373. Use
+    build_configuration="RelWithDebInfo" for performance measurements or
+    user demos; Debug is the development and correctness default. Set mode to
+    a registered application id such as audio-player, tts,
+    live2d-viewer, or terrain-viewer. startup_level defaults to the checked-in
+    fixture for scene3d and is omitted for standalone modes. The connection
     timeout only waits for the port; ready_timeout_seconds separately waits for
     the first completed frame, which accounts for level-loading cost. Use
     executable only when the built EXE is in another location. Extra arguments
@@ -98,6 +141,8 @@ def launch_engine(
     """
 
     return bridge.launch(
+        mode=mode,
+        build_configuration=build_configuration,
         graphics_api=graphics_api,
         startup_level=startup_level,
         port=agent_port,
@@ -145,6 +190,13 @@ def stop_engine() -> dict[str, Any]:
 
 
 @mcp.tool()
+def restart_engine() -> dict[str, Any]:
+    """Restart the engine using the same launch settings from launch_engine."""
+
+    return bridge.restart()
+
+
+@mcp.tool()
 def list_engine_commands() -> dict[str, Any]:
     """List the live Runtime command descriptors from the connected engine."""
 
@@ -183,6 +235,13 @@ def poll_engine_request(request_id: int) -> dict[str, Any]:
 
 
 @mcp.tool()
+def cancel_engine_request(request_id: int) -> dict[str, Any]:
+    """Cancel one pending registry request when its command supports cancellation."""
+
+    return bridge.cancel(request_id)
+
+
+@mcp.tool()
 def gpu_stats() -> dict[str, Any]:
     """Return the latest completed-frame GPU statistics as kimpeanut.profiler.v1 JSON."""
 
@@ -205,19 +264,7 @@ def stats() -> dict[str, Any]:
 
 @mcp.tool()
 def capture_screenshot(
-    view: Literal[
-        "engine_window",
-        "scene_color",
-        "linear_depth",
-        "world_normal",
-        "base_color",
-        "material_params",
-        "shadow_visibility",
-        "spot_shadow_depth",
-        "spot_shadow_visibility",
-        "point_shadow_depth",
-        "point_shadow_visibility",
-    ] = "scene_color",
+    view: str = "scene_color",
     path: str | None = None,
 ) -> dict[str, Any]:
     """Capture a PNG below save/screenshots/validation/.
@@ -227,8 +274,6 @@ def capture_screenshot(
     until the final result.
     """
 
-    if view not in CAPTURE_VIEWS:
-        raise EngineBridgeError(f"unsupported capture view: {view}")
     return bridge.capture_screenshot(view=view, path=path)
 
 

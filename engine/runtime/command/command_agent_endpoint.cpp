@@ -1,4 +1,5 @@
 #include "command/command_agent_endpoint.h"
+#include "engine_command_catalog_identity.generated.h"
 
 #include <type_traits>
 
@@ -81,6 +82,80 @@ namespace kpengine::runtime::command
                     {"request_id", result.request_id}, {"data", std::move(data)}};
         }
 
+        const char *ValueTypeName(const CommandValueType type)
+        {
+            switch (type)
+            {
+            case CommandValueType::Boolean: return "boolean";
+            case CommandValueType::SignedInteger: return "signed_integer";
+            case CommandValueType::UnsignedInteger: return "unsigned_integer";
+            case CommandValueType::Float: return "float";
+            case CommandValueType::String: return "string";
+            case CommandValueType::Enum: return "enum";
+            }
+            return "string";
+        }
+
+        const char *CategoryName(const CommandCategory category)
+        {
+            switch (category)
+            {
+            case CommandCategory::Engine: return "engine";
+            case CommandCategory::Render: return "render";
+            case CommandCategory::Gameplay: return "gameplay";
+            case CommandCategory::Script: return "script";
+            case CommandCategory::Debug: return "debug";
+            case CommandCategory::Test: return "test";
+            }
+            return "engine";
+        }
+
+        const char *ThreadName(const CommandThread thread)
+        {
+            switch (thread)
+            {
+            case CommandThread::Immediate: return "immediate";
+            case CommandThread::Game: return "game";
+            case CommandThread::Render: return "render";
+            case CommandThread::Async: return "async";
+            }
+            return "immediate";
+        }
+
+        Json FlagNames(const CommandFlags flags)
+        {
+            Json names = Json::array();
+            if (HasCommandFlag(flags, CommandFlags::DevelopmentOnly)) names.push_back("development_only");
+            if (HasCommandFlag(flags, CommandFlags::EditorOnly)) names.push_back("editor_only");
+            if (HasCommandFlag(flags, CommandFlags::LuaAllowed)) names.push_back("lua_allowed");
+            if (HasCommandFlag(flags, CommandFlags::AgentAllowed)) names.push_back("agent_allowed");
+            if (HasCommandFlag(flags, CommandFlags::MutatesState)) names.push_back("mutates_state");
+            if (HasCommandFlag(flags, CommandFlags::Destructive)) names.push_back("destructive");
+            return names;
+        }
+
+        Json ToJson(const CommandDesc &descriptor)
+        {
+            Json arguments = Json::array();
+            for (const CommandArgumentDesc &argument : descriptor.schema.arguments)
+            {
+                Json item{{"name", argument.name},
+                          {"type", ValueTypeName(argument.type)},
+                          {"required", argument.required},
+                          {"enum_values", argument.enum_values}};
+                if (!std::holds_alternative<std::monostate>(argument.default_value))
+                {
+                    item["default"] = ToJson(argument.default_value);
+                }
+                arguments.push_back(std::move(item));
+            }
+            return {{"name", descriptor.name}, {"provider", descriptor.provider},
+                    {"help", descriptor.help}, {"category", CategoryName(descriptor.category)},
+                    {"execution_thread", ThreadName(descriptor.execution_thread)},
+                    {"flags", FlagNames(descriptor.flags)},
+                    {"schema", {{"arguments", std::move(arguments)}}}};
+        }
+
         std::optional<CommandValue> ParseValue(const Json &value)
         {
             if (value.is_boolean()) return CommandValue{value.get<bool>()};
@@ -119,13 +194,19 @@ namespace kpengine::runtime::command
         {
             const Json input = Json::parse(request);
             const std::string operation = input.value("op", "");
+            if (operation == "identity")
+            {
+                return Json{{"status", "success"},
+                            {"definition_hash", KPENGINE_COMMAND_CATALOG_DEFINITION_HASH},
+                            {"schema_version", KPENGINE_COMMAND_CATALOG_SCHEMA_VERSION},
+                            {"build_configuration", KPENGINE_BUILD_CONFIGURATION}}.dump();
+            }
             if (operation == "list")
             {
                 Json commands = Json::array();
                 for (const CommandDesc &descriptor : List())
                 {
-                    commands.push_back({{"name", descriptor.name}, {"provider", descriptor.provider},
-                                        {"help", descriptor.help}});
+                    commands.push_back(ToJson(descriptor));
                 }
                 return Json{{"status", "success"}, {"commands", std::move(commands)}}.dump();
             }
@@ -161,7 +242,7 @@ namespace kpengine::runtime::command
                             {"request_id", request_id}}.dump();
             }
             return ToJson(CommandResult{CommandStatus::InvalidArguments,
-                                        "op must be list, execute, poll, or cancel", 0, {}}).dump();
+                                        "op must be identity, list, execute, poll, or cancel", 0, {}}).dump();
         }
         catch (const Json::exception &exception)
         {

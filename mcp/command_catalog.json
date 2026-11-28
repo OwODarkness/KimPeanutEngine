@@ -1,5 +1,5 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "server": {
     "name": "KimPeanutEngine",
     "transport": "stdio",
@@ -10,18 +10,23 @@
     "kind": "loopback_json_lines",
     "host": "127.0.0.1",
     "default_port": 37373,
-    "operations": ["list", "execute", "poll", "cancel"],
+    "operations": ["identity", "list", "execute", "poll", "cancel"],
+    "discovery": "list returns live command descriptors including category, execution lane, and typed argument schemas; command availability depends on the active runtime mode",
     "readiness": "port availability is not render readiness; wait for stats success with frame_number greater than zero",
     "default_connect_timeout_seconds": 30,
     "default_ready_timeout_seconds": 120,
     "async_behavior": "execute may return pending with request_id; poll until status is not pending",
     "argument_types": ["boolean", "integer", "unsigned integer", "float", "string"],
-    "unsupported_argument_types": ["array", "object", "null"]
+    "unsupported_argument_types": ["array", "object", "null"],
+    "cancellation": "cancel is available for registry requests; cancellation cannot interrupt subsystem work already submitted"
   },
   "launch_defaults": {
     "executable": "build/Debug/KimPeanutEngine.exe",
+    "build_configuration": "Debug by default for development/correctness; select RelWithDebInfo for performance measurements or user demos",
+    "mode": "scene3d",
+    "mode_selection": "launch_engine accepts any registered lowercase Runtime application id; examples include scene3d, audio-player, tts, live2d-viewer, terrain-viewer, panel-viewer, and signal-lab",
     "graphics_api": "vulkan",
-    "startup_level": "level/performance_profile.level",
+    "startup_level": "level/sponza.level (scene3d only)",
     "agent_port": 37373
   },
   "workflows": [
@@ -48,24 +53,28 @@
         "capture_screenshot(view=linear_depth)"
       ],
       "notes": [
-        "Use exact view names world_normal and linear_depth; normal and depth are invalid aliases.",
+        "Discover capture.screenshot.schema.arguments.view.enum_values through list_engine_commands and use one of those current runtime values.",
         "Paths must be PNGs below save/screenshots/validation/."
       ]
     }
   ],
   "tools": [
+    {"name": "search_engine_commands", "purpose": "search generated static command metadata without a running engine"},
+    {"name": "describe_catalog_command", "purpose": "read a generated static command schema without a running engine"},
     {"name": "launch_engine", "purpose": "start the default Debug runtime and attach"},
     {"name": "connect_engine", "purpose": "attach to an already-running EXE"},
     {"name": "engine_status", "purpose": "inspect connection and process ownership"},
     {"name": "disconnect_engine", "purpose": "close only the MCP socket"},
     {"name": "stop_engine", "purpose": "stop only a process launched by this server"},
+    {"name": "restart_engine", "purpose": "restart an engine launched by this server with its previous settings"},
     {"name": "list_engine_commands", "purpose": "discover live Runtime commands"},
     {"name": "describe_engine_command", "purpose": "inspect one live command schema"},
     {"name": "execute_engine_command", "purpose": "execute a discovered scalar-argument command"},
     {"name": "poll_engine_request", "purpose": "poll a manually-managed async request"},
+    {"name": "cancel_engine_request", "purpose": "cancel a registry request when cancellation is still possible"},
     {"name": "gpu_stats", "purpose": "read latest completed-frame GPU metrics"},
     {"name": "cpu_stats", "purpose": "read latest completed-frame CPU metrics"},
     {"name": "stats", "purpose": "read combined latest completed-frame metrics"},
-    {"name": "capture_screenshot", "purpose": "export scene or diagnostic PNG"}
+    {"name": "capture_screenshot", "purpose": "export scene or diagnostic PNG using a view accepted by the active runtime"}
   ]
 }

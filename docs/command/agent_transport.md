@@ -55,8 +55,11 @@ It uses MCP stdio for the host-facing connection and this endpoint for live
 engine work. Install `mcp/requirements.txt`, register `python mcp/server.py`
 with the host, then call `launch_engine()` or `connect_engine()` before using
 the typed `gpu_stats`, `cpu_stats`, `stats`, and `capture_screenshot` tools.
-The machine-readable [`command_catalog.json`](../../mcp/command_catalog.json)
-is also exposed as the `kimpeanut://command-catalog` MCP resource.
+`list_engine_commands()` returns live command descriptors, including typed
+argument schemas and enum values, from the active Runtime mode. The
+machine-readable [`command_catalog.json`](../../mcp/command_catalog.json)
+documents bridge operations and workflows; it is not a second command list.
+MCP also exposes it as the `kimpeanut://command-catalog` resource.
 
 MCP launch readiness is separate from transport readiness: `launch_engine()`
 first waits for the port, then waits for a successful `stats` result with a

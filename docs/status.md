@@ -1,5 +1,15 @@
 # Project Status
 
+- **Command C9 offline catalog (2026-11-28; implementation in progress)** — A
+  restricted macro parser generates native bindings and the persistent MCP
+  catalog; 54 definitions are migrated across Runtime, Editor UI sessions,
+  Audio Player, Signal Lab, TTS and Live2D. Offline MCP search/describe and a
+  compiled identity query are implemented. The audit still finds Editor Panel,
+  Editor Workspace, Panel and Terrain providers, so coverage remains incomplete. →
+  [plan](command/.plan/C9.md),
+  [roadmap](command/TODO.md#c9--macro-declared-commands-and-offline-catalog),
+  [evidence](../.spec/journal/2026-11-28-command-static-catalog.md)
+
 - **Render graph RG1 (2026-11-28; implemented, scoped correctness verified)** —
   Dependencies/storage ordering, stage intent, checked recording, submitted cache
   validity and transient lease cleanup now agree for current consumers. Targeted

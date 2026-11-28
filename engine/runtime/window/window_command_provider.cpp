@@ -2,10 +2,13 @@
 
 #include <utility>
 
+#include "window_commands.commands.h"
 #include "window_system.h"
 
 namespace kpengine::runtime
 {
+    namespace command_specs = command::generated::engine_runtime_window_window_commands_commands;
+
     namespace
     {
         // Matches launch_options' --resize bound, so a runtime command cannot ask
@@ -45,17 +48,7 @@ namespace kpengine::runtime
                     "Window command provider requires a window resolver"};
         }
 
-        command::CommandDesc descriptor{
-            "window.resize",
-            "RuntimeWindow",
-            "Resize the active window's client area",
-            command::CommandCategory::Engine,
-            command::CommandFlags::AgentAllowed | command::CommandFlags::LuaAllowed |
-                command::CommandFlags::MutatesState,
-            {{command::CommandArgumentDesc{"width", command::CommandValueType::UnsignedInteger,
-                                           true, {}, {}},
-              command::CommandArgumentDesc{"height", command::CommandValueType::UnsignedInteger,
-                                           true, {}, {}}}},
+        command::CommandDesc descriptor = command_specs::Bind_WindowResize(
             [resolver = std::move(window_resolver)](
                 const command::CommandCall &call, const command::CommandContext &context)
             {
@@ -102,8 +95,7 @@ namespace kpengine::runtime
                      {"recorded_width", static_cast<uint64_t>(recorded_width)},
                      {"recorded_height", static_cast<uint64_t>(recorded_height)},
                      {"applied", false}}};
-            },
-            command::CommandThread::Game};
+            });
 
         return registry.Register(std::move(descriptor));
     }

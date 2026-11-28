@@ -1,4 +1,5 @@
 #include "editor/ui/editor_ui_session_commands.h"
+#include "editor_ui_session_commands.commands.h"
 
 #include <cmath>
 #include <map>
@@ -13,6 +14,7 @@
 
 namespace kpengine::editor
 {
+    namespace command_specs = runtime::command::generated::engine_editor_ui_editor_ui_session_commands_commands;
     namespace
     {
         using Json = nlohmann::json;
@@ -307,8 +309,7 @@ namespace kpengine::editor
                 slot = std::move(result.registration);
                 return true;
             };
-            if (!install({"ui.sessions", "Editor", "List GUI sessions registered by Editor instances",
-                    CommandCategory::Engine, CommandFlags::AgentAllowed, {},
+            if (!install(command_specs::Bind_UiSessions(
                     [weak_hub](const CommandCall &, const CommandContext &context)
                     {
                         const auto locked_hub = weak_hub.lock();
@@ -328,15 +329,10 @@ namespace kpengine::editor
                             context.request_id, {}};
                         result.structured_json.emplace("sessions", Json{{"items", std::move(items)}}.dump());
                         return result;
-                    }, CommandThread::Immediate}, hub->sessions_command))
+                    }), hub->sessions_command))
                 return false;
 
-            CommandSchema schema{{
-                {"session_id", CommandValueType::String, false, {}, {}},
-                {"view", CommandValueType::Enum, false, std::string{"visual"},
-                 {"semantic", "spatial", "visual"}}}};
-            if (!install({"ui.snapshot", "Editor", "Query a completed Editor UI session frame",
-                    CommandCategory::Engine, CommandFlags::AgentAllowed, std::move(schema),
+            if (!install(command_specs::Bind_UiSnapshot(
                     [weak_hub](const CommandCall &call, const CommandContext &context)
                     {
                         const auto locked_hub = weak_hub.lock();
@@ -399,7 +395,7 @@ namespace kpengine::editor
                                     context.request_id, {}};
                             }
                         }
-                    }, CommandThread::Immediate}, hub->snapshot_command))
+                    }), hub->snapshot_command))
             {
                 hub->sessions_command = {};
                 return false;

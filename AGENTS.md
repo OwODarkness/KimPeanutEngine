@@ -135,7 +135,18 @@ ctest --test-dir build -C Debug -R "<affected-test-pattern>" --output-on-failure
 
 Do not start concurrent CMake/MSBuild builds. If compilation is blocked by the environment, report the first environment error separately from source failures.
 
-For runtime rendering changes, compilation is insufficient: use the Runtime command registry and a checked-in startup fixture. Launch `build/Debug/KimPeanutEngine.exe --graphics-api <api> --startup-level <fixture> --agent-port 37373`, send JSON-lines to `127.0.0.1:37373`, and use `capture.screenshot` followed by `poll`. Captures must stay under `save/screenshots/validation/`, end in `.png`, and preserve captures from other tasks. Do not access backend objects or scrape the Editor console. `KimPeanutCommand` alone does not bootstrap Render.
+For runtime rendering changes, compilation is insufficient: validate through the
+KimPeanutEngine MCP tools first. Use `engine_status()` and `connect_engine()` for
+an existing runtime, or `launch_engine(mode="scene3d", build_configuration="Debug",
+graphics_api=<api>, startup_level=<fixture>)` for a fresh correctness run. Use
+the MCP command, stats, polling, and screenshot tools; captures must stay under
+`save/screenshots/validation/`, end in `.png`, and preserve captures from other
+tasks. Choose `RelWithDebInfo` for performance measurements or when showing the
+engine to a user. Use direct JSON-lines IPC to `127.0.0.1:37373` only when the
+MCP server/tools are unavailable, a required operation is not exposed, or the
+transport itself is under investigation; state that fallback and why. Do not
+access backend objects or scrape the Editor console. `KimPeanutCommand` alone
+does not bootstrap Render.
 
 ### Standalone Audio Player
 
@@ -149,16 +160,23 @@ Playing. Subtitle paths must be inside the audio file's folder; leaving the
 subtitle empty is valid. The player imports to session products under
 `save/audio_player/` and does not modify source music files.
 
-For agent-driven playback, send newline-delimited JSON to `127.0.0.1:37373`:
+For agent-driven playback, use `execute_engine_command()` through MCP first,
+then poll with `poll_engine_request()` or query `audio.status` until
+`pending_imports` is zero. Use raw newline-delimited JSON IPC only if the MCP
+tools are unavailable or cannot express the operation. The equivalent fallback
+import request is:
 
 ```json
 {"op":"execute","command":"audio.import_file","arguments":{"path":"D:\\music\\example.mp3"}}
 ```
 
 Add `"subtitle":"D:\\music\\example.lrc"` to the import arguments only
-when a subtitle was selected. Game-thread commands return `pending`; poll the
-returned request ID with `{"op":"poll","request_id":1}` or query
-`audio.status` until `pending_imports` is zero. Then send:
+when a subtitle was selected. Through MCP, execute `audio.play` and then
+`audio.status`; check `error` is empty, `state` is `playing`, and
+`elapsed_seconds` advances. If using the IPC fallback, game-thread commands
+return `pending`; poll the returned request ID with
+`{"op":"poll","request_id":1}` or query `audio.status` until
+`pending_imports` is zero. Then send:
 
 ```json
 {"op":"execute","command":"audio.play","arguments":{}}

@@ -2,6 +2,7 @@
 
 #include "signal_lab_editor.h"
 #include "signal_scope_session.h"
+#include "signal_lab_commands.commands.h"
 #include "runtime/asset/asset_manager.h"
 #include "runtime/asset/level.h"
 #include "runtime/core/config/path.h"
@@ -13,6 +14,7 @@
 
 namespace kpengine::signal
 {
+    namespace command_specs = runtime::command::generated::engine_module_signal_tools_signal_lab_commands_commands;
     SignalLabHost::SignalLabHost() = default;
 
     SignalLabHost::~SignalLabHost()
@@ -107,12 +109,10 @@ namespace kpengine::signal
             command_registrations_.push_back(std::move(result.registration));
             return true;
         };
-        const CommandFlags mutate = CommandFlags::AgentAllowed | CommandFlags::MutatesState;
-        const auto register_action = [&](const char *name, const char *help,
+        const auto register_action = [&](CommandDesc descriptor,
             std::function<bool(std::string &)> operation)
         {
-            return install({name, "SignalLab", help, CommandCategory::Engine, mutate, {},
-                [operation](const CommandCall &, const CommandContext &context)
+            descriptor.handler = [operation](const CommandCall &, const CommandContext &context)
                 {
                     std::string message;
                     const bool succeeded = operation(message);
@@ -120,45 +120,30 @@ namespace kpengine::signal
                                                    : CommandStatus::Failed,
                         succeeded ? "Signal command completed" : message,
                         context.request_id, {}};
-                }, CommandThread::Game});
+                };
+            return install(std::move(descriptor));
         };
-        if (!register_action("signal.run", "Start simulated acquisition",
+        if (!register_action(command_specs::Bind_SignalRun({}),
                 [this](std::string &)
                 { scope_session_->Run(); return true; }) ||
-            !register_action("signal.pause", "Pause without clearing acquisition state",
+            !register_action(command_specs::Bind_SignalPause({}),
                 [this](std::string &)
                 { scope_session_->Pause(); return true; }) ||
-            !register_action("signal.reset", "Clear sample history and reset source phase",
+            !register_action(command_specs::Bind_SignalReset({}),
                 [this](std::string &message)
                 { return scope_session_->Reset(message); }) ||
-            !register_action("signal.step", "Generate one 256-sample block while paused",
+            !register_action(command_specs::Bind_SignalStep({}),
                 [this](std::string &message)
                 { return scope_session_->Step(message); }) ||
-            !register_action("signal.arm", "Re-arm a Single trigger capture",
+            !register_action(command_specs::Bind_SignalArm({}),
                 [this](std::string &message)
                 { return scope_session_->Arm(message); }))
         {
             return false;
         }
 
-        CommandDesc configure{};
-        configure.name = "signal.configure";
-        configure.provider = "SignalLab";
-        configure.help = "Set simulated waveform, harmonic level and noise RMS";
-        configure.category = CommandCategory::Engine;
-        configure.flags = mutate;
-        configure.schema.arguments = {
-            {"waveform", CommandValueType::Enum, true, {},
-             {"sine", "cosine", "square", "constant"}},
-            {"sample_rate_hz", CommandValueType::Float, true, {}, {}},
-            {"frequency_hz", CommandValueType::Float, true, {}, {}},
-            {"amplitude", CommandValueType::Float, true, {}, {}},
-            {"phase_degrees", CommandValueType::Float, true, {}, {}},
-            {"offset", CommandValueType::Float, true, {}, {}},
-            {"harmonic_distortion", CommandValueType::Float, false, {}, {}},
-            {"noise_rms", CommandValueType::Float, false, {}, {}},
-            {"seed", CommandValueType::UnsignedInteger, false, {}, {}}};
-        configure.handler = [this](const CommandCall &call, const CommandContext &context)
+        CommandDesc configure = command_specs::Bind_SignalConfigure(
+            [this](const CommandCall &call, const CommandContext &context)
         {
             SignalGeneratorConfig source;
             const std::string &waveform = std::get<std::string>(call.arguments.at("waveform"));
@@ -200,20 +185,14 @@ namespace kpengine::signal
             return CommandResult{succeeded ? CommandStatus::Success : CommandStatus::Failed,
                 succeeded ? "Signal source configured" : message,
                 context.request_id, {}};
-        };
-        configure.execution_thread = CommandThread::Game;
+        });
         if (!install(std::move(configure)))
         {
             return false;
         }
 
-        CommandDesc status{};
-        status.name = "signal.status";
-        status.provider = "SignalLab";
-        status.help = "Read sample position, current capture and measured values";
-        status.category = CommandCategory::Engine;
-        status.flags = CommandFlags::AgentAllowed;
-        status.handler = [this](const CommandCall &, const CommandContext &context)
+        CommandDesc status = command_specs::Bind_SignalStatus(
+            [this](const CommandCall &, const CommandContext &context)
         {
             const auto snapshot = scope_session_->Snapshot();
             if (snapshot == nullptr)
@@ -245,7 +224,7 @@ namespace kpengine::signal
                  {"frequency_uncertainty_hz",
                   snapshot->measured_frequency_uncertainty_hz},
                  {"holdoff_samples", snapshot->holdoff_samples}}};
-        };
+        });
         if (!install(std::move(status)))
         {
             return false;
