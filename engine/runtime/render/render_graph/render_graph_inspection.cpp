@@ -198,8 +198,8 @@ namespace kpengine::render
                 {"outcome_archive_capacity", RenderGraphObservationCollector::kArchiveCapacity},
                 {"gpu_pass_capacity", graphics::kMaxGpuProfilePasses}, {"blocking_gpu_reads", false},
                 {"snapshot_kinds", {"latest", "last_failure"}},
-                {"custom_metrics", true}, {"source_assets", "unavailable_until_rg3"},
-                {"hot_reload", "unavailable_until_rg4"}, {"native_implementation_changes_require_build", true},
+                {"custom_metrics", true}, {"source_assets", "immutable_source_closure"},
+                {"hot_reload", "isolated_runtime_pipeline_transactions; pinned_shaders"}, {"native_implementation_changes_require_build", true},
                 {"builtin_metrics", {"cpu.total_ms", "cpu.prepare_ms", "cpu.transitions_ms", "cpu.attachments_ms",
                     "cpu.record_ms", "cpu.teardown_ms", "gpu.ms", "work.draw_calls", "work.instances", "work.indices",
                     "work.ray_dispatches", "work.as_builds", "work.pipeline_binds", "work.mesh_binds", "work.resource_binds"}}});

@@ -442,7 +442,12 @@ namespace kpengine
                 return;
             }
             command_registry_ = std::make_unique<command::CommandRegistry>();
-            auto workflow = std::make_shared<PipelineWorkflow>();
+            PipelineWorkflowOptions pipeline_options;
+            pipeline_options.live_execute = [this](std::string_view request, std::shared_ptr<const data::PipelineArtifact> artifact) {
+                if (!render_system_) return std::string{"{\"status\":\"rejected\",\"code\":\"renderer_unavailable\"}"};
+                return render_system_->ExecutePipelineTransaction(request, std::move(artifact));
+            };
+            auto workflow = std::make_shared<PipelineWorkflow>(std::move(pipeline_options));
             auto pipeline_commands = render::RegisterPipelineWorkflowCommands(*command_registry_,
                 [workflow](std::string_view request) { return workflow->Execute(request); });
             if (!pipeline_commands.succeeded)

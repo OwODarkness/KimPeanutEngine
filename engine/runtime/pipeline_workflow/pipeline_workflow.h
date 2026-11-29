@@ -12,6 +12,7 @@ namespace kpengine::runtime
     {
         std::string source_root, storage_root, executable_identity;
         std::function<std::string(std::string_view)> diagnostic_key;
+        std::function<std::string(std::string_view, std::shared_ptr<const data::PipelineArtifact>)> live_execute;
     };
 
     class PipelineWorkflow final

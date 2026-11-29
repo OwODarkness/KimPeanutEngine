@@ -36,7 +36,8 @@ namespace kpengine::runtime
                 return true;
             });
             const std::set<std::string> allowed{"op", "root", "context", "component", "source", "expected_revision", "ticket", "instance_parameters", "source_overlays",
-                "mode", "graphics_api", "width", "height", "features", "scope", "cold", "compare_cold", "recipe", "gpu", "refresh"};
+                "mode", "graphics_api", "width", "height", "features", "scope", "cold", "compare_cold", "recipe", "gpu", "refresh",
+                "runtime", "renderer_context", "expected_root", "expected_active_revision", "frame_budget", "memory_budget_bytes", "inject_failure", "new_ticket"};
             if (!value.is_object()) throw std::runtime_error("request must be an object");
             for (const auto &[key, unused] : value.items()) { (void)unused; if (!allowed.contains(key)) throw std::runtime_error("unknown request field: " + key); }
             return value;
@@ -71,6 +72,7 @@ namespace kpengine::runtime
         {
             std::string context, signature, base_revision;
             Json report;
+            std::shared_ptr<const data::PipelineArtifact> artifact;
         };
         struct Work
         {
@@ -88,6 +90,7 @@ namespace kpengine::runtime
               build_(options.executable_identity.empty() ? "contract-build:" __DATE__ ":" __TIME__ : options.executable_identity)
         {
             static std::atomic<uint64_t> sequence = 0;
+            live_ = std::move(options.live_execute);
             session_ = Hash(std::to_string(Clock::now().time_since_epoch().count()) + ":" + std::to_string(++sequence)).substr(0, 16);
             if (!options.diagnostic_key) options.diagnostic_key = [](std::string_view value) { return data::PipelineContentHash(value); };
             cache_ = std::make_shared<pipeline_authoring::ValidationCache>(catalog_, std::move(options.diagnostic_key));
@@ -98,13 +101,15 @@ namespace kpengine::runtime
             using namespace pipeline_authoring;
             std::lock_guard lock(mutex_); Pump();
             const auto op = request.value("op", "describe");
+            if (op == "activate" || op == "rollback" || (op == "status" && request.value("runtime", false)) ||
+                (op == "test-recipe" && request.value("gpu", false) && live_)) return Live(request);
             if (op == "catalog")
             {
                 Json result{{"native_abi", abi_}, {"build_identity", build_}, {"factory_availability", "metadata_only"}, {"contracts", native_}};
                 Store("catalog/" + Hash(abi_ + build_) + ".json", result); return result;
             }
             if (op == "index") return Index(request.value("refresh", true));
-            if (op == "recipes") return {{"recipes", RecipeDefinitions()}, {"gpu_trial", "blocked_rg4_transaction"}};
+            if (op == "recipes") return {{"recipes", RecipeDefinitions()}, {"gpu_trial", live_ ? "runtime_transaction_available" : "blocked_rg4_transaction"}};
             if (op == "status" || op == "discard" || op == "test-recipe") return TicketOperation(request);
             if (op != "describe" && op != "consumers" && op != "impact" && op != "validate") return Reject("operation", "unknown workflow operation");
             const auto root = workspace_.ResolveSource(request.value("root", "scene3d.renderpipeline")).generic_string();
@@ -123,6 +128,12 @@ namespace kpengine::runtime
                 result["consumers"] = Consumers(index, source); result["coverage"] = index.at("coverage");
                 result["context"] = name; result["native_abi"] = abi_; result["build_identity"] = build_;
                 result["active_revision"] = nullptr; result["active_state"] = "renderer_not_attached";
+                if (live_)
+                {
+                    result["runtime"] = Json::parse(live_(Json{{"op", "status"}}.dump(), {}));
+                    result["active_state"] = result["runtime"].value("status", "unavailable");
+                    result["active_revision"] = result["runtime"].value("active_revision", "");
+                }
                 result["recipes"] = RecipeDefinitions();
                 const auto prepared = resource::PreparePipelineBundle(fresh);
                 if (prepared)
@@ -185,7 +196,7 @@ namespace kpengine::runtime
                 {"parameters", parameters}, {"native_catalog", native_}, {"build", build_},
                 {"environment", render::PipelineEnvironmentSignature(environment)}, {"scope", scope}}.dump();
             if (op == "impact") return {{"status", "local_valid_pending_graph"}, {"impact", impact}, {"candidate_revision", Hash(signature)}, {"gpu_ready", false}};
-            if (!request.value("cold", false) && !request.value("compare_cold", false) && !context.latest.empty())
+            if (!request.value("cold", false) && !request.value("compare_cold", false) && !request.value("new_ticket", false) && !context.latest.empty())
             {
                 const auto old = tickets_.find(context.latest);
                 if (old != tickets_.end() && old->second.signature == signature && old->second.base_revision == expected &&
@@ -199,14 +210,14 @@ namespace kpengine::runtime
                 {"candidate_revision", Hash(signature)}, {"source_bundle_revision", bundle->revision}, {"native_abi", abi_}, {"build_identity", build_},
                 {"source_mode", experiment ? "revisioned_experiment_overlay" : "workspace_source_snapshot"},
                 {"impact", impact}, {"environment", {{"mode", request.value("mode", "raster")}, {"graphics_api", request.value("graphics_api", "vulkan")}, {"width", environment.width}, {"height", environment.height}, {"features", environment.features}}},
-                {"validation_scope", scope}, {"gpu_ready", false}, {"gpu_trial", "blocked_rg4_transaction"},
+                {"validation_scope", scope}, {"gpu_ready", false}, {"gpu_trial", live_ ? "requires_runtime_preflight" : "blocked_rg4_transaction"},
                 {"checks_completed", Json::array({"source_snapshot", "public_composition"})}, {"checks_pending", Json::array({"assembled_graph", "hazards", "liveness", "exports"})},
                 {"source_cache", {{"parsed_sources", bundle->parsed_sources}, {"reused_sources", bundle->reused_sources}}},
                 {"local_ms", std::chrono::duration<double, std::milli>(Clock::now() - start).count()},
                 {"workspace_freshness", "captured_snapshot; status does not rescan files"}, {"restoration", "not_needed_active_renderer_untouched"}};
             Store("candidates/" + id + "-source.json", {{"source_bytes", bundle->source_bytes}, {"instance_parameters", parameters}, {"base_revision", expected}});
             Store("candidates/" + id + ".json", report);
-            tickets_[id] = {name, signature, expected, report}; context.latest = id;
+            tickets_[id] = {name, signature, expected, report, composed.artifact}; context.latest = id;
             pending_.Push({id, {composed.artifact, environment, scope, signature}, request.value("cold", false), request.value("compare_cold", false)});
             Pump(); return tickets_.at(id).report;
         }
@@ -274,6 +285,33 @@ namespace kpengine::runtime
         }
         void Pump();
         Json TicketOperation(const Json &request);
+        Json Live(const Json &request)
+        {
+            using namespace pipeline_authoring;
+            if (!live_) return Reject("runtime_unattached", "GPU transactions require a live Runtime command session");
+            auto forwarded = request;
+            const auto op = request.at("op").get<std::string>();
+            std::shared_ptr<const data::PipelineArtifact> artifact;
+            if (op == "activate" || op == "test-recipe")
+            {
+                if (op == "test-recipe" && request.contains("recipe"))
+                {
+                    auto cpu_request = request; cpu_request["gpu"] = false;
+                    const auto checked = TicketOperation(cpu_request);
+                    if (checked.value("status", "") == "rejected") return checked;
+                }
+                const auto found = tickets_.find(request.value("ticket", ""));
+                if (found == tickets_.end() || found->second.report.at("status") != "graph_valid" ||
+                    found->second.report.at("validation_scope") != "scene_frame")
+                    return Reject("cpu_not_valid", "GPU trial requires this process's completed scene-frame validation ticket");
+                artifact = found->second.artifact;
+                forwarded["candidate_revision"] = found->second.report.at("candidate_revision");
+                forwarded["op"] = op == "test-recipe" ? "test" : "activate";
+            }
+            auto result = Json::parse(live_(forwarded.dump(), std::move(artifact)));
+            return result;
+        }
+        std::function<std::string(std::string_view, std::shared_ptr<const data::PipelineArtifact>)> live_;
         std::mutex mutex_;
         asset::PipelineWorkspace workspace_;
         std::shared_ptr<const render::NativePipelinePassCatalog> catalog_;

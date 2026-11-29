@@ -29,3 +29,9 @@ Offline pipeline authoring uses `pipeline_workflow.py` to carry JSON to the
 CPU-only `KimPeanutPipeline --serve` helper. It does not start the engine, inspect
 backend state, or implement source parsing/compilation in Python. Keep its
 request/result contract aligned with native `render.pipeline.*` commands.
+
+Live `pipeline_runtime` requests use the engine bridge and the same native
+workflow. CPU tickets are process-local: never forward an offline helper ticket
+as a runtime activation certificate. GPU activation/test/rollback must carry
+the explicit renderer context, expected active root and revision. Poll runtime
+status for acceptance/restoration and keep GPU completion separate from submission.

@@ -1047,6 +1047,54 @@
           "PipelineWorkflow"
         ]
       },
+      "description": "Queue a validated immutable candidate for isolated frame-boundary activation",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineActivate",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.activate",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 65,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.activate [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
       "description": "Read static native pass contracts and ABI without GPU factories",
       "execution_thread": "Immediate",
       "flags": [
@@ -1383,6 +1431,54 @@
           "PipelineWorkflow"
         ]
       },
+      "description": "Restore the retained coherent renderer generation at a safe frame boundary",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineRollback",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.rollback",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 71,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.rollback [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
       "description": "Poll the exact immutable candidate validation ticket",
       "execution_thread": "Immediate",
       "flags": [
@@ -1431,7 +1527,7 @@
           "PipelineWorkflow"
         ]
       },
-      "description": "Check recipe input compatibility and report CPU or blocked GPU trial status",
+      "description": "Check a CPU recipe or queue a bounded isolated GPU trial with automatic restoration",
       "execution_thread": "Immediate",
       "flags": [
         "AgentAllowed"
@@ -1777,7 +1873,7 @@
       "usage": "render.temporal_aa.configure <enabled> <history_weight>"
     }
   ],
-  "definition_hash": "08ba284be8bf93e6d904a8bec1ba2c216a9cacf15e9b3deb5dec7bed4b354623",
+  "definition_hash": "de9862e369ac33abfdeaa0d6c575211b676737453b4087cbab03544c27789e0e",
   "module": "render",
   "schema_version": "2"
 }

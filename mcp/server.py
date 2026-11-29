@@ -381,6 +381,29 @@ def pipeline_test_recipe(ticket: str, recipe: str, gpu: bool = False) -> dict[st
     return pipeline_bridge.execute("test-recipe", ticket=ticket, recipe=recipe, gpu=gpu)
 
 
+@mcp.tool()
+def pipeline_runtime(operation: str, request: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Use the live renderer's pipeline workflow, including isolated GPU transactions.
+
+    describe/validate/status share the offline contract, but tickets belong to
+    this live Runtime process. status with runtime=true returns renderer_context,
+    active_root and active_revision. activate/test/rollback require those exact
+    expected identities; test also requires gpu=true and a bounded frame_budget.
+    Poll status with runtime=true and ticket to observe preparation, acceptance,
+    restoration and serial-safe retirement. No source files are modified.
+    """
+    if operation not in {"catalog", "index", "describe", "consumers", "impact", "validate", "status",
+                         "recipes", "test", "activate", "rollback", "discard"}:
+        raise ValueError("unsupported live pipeline operation")
+    payload = dict(request or {})
+    if operation == "status":
+        payload.setdefault("runtime", True)
+    if operation == "test":
+        payload["gpu"] = True
+    return bridge.execute("render.pipeline." + operation,
+                                  {"request_json": json.dumps(payload, allow_nan=False)})
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     LOGGER.info("starting KimPeanutEngine MCP server over stdio")

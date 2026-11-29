@@ -1,5 +1,15 @@
 # Project Status
 
+- **Render graph RG4 (2026-11-29; scoped native transactions verified)** —
+  Isolated renderer generations support bounded GPU trials, activation,
+  last-good restoration, rollback and submission-safe retirement. Twenty warm
+  OpenGL edits have retained evidence; final Debug Vulkan Sponza checks and
+  90 targeted regressions pass. Extent changes invalidate rollback independently
+  of epoch bumps. Shader/provider stress, automated recipe capture and final
+  matched performance acceptance remain open. →
+  [usage](render/render_graph/activation.md),
+  [evidence](../.spec/journal/2026-11-29-render-graph-rg4.md)
+
 - **Footer GPU telemetry/layout (2026-11-29; scoped correctness verified)** —
   Process GPU utilization and local memory now flow from a cached Platform
   sampler through Graphics/Render to the footer, inspector and stats. GPU time
@@ -13,7 +23,8 @@
   overlays and bounded background graph checks share one CLI/native-command/MCP
   contract. Twenty warm CPU edits passed without rebuilding or restarting the
   helper; live Vulkan inspection confirmed accepted graph continuity. GPU trial,
-  activation/restoration and matched performance acceptance still require RG4. →
+  activation/restoration now have scoped RG4 evidence; automated recipe capture
+  and matched performance acceptance remain open. →
   [usage](render/render_graph/agent_workflow.md),
   [review](render/render_graph/.review/RG3.6.md),
   [evidence](../.spec/journal/2026-11-29-render-graph-rg3.6.md)

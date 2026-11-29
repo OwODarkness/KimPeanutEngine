@@ -199,3 +199,13 @@ Targeted checks:
 .venv/Scripts/python.exe -m unittest discover -s mcp -p test_pipeline_workflow.py -v
 .venv/Scripts/python.exe -m unittest discover -s mcp -p test_command_catalog.py -v
 ```
+
+# Live pipeline transactions
+
+`pipeline_runtime(operation, request)` uses the running engine's native Render
+commands. Run `describe` and `validate` through this live route to obtain a local
+ticket; the offline helper's tickets remain CPU-only. Query runtime `status` for
+the renderer context and expected active identities, then queue `activate`,
+bounded `test`, or `rollback`. Poll candidate status to observe acceptance,
+restoration and serial-safe retirement. See
+[the transaction guide](../docs/render/render_graph/activation.md).

@@ -1,7 +1,8 @@
 # RG3.6 — Agent Discovery, Focused Validation and Fast Tests
 
 - Status: CPU workflow implemented and scoped correctness verified, 2026-11-29;
-  GPU trial/warm-loop acceptance remains gated on RG4.
+  RG4 supplies scoped native GPU trials and warm-loop evidence. Automated recipe
+  capture and matched end-to-end latency acceptance remain open.
 - Structure/ownership: [RG3.5](RG3.5.md). Parent: [RG3](RG3.md).
 - Transactions: [RG4](RG4.md). Roadmap: [TODO](../TODO.md).
 

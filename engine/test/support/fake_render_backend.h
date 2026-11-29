@@ -39,6 +39,7 @@ namespace kpengine::test
     struct BackendProbe
     {
         GpuStats gpu_stats;
+        uint64_t completed_submission_serial = 0;
         bool fail_initialize = false;
         bool fail_submission = false;
         bool fail_pipeline_creation = false;
@@ -449,6 +450,7 @@ namespace kpengine::test
             if (probe_->fail_submission)
                 throw std::runtime_error("Injected submission failure");
         }
+        uint64_t GetCompletedSubmissionSerial() const noexcept override { return probe_->completed_submission_serial; }
 
         GraphicsAPIType GetGraphicsAPI() const override
         {

@@ -321,6 +321,11 @@ namespace kpengine::graphics
         return frame_context_ ? frame_context_->GetLastSubmittedSerial() : 0;
     }
 
+    uint64_t VulkanBackend::GetCompletedSubmissionSerial() const noexcept
+    {
+        return frame_context_ ? frame_context_->GetCompletedSubmissionSerial() : 0;
+    }
+
     GpuProfilePreparation VulkanBackend::PrepareGpuProfileFrame(uint64_t cpu_frame, uint64_t generation,
                                                std::span<const uint32_t> ids)
     {

@@ -54,6 +54,7 @@ namespace kpengine::render
         bool path_tracing_enabled = true;
         asset::AssetID selected_pipeline;
         uint64_t renderer_context_id = 0;
+        std::shared_ptr<const data::PipelineArtifact> pipeline_override;
     };
 
     struct DeferredRendererInitResult
@@ -84,7 +85,9 @@ namespace kpengine::render
 
         DeferredRendererInitResult Initialize(const DeferredRendererInitInfo &info,
                                               uint32_t width, uint32_t height);
-        void Cleanup();
+        void Cleanup(bool submission_completed = false);
+        std::shared_ptr<const data::PipelineArtifact> GetPipelineArtifact() const { return pipeline_artifact_; }
+        void InjectNextRequiredPassFailure() noexcept { inject_required_failure_ = true; }
 
         void RequestExtent(uint32_t width, uint32_t height);
         void SetPathTraceSettings(const PathTraceSettings &settings);
@@ -229,6 +232,7 @@ namespace kpengine::render
         RenderProfileSnapshot profile_;
         RenderGraphFailureSnapshot last_required_graph_failure_;
         const RenderGraphPassContext *active_pass_context_ = nullptr;
+        bool inject_required_failure_ = false;
     };
 }
 

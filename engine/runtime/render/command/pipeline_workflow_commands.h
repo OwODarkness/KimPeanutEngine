@@ -8,7 +8,7 @@ namespace kpengine::render
     namespace command = runtime::command;
     struct PipelineWorkflowCommands
     {
-        std::array<command::CommandRegistration, 10> registrations;
+        std::array<command::CommandRegistration, 12> registrations;
         std::string diagnostic;
         bool succeeded = false;
     };

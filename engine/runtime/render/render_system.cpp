@@ -1,6 +1,7 @@
 #include "render_system.h"
 #include "render_profile_legacy.h"
 #include "deferred_renderer.h"
+#include "pipeline_activation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -38,6 +39,7 @@ namespace kpengine::render
     }
 
     RenderSystem::RenderSystem()
+        : pipeline_activation_(std::make_unique<PipelineActivation>())
     {
         static std::atomic<uint64_t> next_context{1};
         renderer_context_id_ = next_context.fetch_add(1, std::memory_order_relaxed);
@@ -203,6 +205,8 @@ namespace kpengine::render
             deferred_renderer_->SetScreenSpaceAoSettings(initial_screen_space_ao_settings);
             deferred_renderer_->SetHeightFogSettings(initial_height_fog_settings);
             deferred_renderer_->SetTemporalAaSettings(initial_temporal_aa_settings);
+            ++pipeline_environment_epoch_;
+            pipeline_activation_->Initialize(renderer_context_id_, deferred_renderer_->GetPipelineArtifact());
             scene_renderer_available_.store(true, std::memory_order_release);
             render_capture_service_ = std::make_unique<RenderCaptureService>(
                 backend_->GetRenderTargetReadback(),
@@ -376,6 +380,7 @@ namespace kpengine::render
                 tooling_debug_view.value_or(CaptureView::SceneColor));
             if (path_trace_settings.has_value())
             {
+                ++pipeline_environment_epoch_;
                 deferred_renderer_->SetPathTraceSettings(*path_trace_settings);
                 path_tracing_enabled_ = path_trace_settings->path_tracing_enabled;
                 if (path_trace_settings_completion)
@@ -386,6 +391,7 @@ namespace kpengine::render
             }
             if (screen_space_ao_settings.has_value())
             {
+                ++pipeline_environment_epoch_;
                 deferred_renderer_->SetScreenSpaceAoSettings(*screen_space_ao_settings);
                 if (screen_space_ao_settings_completion)
                 {
@@ -395,6 +401,7 @@ namespace kpengine::render
             }
             if (height_fog_settings)
             {
+                ++pipeline_environment_epoch_;
                 deferred_renderer_->SetHeightFogSettings(*height_fog_settings);
                 if (height_fog_settings_completion)
                 {
@@ -404,6 +411,7 @@ namespace kpengine::render
             }
             if (temporal_aa_settings.has_value())
             {
+                ++pipeline_environment_epoch_;
                 deferred_renderer_->SetTemporalAaSettings(*temporal_aa_settings);
                 if (temporal_aa_settings_completion)
                 {
@@ -421,7 +429,7 @@ namespace kpengine::render
                 deferred_renderer_->InjectNextPathTraceDispatchFailure();
             }
             const std::optional<CaptureView> capture_view =
-                render_capture_service_ ? render_capture_service_->GetPendingView()
+                render_capture_service_ && !pipeline_activation_->IsTrial() ? render_capture_service_->GetPendingView()
                                          : std::nullopt;
             scene_input.emplace(scene_coordinator_.PrepareFrame(
                 capture_view,
@@ -430,8 +438,24 @@ namespace kpengine::render
                     : std::optional<CaptureView>{debug_view_}));
             if (!deferred_renderer_->PrepareFrame(*scene_input))
             {
-                last_diagnostic_ = "Temporal frame resources are unavailable";
-                return false;
+                if (pipeline_activation_->IsTrial())
+                {
+                    pipeline_activation_->CompleteFrame(deferred_renderer_, false, true,
+                        backend_->GetLastSubmittedSerial(), profile_);
+                    if (!deferred_renderer_->PrepareFrame(*scene_input))
+                    { last_diagnostic_ = "Last-good temporal resources are unavailable"; return false; }
+                }
+                else
+                { last_diagnostic_ = "Temporal frame resources are unavailable"; return false; }
+            }
+            const auto *prepared_renderer = deferred_renderer_.get();
+            PreparePipelineTransaction(*scene_input);
+            if (pipeline_activation_->IsTrial()) scene_input->pending_capture.reset();
+            if (prepared_renderer != deferred_renderer_.get() && !deferred_renderer_->PrepareFrame(*scene_input))
+            {
+                pipeline_activation_->CompleteFrame(deferred_renderer_, false, true,
+                    backend_->GetLastSubmittedSerial(), profile_);
+                if (!deferred_renderer_->PrepareFrame(*scene_input)) return false;
             }
         }
         const double scene_prepare_ms =
@@ -442,6 +466,7 @@ namespace kpengine::render
         backend_->BeginFrame();
         if (scene_ready && resource_resolver_->TickRetiredTextures())
         {
+            ++pipeline_environment_epoch_;
             // A retired texture is about to lose its image view. Descriptor sets
             // built from it must not outlive it -- Vulkan forbids destroying a
             // view while any set still references it, even one never submitted --
@@ -456,6 +481,7 @@ namespace kpengine::render
             {
                 deferred_renderer_->InvalidateRayTracingTextureBindings();
             }
+            pipeline_activation_->InvalidateRetainedTextureBindings();
             resource_resolver_->DestroyRetiredTextures();
         }
         const double backend_begin_ms =
@@ -700,8 +726,27 @@ namespace kpengine::render
             ObserveProfileFrame();
             PublishMetricsSnapshot();
         }
+        const bool candidate_trial = pipeline_activation_->IsTrial();
+        const auto *submitted_renderer = deferred_renderer_.get();
+        const auto complete = [&](const RenderProfileSnapshot &snapshot) {
+            pipeline_activation_->CompleteFrame(deferred_renderer_, frame_finalized, submitted,
+                backend_->GetLastSubmittedSerial(), snapshot, pipeline_environment_epoch_);
+        };
+        if (candidate_trial)
+        {
+            auto recorded = deferred_renderer_->GetProfileSnapshot();
+            recorded.cpu_total_ms = profile_.cpu_total_ms;
+            recorded.cpu_record_ms = profile_.cpu_record_ms;
+            complete(recorded);
+        }
+        else complete(profile_);
+        if (submitted_renderer != deferred_renderer_.get())
+        {
+            for (auto &frame : frame_contexts_) frame.InvalidateTextureBindings();
+            path_tracing_available_.store(deferred_renderer_->IsPathTracingAvailable(), std::memory_order_release);
+        }
         lifecycle_state_ = frame_return_state_;
-        return frame_finalized && submitted;
+        return submitted && (frame_finalized || candidate_trial);
     }
 
     void RenderSystem::RecordPresentationTime(const double milliseconds)
@@ -782,7 +827,10 @@ namespace kpengine::render
         {
             return false;
         }
-        const bool succeeded = deferred_renderer_->ExecuteEditorCompositePass(record_pass);
+        bool invoked = false;
+        const bool succeeded = deferred_renderer_->ExecuteEditorCompositePass([&] { invoked = true; record_pass(); });
+        if (!succeeded && !invoked && pipeline_activation_->IsTrial())
+            return RecordRetainedPresentation(record_pass);
         // The editor composite is recorded after BeginFrame has published the
         // RenderSystem snapshot. Publish its completed CPU scope immediately so
         // the in-frame profiler does not show a stale zero for this pass.
@@ -802,14 +850,18 @@ namespace kpengine::render
         }
         if (deferred_renderer_)
         {
+            const auto &current = deferred_renderer_->GetSceneRenderTarget();
+            if (current.GetWidth() != width || current.GetHeight() != height)
+                ++pipeline_environment_epoch_;
             deferred_renderer_->RequestExtent(width, height);
         }
     }
 
     graphics::RenderTargetView RenderSystem::GetSceneRenderTargetView() const
     {
-        return deferred_renderer_ && !deferred_renderer_->HasFrameRecordingFailure()
-                   ? deferred_renderer_->GetViewportRenderTargetView(CaptureView::SceneColor)
+        const auto *renderer = GetPresentationRenderer();
+        return renderer && !renderer->HasFrameRecordingFailure()
+                   ? renderer->GetViewportRenderTargetView(CaptureView::SceneColor)
                                    : graphics::RenderTargetView{};
     }
 
@@ -1057,8 +1109,9 @@ namespace kpengine::render
 
     graphics::RenderTargetView RenderSystem::GetDebugRenderTargetView() const
     {
-        return deferred_renderer_ && !deferred_renderer_->HasFrameRecordingFailure()
-                   ? deferred_renderer_->GetViewportRenderTargetView(debug_view_)
+        const auto *renderer = GetPresentationRenderer();
+        return renderer && !renderer->HasFrameRecordingFailure()
+                   ? renderer->GetViewportRenderTargetView(debug_view_)
                                    : graphics::RenderTargetView{};
     }
 
@@ -1238,6 +1291,7 @@ namespace kpengine::render
             }
         }
         render_capture_service_.reset();
+        pipeline_activation_->Shutdown();
         if (deferred_renderer_)
         {
             deferred_renderer_->Cleanup();

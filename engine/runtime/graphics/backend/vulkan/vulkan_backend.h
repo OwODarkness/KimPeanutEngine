@@ -59,6 +59,7 @@ namespace kpengine::graphics
         virtual void BeginFrame() override;
         GpuProfilePreparation PrepareGpuProfileFrame(uint64_t, uint64_t, std::span<const uint32_t>) override;
         uint64_t GetLastSubmittedSerial() const noexcept override;
+        uint64_t GetCompletedSubmissionSerial() const noexcept override;
         void BeginGpuProfilePass(uint32_t pass_id) override;
         void EndGpuProfilePass(uint32_t pass_id) override;
         std::vector<GpuProfileTiming> ConsumeCompletedGpuProfileTimings() override;

@@ -25,10 +25,11 @@ namespace kpengine::render
             catch (const std::exception &error) { result.status = command::CommandStatus::InvalidArguments; result.message = error.what(); }
             return result;
         };
-        std::array<command::CommandDesc, 10> descriptions{
+        std::array<command::CommandDesc, 12> descriptions{
             specs::Bind_PipelineCatalog(handle), specs::Bind_PipelineIndex(handle), specs::Bind_PipelineDescribe(handle),
             specs::Bind_PipelineConsumers(handle), specs::Bind_PipelineImpact(handle), specs::Bind_PipelineValidate(handle),
-            specs::Bind_PipelineStatus(handle), specs::Bind_PipelineRecipes(handle), specs::Bind_PipelineTest(handle), specs::Bind_PipelineDiscard(handle)};
+            specs::Bind_PipelineStatus(handle), specs::Bind_PipelineRecipes(handle), specs::Bind_PipelineTest(handle), specs::Bind_PipelineDiscard(handle),
+            specs::Bind_PipelineActivate(handle), specs::Bind_PipelineRollback(handle)};
         PipelineWorkflowCommands result;
         for (size_t i = 0; i < descriptions.size(); ++i)
         {

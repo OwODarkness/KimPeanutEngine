@@ -2,6 +2,7 @@
 #define KPENGINE_RUNTIME_GRAPHICS_OPENGL_BACKEND_H
 
 #include <array>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -56,6 +57,7 @@ namespace kpengine::graphics
         virtual void BeginFrame() override;
         GpuProfilePreparation PrepareGpuProfileFrame(uint64_t, uint64_t, std::span<const uint32_t>) override;
         uint64_t GetLastSubmittedSerial() const noexcept override { return profile_submission_serial_; }
+        uint64_t GetCompletedSubmissionSerial() const noexcept override { return completed_submission_serial_; }
         void BeginGpuProfilePass(uint32_t pass_id) override;
         void EndGpuProfilePass(uint32_t pass_id) override;
         std::vector<GpuProfileTiming> ConsumeCompletedGpuProfileTimings() override;
@@ -107,6 +109,8 @@ namespace kpengine::graphics
             RenderTargetHandle handle) const;
     private:
         std::unique_ptr<class MeshManager> mesh_manager_;
+        std::deque<std::pair<uint64_t, GLsync>> submission_fences_;
+        uint64_t completed_submission_serial_ = 0;
         std::unique_ptr<class TextureManager> texture_manager_;
         std::unique_ptr<class SamplerManager> sampler_manager_;
         std::unique_ptr<class OpenglPipelineManager> pipeline_manager_;

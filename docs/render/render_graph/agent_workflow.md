@@ -1,7 +1,8 @@
 # Agent pipeline workflow
 
 RG3.6 provides offline discovery and immutable CPU candidates over RG3.5
-composition. GPU trials, activation and rollback remain gated on [RG4](.plan/RG4.md).
+composition. [RG4 live transactions](activation.md) add isolated GPU trials,
+activation and rollback over process-local completed CPU tickets.
 `graph_valid` describes a CPU snapshot, never an accepted renderer generation.
 
 ## Locate an edit
@@ -104,16 +105,21 @@ assumptions, not queried device support.
 
 Recipes pin the R7 fixture, startup camera, 1280×720 viewport, sixteen warm-up
 frames, eight sample frames, probes and required history/lease policy. CPU testing
-reports `cpu_valid_gpu_unverified`. `gpu=true` returns `blocked_rg4_transaction`,
+reports `cpu_valid_gpu_unverified`. In the offline helper, `gpu=true` returns `blocked_rg4_transaction`,
 with empty captures and required Asset preflight, owner preparation, history/AS
 isolation, capture/retirement leases and restoration. The fixture's assets have
 not been certified by that CPU response. No GPU sample, actual mode, submission,
 capture, history transition or restoration is fabricated.
 
-The twenty-edit CPU helper test verifies no C++ rebuild or helper restart. The
-plan's warm **GPU** edit/capture loop and matched Release latency evidence remain
-open until RG4 supplies isolated transactions. Existing `render.graph.*` queries
-continue to inspect the accepted renderer independently.
+The twenty-edit CPU helper test verifies no C++ rebuild or helper restart.
+[RG4 live transactions](activation.md) supply process-local GPU trials and
+restoration, with twenty warm OpenGL edits recorded in the
+[RG4 journal](../../../.spec/journal/2026-11-29-render-graph-rg4.md).
+The live wrapper routes `gpu:true` tests to those transactions. It does not
+automatically load a recipe fixture, enforce its warm-up/sample schedule or
+capture its probes. Automated recipe capture and matched end-to-end latency
+acceptance remain open. Existing `render.graph.*` queries continue to inspect
+the accepted renderer independently.
 
 ## CLI, commands and storage
 
@@ -126,7 +132,7 @@ this process warm and restarts it if the executable revision changes.
 for its full CPU result. Use `--serve` for retained live tickets. Positional
 whole-file validation and `--catalog` remain compatible.
 
-The same contract is registered as ten module-owned `render.pipeline.*`
+The CPU contract and live activation/rollback are registered as twelve module-owned `render.pipeline.*`
 commands, with `render.pipeline.test` mapping to `test-recipe`. Each takes
 `request_json`, a JSON object encoded as a string. Native command discovery is
 generated into `mcp/command/render.json`. `pipeline_workflow` also exposes every

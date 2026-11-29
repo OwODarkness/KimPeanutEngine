@@ -49,6 +49,7 @@ namespace kpengine::render
     class RenderResourceResolver;
     class RenderCaptureService;
     class DeferredRenderer;
+    class PipelineActivation;
 
     enum class RenderSystemLifecycleState : uint8_t
     {
@@ -147,6 +148,8 @@ namespace kpengine::render
             std::shared_ptr<const PreparedRenderAssetCatalog> prepared_assets);
         uint64_t QueuePreparedAssetsUpdate(
             std::shared_ptr<const PreparedRenderAssetCatalog> prepared_assets);
+        std::string ExecutePipelineTransaction(std::string_view request,
+            std::shared_ptr<const data::PipelineArtifact> candidate = {});
         // Publishes CPU shader artifacts to Editor presentation at a frame
         // boundary without promoting the scene renderer.
         void QueueEditorPresentationAssets(
@@ -266,6 +269,9 @@ namespace kpengine::render
         bool IsState(RenderSystemLifecycleState expected) const;
         void ObserveProfileFrame();
         void PublishMetricsSnapshot();
+        void PreparePipelineTransaction(const RenderSceneFrameInput &);
+        const DeferredRenderer *GetPresentationRenderer() const;
+        bool RecordRetainedPresentation(const std::function<void()> &);
 
         FrameContext *GetCurrentFrameContext();
 
@@ -274,6 +280,8 @@ namespace kpengine::render
         std::unique_ptr<MaterialSystem> material_system_;
         std::unique_ptr<RenderResourceResolver> resource_resolver_;
         std::unique_ptr<DeferredRenderer> deferred_renderer_;
+        std::unique_ptr<PipelineActivation> pipeline_activation_;
+        uint64_t pipeline_environment_epoch_ = 0;
         std::vector<FrameContext> frame_contexts_;
         RenderSceneCoordinator scene_coordinator_;
         std::shared_ptr<const PreparedRenderAssetCatalog> prepared_assets_;

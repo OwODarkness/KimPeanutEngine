@@ -8,6 +8,7 @@
 #include <functional>
 #include <span>
 #include <stdexcept>
+#include <utility>
 
 #include "graphics/backend/common/render_backend.h"
 #include "graphics/backend/common/command_recorder.h"
@@ -54,6 +55,7 @@ namespace kpengine::render
         prepared_assets_ = &info.prepared_assets;
         selected_pipeline_ = info.selected_pipeline;
         renderer_context_id_ = info.renderer_context_id;
+        pipeline_artifact_ = info.pipeline_override;
         ray_tracing_enabled_ = info.ray_tracing_enabled;
         path_tracing_enabled_ = info.ray_tracing_enabled && info.path_tracing_enabled;
         try
@@ -90,7 +92,7 @@ namespace kpengine::render
         }
     }
 
-    void DeferredRenderer::Cleanup()
+    void DeferredRenderer::Cleanup(bool submission_completed)
     {
         previous_submitted_camera_.reset();
         previous_submitted_extent_ = {};
@@ -111,7 +113,7 @@ namespace kpengine::render
         ray_tracing_scene_.Cleanup(backend_);
         // RT bindings and acceleration structures are retired against submitted
         // work; wait before releasing their referenced targets or pipeline.
-        if (backend_ != nullptr)
+        if (backend_ != nullptr && !submission_completed)
             backend_->WaitIdle();
         if (backend_ != nullptr)
             path_tracing_pass_.Cleanup(*backend_);
@@ -1231,7 +1233,8 @@ namespace kpengine::render
 
     void DeferredRenderer::ConfigureFramePlans()
     {
-        pipeline_artifact_ = prepared_assets_->GetPipeline(selected_pipeline_);
+        if (!pipeline_artifact_)
+            pipeline_artifact_ = prepared_assets_->GetPipeline(selected_pipeline_);
         if (!pipeline_artifact_) { frame_plan_valid_ = false; return; }
         using Callback = PipelineRecordCallback;
         const std::map<FixedRenderPassId, Callback> callbacks{
@@ -1256,6 +1259,7 @@ namespace kpengine::render
             const auto found = callbacks.find(id);
             if (found == callbacks.end()) { error = "No native recording callback"; return {}; }
             return [this, bindings, record = found->second](const RenderGraphPassContext &parent) {
+                if (std::exchange(inject_required_failure_, false)) return false;
                 RenderGraphPassContext context(parent, bindings.aliases);
                 struct Scope
                 {
@@ -1287,7 +1291,8 @@ namespace kpengine::render
             auto environment = CreateRenderFrameEnvironment(conditions);
             environment.renderer_context_id = renderer_context_id_;
             environment.selected_root = pipeline_artifact_->document->source;
-            environment.selection_provenance = prepared_assets_->GetPipelineSelectionSource();
+            environment.selection_provenance = pipeline_artifact_->overlay_source.empty()
+                ? prepared_assets_->GetPipelineSelectionSource() : "runtime validated candidate";
             environment.capabilities["ray_tracing"] = ray_tracing_enabled_ && backend_->GetCapabilities().SupportsRayQueryShadows();
             environment.capabilities["path_tracing"] = path_tracing_pass_.Available();
             const auto started = std::chrono::steady_clock::now();

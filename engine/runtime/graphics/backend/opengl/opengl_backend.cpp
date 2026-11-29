@@ -120,6 +120,14 @@ namespace kpengine::graphics
 
     void OpenglBackend::BeginFrame()
     {
+        while (!submission_fences_.empty())
+        {
+            const auto [serial, fence] = submission_fences_.front();
+            const auto result = glClientWaitSync(fence, 0, 0);
+            if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED) break;
+            completed_submission_serial_ = serial;
+            glDeleteSync(fence); submission_fences_.pop_front();
+        }
         // Query availability retires observation slots without waiting for the GPU.
         CollectCompletedGpuProfileTimings();
         ResetBackendProfileCounters();
@@ -169,6 +177,8 @@ namespace kpengine::graphics
             bindless_texture_table_->EndFrame();
         }
         ++profile_submission_serial_;
+        if (const auto fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0))
+            submission_fences_.emplace_back(profile_submission_serial_, fence);
         if (profile_active_slot_ < profile_frames_.size())
             profile_frames_[profile_active_slot_].submission_serial = profile_submission_serial_;
         frame_active_ = false;
@@ -177,6 +187,9 @@ namespace kpengine::graphics
     void OpenglBackend::WaitIdle()
     {
         glFinish();
+        completed_submission_serial_ = profile_submission_serial_;
+        for (const auto &[serial, fence] : submission_fences_) { (void)serial; glDeleteSync(fence); }
+        submission_fences_.clear();
         if (render_target_readback_)
         {
             render_target_readback_->CollectCompletedReadbacks();

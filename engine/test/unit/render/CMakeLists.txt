@@ -117,6 +117,7 @@ include(GoogleTest)
 gtest_discover_tests(RenderPassScheduleTest PROPERTIES LABELS "render")
 
 add_executable(RenderSystemTest
+    pipeline_activation_test.cpp
     render_public_header_compile.cpp
     render_system_test.cpp
     scene_draw_recorder_test.cpp
@@ -131,7 +132,7 @@ target_include_directories(RenderSystemTest PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/test  # support/fake_render_backend.h
 )
 
-target_link_libraries(RenderSystemTest PRIVATE Render KP::GoogleTest)
+target_link_libraries(RenderSystemTest PRIVATE Render KP::GoogleTest KP::NlohmannJson)
 
 include(GoogleTest)
 gtest_discover_tests(RenderSystemTest PROPERTIES LABELS "render")

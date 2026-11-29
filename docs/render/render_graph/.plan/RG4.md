@@ -1,11 +1,24 @@
 # RG4 — Candidate Activation, Reload and Recovery
 
-- Status: proposed.
+- Status: native pipeline transactions implemented; scoped correctness verified.
+- Implementation: [usage](../activation.md), [spec](../../../../.spec/specs/render-graph-rg4.md),
+  [evidence](../../../../.spec/journal/2026-11-29-render-graph-rg4.md).
 - Parent: [overview](../overview.md), [roadmap](../TODO.md).
 - Dependencies: RG1 execution/lifetime, RG2 observations and RG3 CPU artifacts.
 - Authoring prerequisites and agent loop: [RG3.5](RG3.5.md), [RG3.6](RG3.6.md).
 
 ## Owner and lifetime boundary
+
+The implemented path uses isolated complete DeferredRenderer generations. Each
+has its own exports, TAA/PT histories, shadow caches and AS state; immutable
+prepared assets and existing mesh/material resolution remain shared. One retained
+bank supports rollback. Completed submission serials include trial presentation
+reads before retirement. Extent or epoch changes invalidate retained rollback
+state; extent safety does not rely on the caller also increasing its epoch.
+GPU preparation is recording-thread work; CPU validation
+retains RG3.6's bounded immutable workers. This favors recovery over fine-grained
+state reuse. Shader/catalog hot reload and automatic file watching are not
+advertised; explicit source capture/validation/activation is available now.
 
 Asset/Resource prepare immutable candidate artifacts off the recording path.
 Render owns semantic candidate state, compatibility and activation. Existing
@@ -96,10 +109,12 @@ policy and is not solved by graph rollback. Bound candidate and retired memory.
 
 ## RG4.5 — Commands and evidence
 
-Proposed commands: `render.pipeline.describe`, `render.pipeline.validate`,
+Implemented commands: `render.pipeline.describe`, `render.pipeline.validate`,
 `render.pipeline.test`, `render.pipeline.activate`, `render.pipeline.status` and
-`render.pipeline.rollback`. They are not implemented by this plan. Register them
-through module-owned native command macros and generated catalog/MCP bindings.
+`render.pipeline.rollback`. They use Render-owned native macros and the generated
+catalog. MCP's `pipeline_runtime` routes live requests to the same implementation;
+the offline CLI remains GPU-free. See [usage](../activation.md) for process-local
+tickets, expected identities, budgets and explicit runtime status polling.
 Runtime/Asset resolves authorized sources; requests use context/candidate IDs and
 expected root/active revisions. Validation is GPU-free; preparation, trial and
 capture may return pending through existing polling. The CLI and MCP share result
@@ -132,12 +147,21 @@ validation path; do not inspect backend objects through an agent command.
 RelWithDebInfo measurements compare startup, first-frame activation hitch,
 steady-state frame time and candidate/retired memory under matched conditions.
 
-- [ ] A failed candidate leaves a coherent usable last-good generation.
-- [ ] Successful data edits change the running pipeline with executable identity unchanged.
-- [ ] No frame mixes generation, shader, parameter or binding revisions.
-- [ ] All pending/old objects have documented owners and retirement evidence.
-- [ ] A bounded warm edit/test loop uses no C++ rebuild or process restart;
+- [x] A failed candidate leaves a coherent usable last-good generation within the pinned native/catalog scope.
+- [x] Successful data edits change the running pipeline with executable identity unchanged.
+- [x] Frame-scoped generations pin supported native callbacks, parameters, shaders and bindings; unsupported dependency changes reject.
+- [x] Pending/old generation owners and serial retirement have scoped unit/runtime evidence.
+- [x] A bounded warm edit/test loop uses no C++ rebuild or process restart;
   cross-context edits, stale revisions and failed trials preserve last-good state.
+
+The journal distinguishes final checks from earlier corrected evidence. Wider
+texture/provider replacement stress, shader hot reload, automatic watching and
+fine-grained owner reuse remain follow-ups. Optimized A/B/A measurements record
+activation/memory cost and timing variation; they establish neither a speedup nor
+a universal no-regression guarantee. They predate the final texture/extent
+corrections; final matched startup/performance acceptance remains open.
+Automated recipe fixture/capture execution is also separate from the bounded
+native trial. Device-loss recovery stays application-owned.
 
 Risks: shared mutable imports, live descriptors, concurrent resize and history
 invalidation. A candidate requiring unbounded duplicate memory must be rejected

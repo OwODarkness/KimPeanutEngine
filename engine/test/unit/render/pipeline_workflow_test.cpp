@@ -243,3 +243,43 @@ TEST_F(PipelineWorkflowTest, SourceChangesRejectStaleExperimentAndEpochInputsInv
     EXPECT_EQ(Call({{"op", "test-recipe"}, {"ticket", second.at("ticket")}, {"recipe", "taa-history"}}).at("code"), "recipe_inputs");
     EXPECT_EQ(Call({{"op", "discard"}, {"ticket", second.at("ticket")}}).at("status"), "discarded");
 }
+
+TEST_F(PipelineWorkflowTest, RuntimeReceivesOnlyCompletedImmutableLocalTickets)
+{
+    std::shared_ptr<const data::PipelineArtifact> forwarded;
+    Json envelope;
+    options.live_execute = [&](std::string_view text, auto artifact) {
+        envelope = Json::parse(text); forwarded = std::move(artifact);
+        return Json{{"status", "queued"}}.dump();
+    };
+    workflow = std::make_unique<runtime::PipelineWorkflow>(options);
+    EXPECT_EQ(Call({{"op", "activate"}, {"ticket", "unknown"}}).at("code"), "cpu_not_valid");
+    const auto description = Describe();
+    const auto candidate = Wait(Call(Candidate(description)));
+    ASSERT_EQ(candidate.at("status"), "graph_valid");
+    const auto queued = Call({{"op", "activate"}, {"ticket", candidate.at("ticket")},
+        {"renderer_context", 3}, {"expected_root", "accepted.renderpipeline"}, {"expected_active_revision", "accepted"}});
+    EXPECT_EQ(queued.at("status"), "queued"); ASSERT_TRUE(forwarded);
+    EXPECT_EQ(forwarded->document->schema_version, 1);
+    EXPECT_EQ(envelope.at("candidate_revision"), candidate.at("candidate_revision"));
+    EXPECT_EQ(envelope.at("expected_active_revision"), "accepted");
+    Call({{"op", "discard"}, {"ticket", candidate.at("ticket")}});
+    EXPECT_EQ(Call({{"op", "activate"}, {"ticket", candidate.at("ticket")}}).at("code"), "cpu_not_valid");
+}
+
+TEST_F(PipelineWorkflowTest, OfflineActivationCannotPublishHistoricalCertificates)
+{
+    EXPECT_EQ(Call({{"op", "activate"}, {"ticket", "historical"}}).at("code"), "runtime_unattached");
+    EXPECT_EQ(Call({{"op", "rollback"}}).at("code"), "runtime_unattached");
+}
+
+TEST_F(PipelineWorkflowTest, FreshGpuExperimentTicketReusesUnchangedFullValidation)
+{
+    const auto description = Describe(); const auto first = Wait(Call(Candidate(description)));
+    auto request = Candidate(description); request["new_ticket"] = true;
+    const auto second = Wait(Call(request));
+    ASSERT_EQ(second.at("status"), "graph_valid");
+    EXPECT_NE(second.at("ticket"), first.at("ticket"));
+    EXPECT_EQ(second.at("candidate_revision"), first.at("candidate_revision"));
+    EXPECT_TRUE(second.at("cache").at("assembled_reused").get<bool>());
+}

@@ -52,12 +52,24 @@ KP_COMMAND(PipelineRecipes,
 
 KP_COMMAND(PipelineTest,
     Name("render.pipeline.test"), Provider("PipelineWorkflow"),
-    Description("Check recipe input compatibility and report CPU or blocked GPU trial status"), Category(Render), Thread(Immediate), Flags(AgentAllowed),
+    Description("Check a CPU recipe or queue a bounded isolated GPU trial with automatic restoration"), Category(Render), Thread(Immediate), Flags(AgentAllowed),
     Registration(ProviderAttached), Requires(PipelineWorkflow),
     Arguments(Arg(request_json, String, Optional, Default("{}"))))
 
 KP_COMMAND(PipelineDiscard,
     Name("render.pipeline.discard"), Provider("PipelineWorkflow"),
     Description("Discard an isolated CPU candidate without touching the active renderer"), Category(Render), Thread(Immediate), Flags(AgentAllowed),
+    Registration(ProviderAttached), Requires(PipelineWorkflow),
+    Arguments(Arg(request_json, String, Optional, Default("{}"))))
+
+KP_COMMAND(PipelineActivate,
+    Name("render.pipeline.activate"), Provider("PipelineWorkflow"),
+    Description("Queue a validated immutable candidate for isolated frame-boundary activation"), Category(Render), Thread(Immediate), Flags(AgentAllowed),
+    Registration(ProviderAttached), Requires(PipelineWorkflow),
+    Arguments(Arg(request_json, String, Optional, Default("{}"))))
+
+KP_COMMAND(PipelineRollback,
+    Name("render.pipeline.rollback"), Provider("PipelineWorkflow"),
+    Description("Restore the retained coherent renderer generation at a safe frame boundary"), Category(Render), Thread(Immediate), Flags(AgentAllowed),
     Registration(ProviderAttached), Requires(PipelineWorkflow),
     Arguments(Arg(request_json, String, Optional, Default("{}"))))

@@ -99,6 +99,7 @@ namespace kpengine::graphics
         virtual GpuProfilePreparation PrepareGpuProfileFrame(uint64_t, uint64_t,
                                             std::span<const uint32_t>) { return GpuProfilePreparation::Unsupported; }
         virtual uint64_t GetLastSubmittedSerial() const noexcept { return 0; }
+        virtual uint64_t GetCompletedSubmissionSerial() const noexcept { return 0; }
         bool ConfigureGpuProfilePasses(std::span<const uint32_t> pass_ids);
         std::span<const uint32_t> GetConfiguredGpuProfilePasses() const noexcept
         {

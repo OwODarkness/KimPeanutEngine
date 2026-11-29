@@ -1,5 +1,7 @@
 add_library(Render
 render_system.cpp
+pipeline_activation.cpp
+render_system_pipeline.cpp
 render_scene_coordinator.cpp
 prepared_render_asset_catalog.cpp
 deferred_renderer.cpp
