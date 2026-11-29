@@ -98,6 +98,7 @@ namespace kpengine::graphics
                          uint32_t first_instance) override;
         const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle handle) const override;
         bool HasRecordingFailure() const noexcept override { return draws_suppressed_; }
+        bool HasProfileCounters() const noexcept override { return true; }
         CommandRecorderProfileCounters GetProfileCounters() const override
         {
             return profile_counters_;

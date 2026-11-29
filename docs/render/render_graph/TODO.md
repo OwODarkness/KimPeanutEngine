@@ -3,7 +3,7 @@
 ## Completion program
 
 **2026-11-28: RG1 implemented and scoped correctness verified; broader acceptance
-open. RG2--RG8 proposed.**
+open. RG2 current-consumer measurement/inspection implemented; RG3--RG8 proposed.**
 Entry: [overview](overview.md), [architecture](PLANS.md),
 [spec](../../../.spec/specs/render-graph-completion.md),
 [planning journal](../../../.spec/journal/2026-11-28-render-graph-completion.md).
@@ -12,7 +12,7 @@ Entry: [overview](overview.md), [architecture](PLANS.md),
 | --- | --- | --- |
 | [RG0](.review/RG0.md) | Baseline analysis retained | RG1 corrects F1--F6 and F7 requirement/error paths; measurement/inspection gaps remain |
 | [RG1](.plan/RG1.md) | Implemented; scoped checks passed; full exit open | Dependencies, storage, stage intent, checked recording, submitted caches and lease cleanup; [review](.review/RG1.md), [evidence](../../../.spec/journal/2026-11-28-render-graph-rg1.md) |
-| [RG2](.plan/RG2.md) | Proposed | Measurements auto-extend with graph instances; immutable records explain active/cull/order/failure/reuse |
+| [RG2](.plan/RG2.md) | Implemented core; extended provider/authoring gates open | Automatic metrics and immutable inspection, including one-frame outcome retention; [review](.review/RG2.md), [evidence](../../../.spec/journal/2026-11-29-render-graph-rg2.md) |
 | [RG3](.plan/RG3.md) | Proposed | Typed external composition selects native contracts and becomes the single declaration authority |
 | [RG4](.plan/RG4.md) | Proposed | No-rebuild edits activate coherently; failed candidates preserve last-good and retire safely |
 | [RG5](.plan/RG5.md) | Proposed | Eligible draws are automatically scheduled/instanced with parity and measured benefit |

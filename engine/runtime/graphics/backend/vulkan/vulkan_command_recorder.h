@@ -77,6 +77,7 @@ namespace kpengine::graphics
         const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle handle) const override;
         const RayTracingResourceBindingSetDesc *GetRayTracingBindings(DescriptorSetHandle handle) const override;
         bool HasRecordingFailure() const noexcept override { return draws_suppressed_; }
+        bool HasProfileCounters() const noexcept override { return true; }
         CommandRecorderProfileCounters GetProfileCounters() const override
         {
             return profile_counters_;

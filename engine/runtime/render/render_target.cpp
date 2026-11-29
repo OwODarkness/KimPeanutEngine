@@ -101,6 +101,17 @@ namespace kpengine::render
         return footprint;
     }
 
+    TextureFootprint RenderTarget::GetFootprint() const
+    {
+        if (!IsValid() || !impl_->backend) return {0, std::nullopt};
+        auto footprint = GetColorFootprint();
+        if (impl_->desc.depth)
+            // Both validated depth formats have a four-byte payload per sample.
+            footprint += {uint64_t(impl_->width) * impl_->height * 4U * impl_->desc.sample_count,
+                          impl_->backend->GetTextureAllocationBytes(GetDepthTexture())};
+        return footprint;
+    }
+
     graphics::TextureHandle RenderTarget::GetDepthTexture() const
     {
         if (!IsValid() || !impl_->backend)

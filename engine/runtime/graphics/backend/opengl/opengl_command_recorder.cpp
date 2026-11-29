@@ -535,6 +535,8 @@ namespace kpengine::graphics
                 reinterpret_cast<const void *>(byte_offset),
                 static_cast<GLsizei>(instance_count), vertex_offset);
             ++profile_counters_.draw_calls_emitted;
+            profile_counters_.instances_emitted += instance_count;
+            profile_counters_.indices_emitted += uint64_t(count) * instance_count;
         }
     }
 }

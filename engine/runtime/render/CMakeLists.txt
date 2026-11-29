@@ -45,6 +45,8 @@ camera_utils.cpp
 render_scene.cpp
 render_profile.cpp
 render_graph/render_graph.cpp
+render_graph/render_graph_observation.cpp
+render_graph/render_graph_inspection.cpp
 render_graph/render_graph_frame.cpp
 render_graph/render_graph_bindings.cpp
 render_graph/render_graph_executor.cpp
@@ -54,7 +56,7 @@ target_include_directories(Render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 # Graphics PRIVATE: RenderSystem owns the API-neutral RenderBackend facade;
 # scenes record through the common command-recorder contract.
-target_link_libraries(Render PUBLIC Core Asset PRIVATE Graphics )
+target_link_libraries(Render PUBLIC Core Asset PRIVATE Graphics KP::NlohmannJson )
 
 add_subdirectory(editor)
 add_subdirectory(settings)

@@ -57,6 +57,8 @@ namespace kpengine::graphics
         void BindResourceBindingSet(PipelineHandle pipeline,
                                     DescriptorSetHandle handle) override;
         virtual void BeginFrame() override;
+        GpuProfilePreparation PrepareGpuProfileFrame(uint64_t, uint64_t, std::span<const uint32_t>) override;
+        uint64_t GetLastSubmittedSerial() const noexcept override;
         void BeginGpuProfilePass(uint32_t pass_id) override;
         void EndGpuProfilePass(uint32_t pass_id) override;
         std::vector<GpuProfileTiming> ConsumeCompletedGpuProfileTimings() override;
@@ -110,7 +112,7 @@ namespace kpengine::graphics
         void CollectCompletedGpuProfileTimings();
         uint32_t ProfileQueriesPerFrame() const noexcept
         {
-            return static_cast<uint32_t>(gpu_profile_pass_ids_.size() * 2);
+            return static_cast<uint32_t>(kMaxGpuProfilePasses * 2);
         }
 
     private:
@@ -151,8 +153,10 @@ namespace kpengine::graphics
         uint32_t msaa_sampe_count_ = 1;
         uint32_t current_image_index_ = 0;
         bool frame_active_ = false;
+        std::vector<GpuProfileFrame> profile_frames_;
         VkQueryPool profile_query_pool_ = VK_NULL_HANDLE;
         float profile_timestamp_period_ns_ = 0.0f;
+        uint64_t profile_timestamp_mask_ = 0;
         bool profile_query_failure_logged_ = false;
         std::vector<GpuProfileTiming> completed_gpu_profile_timings_;
         std::optional<std::string> validation_diagnostic_;

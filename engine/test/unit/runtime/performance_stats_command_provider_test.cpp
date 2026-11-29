@@ -1,3 +1,4 @@
+#include "render/render_graph/render_graph_observation.h"
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -10,6 +11,36 @@
 
 namespace kpengine::runtime
 {
+    TEST(PerformanceStatsCommandProviderTest, DiscoversNewGraphPassInCpuGpuAndCombinedExports)
+    {
+        render::RenderGraphBuilder graph;
+        graph.AddPass({"SyntheticNewPass", render::RenderGraphPassCondition::Always, true, true});
+        const auto plan = graph.Compile();
+        ASSERT_TRUE(plan.Succeeded());
+        auto frame = std::make_shared<render::RenderGraphObservationFrame>();
+        frame->catalog = plan.graph->ObservationCatalog();
+        frame->cpu_frame = 91;
+        frame->passes.resize(1);
+        frame->passes[0].cpu_time_ms = 1.5;
+        frame->passes[0].gpu_time_ms = 2.0;
+        frame->passes[0].outcome = render::RenderGraphPassOutcome::Executed;
+        PerformanceStatsSnapshot snapshot;
+        snapshot.profile.graph = frame;
+        command::CommandRegistry registry;
+        const auto registration = RegisterPerformanceStatsCommands(registry, [snapshot] { return snapshot; });
+        ASSERT_TRUE(registration.IsSuccess());
+        for (const char *name : {"stats.cpu", "stats.gpu", "stats"})
+        {
+            const auto result = registry.Execute({name, {}},
+                {command::CommandOrigin::Test, command::CommandThread::Game});
+            ASSERT_TRUE(result.IsSuccess()) << name;
+            ASSERT_TRUE(result.data.contains("pass.synthetic_new.cpu_ms")) << name;
+            EXPECT_DOUBLE_EQ(std::get<double>(result.data.at("pass.synthetic_new.cpu_ms")), 1.5);
+            if (std::string_view(name) != "stats.cpu")
+                EXPECT_DOUBLE_EQ(std::get<double>(result.data.at("total_gpu_ms")), 2.0);
+        }
+    }
+
     namespace
     {
         const command::CommandValue *Find(const command::CommandData &data, const char *name)

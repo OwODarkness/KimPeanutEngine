@@ -170,6 +170,7 @@ namespace kpengine::graphics
         virtual const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle) const { return nullptr; }
         virtual const RayTracingResourceBindingSetDesc *GetRayTracingBindings(DescriptorSetHandle) const { return nullptr; }
         virtual bool HasRecordingFailure() const noexcept { return false; }
+        virtual bool HasProfileCounters() const noexcept { return false; }
         virtual CommandRecorderProfileCounters GetProfileCounters() const { return {}; }
     };
 }

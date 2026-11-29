@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <exception>
+#include <chrono>
+#include <cmath>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
@@ -10,6 +12,56 @@ namespace kpengine::render
 {
     namespace
     {
+        using ObservationClock = std::chrono::steady_clock;
+        double ElapsedMs(ObservationClock::time_point since)
+        { return std::chrono::duration<double, std::milli>(ObservationClock::now() - since).count(); }
+
+        class PassObservationScope
+        {
+        public:
+            PassObservationScope(GraphPassObservation &observation, graphics::CommandRecorder *recorder, double &overhead)
+                : observation_(observation), recorder_(recorder), overhead_(overhead), start_(ObservationClock::now())
+            {
+                if (recorder_) before_ = recorder_->GetProfileCounters();
+                overhead_ += ElapsedMs(start_);
+            }
+            ~PassObservationScope()
+            {
+                observation_.cpu_time_ms = ElapsedMs(start_);
+                const auto overhead_started = ObservationClock::now();
+                if (!recorder_ || !recorder_->HasProfileCounters())
+                { overhead_ += ElapsedMs(overhead_started); return; }
+                const auto after = recorder_->GetProfileCounters();
+                bool reset = false;
+                auto difference = [&](auto end, auto begin) {
+                    if (end < begin) { reset = true; return decltype(end){}; }
+                    return end - begin;
+                };
+                observation_.work.pipeline_bind_requests = difference(after.pipeline_bind_requests, before_.pipeline_bind_requests);
+                observation_.work.pipeline_bind_emitted = difference(after.pipeline_bind_emitted, before_.pipeline_bind_emitted);
+                observation_.work.mesh_bind_requests = difference(after.mesh_bind_requests, before_.mesh_bind_requests);
+                observation_.work.mesh_bind_emitted = difference(after.mesh_bind_emitted, before_.mesh_bind_emitted);
+                observation_.work.resource_binding_bind_requests = difference(after.resource_binding_bind_requests, before_.resource_binding_bind_requests);
+                observation_.work.resource_binding_bind_emitted = difference(after.resource_binding_bind_emitted, before_.resource_binding_bind_emitted);
+                observation_.work.draw_calls_emitted = difference(after.draw_calls_emitted, before_.draw_calls_emitted);
+                observation_.work.instances_emitted = difference(after.instances_emitted, before_.instances_emitted);
+                observation_.work.indices_emitted = difference(after.indices_emitted, before_.indices_emitted);
+                observation_.work.ray_dispatches_emitted = difference(after.ray_dispatches_emitted, before_.ray_dispatches_emitted);
+                observation_.work.acceleration_structure_builds_emitted = difference(after.acceleration_structure_builds_emitted, before_.acceleration_structure_builds_emitted);
+                observation_.work.pipeline_validation_cpu_ms = difference(after.pipeline_validation_cpu_ms, before_.pipeline_validation_cpu_ms);
+                observation_.work.pipeline_validation_calls = difference(after.pipeline_validation_calls, before_.pipeline_validation_calls);
+                observation_.counter_reset = reset;
+                observation_.work_available = !reset;
+                overhead_ += ElapsedMs(overhead_started);
+            }
+        private:
+            GraphPassObservation &observation_;
+            graphics::CommandRecorder *recorder_;
+            graphics::CommandRecorderProfileCounters before_;
+            double &overhead_;
+            ObservationClock::time_point start_;
+        };
+
         class GraphPassRecorder final : public graphics::CommandRecorder
         {
         public:
@@ -130,6 +182,7 @@ namespace kpengine::render
                 recorder_.DrawIndexed(count, instances, first, offset, first_instance);
                 Accept(!recorder_.HasRecordingFailure());
             }
+            bool HasProfileCounters() const noexcept override { return recorder_.HasProfileCounters(); }
             graphics::CommandRecorderProfileCounters GetProfileCounters() const override
             {
                 return recorder_.GetProfileCounters();
@@ -301,29 +354,119 @@ namespace kpengine::render
         return {};
     }
 
-    bool RenderGraphExecutor::BeginFrame(const CompiledRenderGraph &plan)
+    bool RenderGraphPassContext::RecordMetric(std::string_view id, double value) const
+    {
+        if (!observation_ || !definition_) return false;
+        const auto found = std::find_if(definition_->metrics.begin(), definition_->metrics.end(),
+            [&](const auto &metric) { return metric.id == id; });
+        if (found == definition_->metrics.end() || !std::isfinite(value))
+        { observation_->diagnostic = "invalid_custom_metric:" + std::string(id); return false; }
+        auto entry = std::find_if(observation_->metrics.begin(), observation_->metrics.end(),
+                                 [&](const auto &metric) { return metric.id == id; });
+        if (entry == observation_->metrics.end()) observation_->metrics.push_back({std::string(id), value});
+        else if (!entry->value) entry->value = value;
+        else switch (found->aggregation)
+        {
+        case GraphMetricAggregation::Sum: *entry->value += value; break;
+        case GraphMetricAggregation::Latest: entry->value = value; break;
+        case GraphMetricAggregation::Minimum: *entry->value = std::min(*entry->value, value); break;
+        case GraphMetricAggregation::Maximum: *entry->value = std::max(*entry->value, value); break;
+        }
+        return true;
+    }
+
+    void RenderGraphExecutor::FailObservation(std::string stage, std::string diagnostic)
+    {
+        observation_.frame_succeeded = false;
+        observation_.failure_stage = std::move(stage);
+        observation_.diagnostic = std::move(diagnostic);
+        observation_.gpu_complete = true;
+        observation_.gpu_coverage = "not_recorded";
+        for (auto &pass : observation_.passes) pass.gpu_availability = "not_recorded";
+    }
+
+    bool RenderGraphExecutor::BeginFrame(const CompiledRenderGraph &plan, uint64_t cpu_frame)
     {
         Abort();
         frame_.emplace(plan);
         plan_ = &plan;
+        const auto observation_started = ObservationClock::now();
+        observation_ = {};
+        observation_.catalog = plan.ObservationCatalog();
+        observation_.cpu_frame = cpu_frame;
+        observation_.passes.resize(observation_.catalog->passes.size());
+        for (size_t i = 0; i < observation_.passes.size(); ++i)
+        {
+            observation_.passes[i].token = observation_.catalog->passes[i].token;
+            observation_.passes[i].gpu_availability = "not_executed";
+        }
+        observation_.observation_cpu_ms = ElapsedMs(observation_started);
         return true;
     }
 
     bool RenderGraphExecutor::BeginFrame(const CompiledRenderGraph &plan,
                                          const RenderGraphBindings &bindings,
-                                         graphics::CommandRecorder &recorder)
+                                         graphics::CommandRecorder &recorder,
+                                         graphics::RenderBackend *backend, uint64_t cpu_frame)
     {
         std::string error;
         if (!bindings.Validate(plan, error))
         {
-            Abort();
+            if (!frame_ || plan_ != &plan) BeginFrame(plan, cpu_frame);
             diagnostic_ = std::move(error);
+            FailObservation("binding_validation", diagnostic_);
+            Abort();
             return false;
         }
         if (!frame_.has_value() || plan_ != &plan)
             BeginFrame(plan);
+        const auto observation_started = ObservationClock::now();
         bindings_ = &bindings;
         recorder_ = &recorder;
+        observation_backend_ = backend;
+        observation_.cpu_frame = cpu_frame;
+        const auto &ids = observation_.catalog->execution_order;
+        observation_.gpu_coverage = ids.size() > graphics::kMaxGpuProfilePasses ? "capacity_exceeded" :
+            backend ? graphics::GpuProfilePreparationName(backend->PrepareGpuProfileFrame(cpu_frame, plan.GraphId(), ids)) : "unsupported";
+        std::unordered_map<graphics::RenderTargetHandle, uint32_t> groups;
+        std::unordered_map<graphics::RenderTargetHandle, TextureFootprint> footprints;
+        observation_.unique_estimated_bytes = 0;
+        observation_.unique_allocation_bytes = 0;
+        for (const auto &logical : observation_.catalog->resources)
+        {
+            GraphResourceObservation resource; resource.id = logical.id;
+            for (const auto &binding : bindings.Resources())
+                if (binding.logical.index() == logical.kind &&
+                    std::visit([](auto h) { return h.resource; }, binding.logical) == logical.resource)
+                {
+                    resource.bound = true;
+                    if (const auto *target = std::get_if<RenderTarget *>(&binding.physical); target && *target)
+                    {
+                        auto [entry, inserted] = groups.try_emplace((*target)->GetHandle(), static_cast<uint32_t>(groups.size() + 1));
+                        resource.physical_group = entry->second;
+                        if (inserted)
+                        {
+                            auto footprint = (*target)->GetFootprint();
+                            footprints.emplace((*target)->GetHandle(), footprint);
+                            if (observation_.unique_estimated_bytes) *observation_.unique_estimated_bytes += footprint.payload_bytes;
+                            if (footprint.allocation_bytes && observation_.unique_allocation_bytes)
+                                *observation_.unique_allocation_bytes += *footprint.allocation_bytes;
+                            else observation_.unique_allocation_bytes.reset();
+                        }
+                        resource.estimated_bytes = footprints.at((*target)->GetHandle()).payload_bytes;
+                        resource.allocation_bytes = footprints.at((*target)->GetHandle()).allocation_bytes;
+                        resource.width = (*target)->GetWidth(); resource.height = (*target)->GetHeight();
+                    }
+                    else
+                    {
+                        observation_.unique_estimated_bytes.reset();
+                        observation_.unique_allocation_bytes.reset();
+                    }
+                    break;
+                }
+            observation_.resources.push_back(std::move(resource));
+        }
+        observation_.observation_cpu_ms += ElapsedMs(observation_started);
         return true;
     }
 
@@ -380,7 +523,11 @@ namespace kpengine::render
         const std::function<bool(const CompiledRenderGraph::Pass &)> &record_pass)
     {
         return bindings_ == nullptr && recorder_ == nullptr && frame_.has_value() &&
-            frame_->ExecuteRenderer(record_pass);
+            frame_->ExecuteRenderer([&](const auto &pass) {
+                auto &sample = observation_.passes[pass.id.index];
+                PassObservationScope scope(sample, nullptr, observation_.observation_cpu_ms);
+                return record_pass(pass);
+            });
     }
 
     bool RenderGraphExecutor::ExecuteRenderer(
@@ -393,20 +540,29 @@ namespace kpengine::render
         if (!frame_.has_value() || plan_ == nullptr || bindings_ == nullptr || recorder_ == nullptr)
             return false;
         return frame_->ExecuteRenderer([&](const CompiledRenderGraph::Pass &pass) {
+            auto &sample = observation_.passes[pass.id.index];
+            PassObservationScope scope(sample, recorder_, observation_.observation_cpu_ms);
+            auto phase = ObservationClock::now();
             const RenderGraphPassDisposition pass_disposition = disposition
                 ? disposition(pass)
                 : RenderGraphPassDisposition::Record;
+            sample.cpu_prepare_ms = ElapsedMs(phase);
             if (pass_disposition == RenderGraphPassDisposition::Fail)
-                return false;
+            { sample.diagnostic = "disposition_rejected"; return false; }
             if (pass_disposition == RenderGraphPassDisposition::ReusePreviousOutput)
                 return frame_->MarkReused(pass.id);
+            phase = ObservationClock::now();
             std::string error;
             if (!bindings_->ApplyPassTransitions(*plan_, pass, *recorder_, error))
             {
+                sample.cpu_transition_ms = ElapsedMs(phase);
+                sample.diagnostic = "transition_failed:" + error;
                 if (diagnostic_.empty())
                     diagnostic_ = "Pass '" + pass.name + "' transition failed: " + error;
                 return false;
             }
+            sample.cpu_transition_ms = ElapsedMs(phase);
+            phase = ObservationClock::now();
             RenderTarget *attachment = bindings_->ResolveWriteAttachment(pass);
             const bool has_attachment_write = std::any_of(
                 pass.uses.begin(), pass.uses.end(), [](const RenderGraphResourceUse &use) {
@@ -416,7 +572,7 @@ namespace kpengine::render
                             use.usage == RenderGraphUsage::DepthAttachment);
                 });
             if (has_attachment_write && attachment == nullptr)
-                return false;
+            { sample.cpu_attachment_ms = ElapsedMs(phase); sample.diagnostic = "attachment_unavailable"; return false; }
 
             std::optional<graphics::RenderTargetLoadOp> color_load;
             for (const RenderGraphResourceUse &use : pass.uses)
@@ -434,6 +590,11 @@ namespace kpengine::render
             const uint64_t profile_key = pass.user_key.value_or(0);
             if (begin_profile)
                 begin_profile(profile_key);
+            if (observation_backend_ && observation_.gpu_coverage == "pending")
+            {
+                sample.gpu_availability = "pending";
+                observation_backend_->BeginGpuProfilePass(pass.id.index + 1);
+            }
             bool attachment_open = false;
             bool succeeded = true;
             if (attachment != nullptr)
@@ -441,10 +602,13 @@ namespace kpengine::render
                 attachment_open = attachment->BeginRecording(*recorder_, color_load);
                 succeeded = attachment_open;
             }
+            sample.cpu_attachment_ms = ElapsedMs(phase);
+            phase = ObservationClock::now();
             if (succeeded)
             {
                 GraphPassRecorder recorder(pass, *bindings_, *recorder_);
-                const RenderGraphPassContext context(pass, *bindings_, recorder);
+                const RenderGraphPassContext context(pass, *bindings_, recorder, &sample,
+                    &observation_.catalog->passes[pass.id.index]);
                 try
                 {
                     succeeded = record_pass(context);
@@ -474,10 +638,15 @@ namespace kpengine::render
                     succeeded = false;
                 }
             }
+            sample.cpu_record_ms = ElapsedMs(phase);
+            phase = ObservationClock::now();
             if (attachment_open)
                 attachment->EndRecording(*recorder_);
-            if (end_profile)
-                end_profile(profile_key);
+            if (end_profile) end_profile(profile_key);
+            if (observation_backend_ && observation_.gpu_coverage == "pending")
+                observation_backend_->EndGpuProfilePass(pass.id.index + 1);
+            sample.cpu_teardown_ms = ElapsedMs(phase);
+            if (!succeeded) sample.diagnostic = diagnostic_.empty() ? "recording_rejected" : diagnostic_;
             return succeeded;
         });
     }
@@ -491,10 +660,15 @@ namespace kpengine::render
         const std::function<void()> &record_pass)
     {
         return bindings_ == nullptr && recorder_ == nullptr && frame_.has_value() &&
-            frame_->ExecuteExternal([&record_pass]() {
-            record_pass();
-            return true;
-        });
+            frame_->ExecuteExternal([&]() {
+                const auto terminal = std::find_if(plan_->Passes().begin(), plan_->Passes().end(),
+                    [](const auto &pass) { return pass.owner == RenderGraphPassOwner::External && pass.terminal; });
+                if (terminal == plan_->Passes().end()) return false;
+                auto &sample = observation_.passes[terminal->id.index];
+                PassObservationScope scope(sample, nullptr, observation_.observation_cpu_ms);
+                record_pass();
+                return true;
+            });
     }
 
     bool RenderGraphExecutor::ExecuteExternal(
@@ -522,6 +696,9 @@ namespace kpengine::render
                 callback_failed = true;
                 return false;
             }
+            auto &sample = observation_.passes[terminal->id.index];
+            PassObservationScope scope(sample, recorder_, observation_.observation_cpu_ms);
+            auto phase = ObservationClock::now();
             std::string error;
             if (!bindings_->ApplyPassTransitions(*plan_, *terminal, *recorder_, error))
             {
@@ -531,8 +708,11 @@ namespace kpengine::render
                 callback_failed = true;
                 return false;
             }
-            if (begin_profile)
-                begin_profile();
+            sample.cpu_transition_ms = ElapsedMs(phase);
+            phase = ObservationClock::now();
+            if (observation_backend_ && observation_.gpu_coverage == "pending")
+            { sample.gpu_availability = "pending"; observation_backend_->BeginGpuProfilePass(terminal->id.index + 1); }
+            if (begin_profile) begin_profile();
             bool succeeded = true;
             try
             {
@@ -548,8 +728,11 @@ namespace kpengine::render
                 if (diagnostic_.empty()) diagnostic_ = "External terminal threw an unknown exception";
                 succeeded = false;
             }
-            if (end_profile)
-                end_profile();
+            if (end_profile) end_profile();
+            if (observation_backend_ && observation_.gpu_coverage == "pending")
+                observation_backend_->EndGpuProfilePass(terminal->id.index + 1);
+            sample.cpu_record_ms = ElapsedMs(phase);
+            if (!succeeded) sample.diagnostic = diagnostic_.empty() ? "recording_rejected" : diagnostic_;
             return succeeded;
         });
         if (callback_failed)
@@ -582,6 +765,20 @@ namespace kpengine::render
                     frame_->GetOutcome(pass.id));
             }
         }
+        observation_.frame_succeeded = result.frame_succeeded;
+        if (!result.frame_succeeded && observation_.failure_stage.empty())
+            observation_.failure_stage = external_transition_failed_ ? "external_transition" :
+                result.required_pass_failed ? "recording" : "execution_incomplete";
+        observation_.diagnostic = result.diagnostic;
+        observation_.cpu_scope_sum_ms = 0.0;
+        for (const auto &pass : plan_->Passes())
+        {
+            auto &sample = observation_.passes[pass.id.index];
+            sample.outcome = frame_->GetOutcome(pass.id);
+            if (sample.cpu_time_ms) *observation_.cpu_scope_sum_ms += *sample.cpu_time_ms;
+            if (sample.gpu_availability == "not_executed" && sample.outcome == RenderGraphPassOutcome::Executed)
+                sample.gpu_availability = observation_.gpu_coverage;
+        }
         return result;
     }
 
@@ -609,6 +806,7 @@ namespace kpengine::render
         plan_ = nullptr;
         bindings_ = nullptr;
         recorder_ = nullptr;
+        observation_backend_ = nullptr;
         external_transition_failed_ = false;
         diagnostic_.clear();
         ReleaseTransients();

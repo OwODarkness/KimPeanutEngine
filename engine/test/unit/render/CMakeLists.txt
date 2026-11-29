@@ -28,6 +28,7 @@ add_executable(
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/camera_utils.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/temporal_reprojection.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/submitted_transform_history.cpp
+    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_observation.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_profile.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_world/render_world.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_source_registry.cpp
@@ -61,7 +62,10 @@ add_executable(RenderGraphTest
     render_graph_frame_test.cpp
     render_graph_bindings_test.cpp
     render_graph_executor_test.cpp
+    render_graph_observation_test.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_pass_declaration.cpp
+    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_observation.cpp
+    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_inspection.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_frame.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_bindings.cpp
@@ -71,7 +75,7 @@ add_executable(RenderGraphTest
 target_include_directories(RenderGraphTest PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/runtime
     ${CMAKE_SOURCE_DIR}/engine/runtime/core)
-target_link_libraries(RenderGraphTest PRIVATE Graphics KP::GoogleTest)
+target_link_libraries(RenderGraphTest PRIVATE Graphics KP::GoogleTest KP::NlohmannJson)
 include(GoogleTest)
 gtest_discover_tests(RenderGraphTest PROPERTIES LABELS "render")
 

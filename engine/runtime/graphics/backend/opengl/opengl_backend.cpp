@@ -77,10 +77,10 @@ namespace kpengine::graphics
                                         glad_glGetQueryObjectui64v != nullptr;
         if (profile_gpu_timing_available_)
         {
-            profile_query_ids_.resize(gpu_profile_pass_ids_.size() * 2);
+            profile_query_ids_.resize(4 * kMaxGpuProfilePasses * 2);
             glGenQueries(static_cast<GLsizei>(profile_query_ids_.size()),
                          profile_query_ids_.data());
-            profile_pass_queries_written_.resize(gpu_profile_pass_ids_.size());
+
         }
     }
 
@@ -119,8 +119,7 @@ namespace kpengine::graphics
 
     void OpenglBackend::BeginFrame()
     {
-        // OpenGL executes synchronously, so the previous frame's draws have
-        // already produced the scene target; collect reads it before recording.
+        // Query availability retires observation slots without waiting for the GPU.
         CollectCompletedGpuProfileTimings();
         ResetBackendProfileCounters();
         if (render_target_readback_)
@@ -148,6 +147,9 @@ namespace kpengine::graphics
                                             [this]() { UploadDirtyUniformBuffers(); },
                                             width_, height_});
         frame_active_ = true;
+        profile_active_slot_ = profile_frames_.size();
+        if (!gpu_profile_pass_ids_.empty())
+            PrepareGpuProfileFrame(profile_submission_serial_ + 1, 0, gpu_profile_pass_ids_);
     }
     void OpenglBackend::EndFrame()
     {
@@ -165,6 +167,9 @@ namespace kpengine::graphics
         {
             bindless_texture_table_->EndFrame();
         }
+        ++profile_submission_serial_;
+        if (profile_active_slot_ < profile_frames_.size())
+            profile_frames_[profile_active_slot_].submission_serial = profile_submission_serial_;
         frame_active_ = false;
     }
 
@@ -186,31 +191,47 @@ namespace kpengine::graphics
         return frame_active_ ? command_recorder_.get() : nullptr;
     }
 
-    void OpenglBackend::BeginGpuProfilePass(const uint32_t pass_id)
+    GpuProfilePreparation OpenglBackend::PrepareGpuProfileFrame(uint64_t cpu_frame, uint64_t generation,
+                                               std::span<const uint32_t> ids)
     {
-        const auto pass = std::find(gpu_profile_pass_ids_.begin(),
-                                    gpu_profile_pass_ids_.end(), pass_id);
-        if (!profile_gpu_timing_available_ || !frame_active_ ||
-            pass == gpu_profile_pass_ids_.end() || profile_query_ids_.empty())
+        if (!frame_active_) return GpuProfilePreparation::InactiveFrame;
+        if (!profile_gpu_timing_available_) return GpuProfilePreparation::Unsupported;
+        if (ids.size() > kMaxGpuProfilePasses) return GpuProfilePreparation::CapacityExceeded;
+        if (profile_active_slot_ < profile_frames_.size()) return GpuProfilePreparation::AlreadyPrepared;
+        for (size_t index = 0; index < profile_frames_.size(); ++index)
         {
-            return;
+            auto &frame = profile_frames_[index];
+            if (frame.active) continue;
+            frame = {std::vector<uint32_t>(ids.begin(), ids.end()),
+                     std::vector<bool>(ids.size()), std::vector<bool>(ids.size()), cpu_frame, generation, 0, true};
+            profile_active_slot_ = index;
+            return GpuProfilePreparation::Ready;
         }
-        const size_t slot = static_cast<size_t>(pass - gpu_profile_pass_ids_.begin());
-        glQueryCounter(profile_query_ids_[slot * 2], GL_TIMESTAMP);
-        profile_pass_queries_written_[slot] = true;
+        return GpuProfilePreparation::RingBusy;
     }
 
-    void OpenglBackend::EndGpuProfilePass(const uint32_t pass_id)
+    void OpenglBackend::BeginGpuProfilePass(uint32_t pass_id)
     {
-        const auto pass = std::find(gpu_profile_pass_ids_.begin(),
-                                    gpu_profile_pass_ids_.end(), pass_id);
-        if (!profile_gpu_timing_available_ || !frame_active_ ||
-            pass == gpu_profile_pass_ids_.end() || profile_query_ids_.empty())
-        {
-            return;
-        }
-        const size_t slot = static_cast<size_t>(pass - gpu_profile_pass_ids_.begin());
-        glQueryCounter(profile_query_ids_[slot * 2 + 1], GL_TIMESTAMP);
+        if (!frame_active_ || profile_active_slot_ >= profile_frames_.size()) return;
+        auto &frame = profile_frames_[profile_active_slot_];
+        auto found = std::find(frame.ids.begin(), frame.ids.end(), pass_id);
+        if (found == frame.ids.end()) return;
+        const size_t slot = static_cast<size_t>(found - frame.ids.begin());
+        if (frame.begun[slot]) return;
+        frame.begun[slot] = true;
+        glQueryCounter(profile_query_ids_[(profile_active_slot_ * kMaxGpuProfilePasses + slot) * 2], GL_TIMESTAMP);
+    }
+
+    void OpenglBackend::EndGpuProfilePass(uint32_t pass_id)
+    {
+        if (!frame_active_ || profile_active_slot_ >= profile_frames_.size()) return;
+        auto &frame = profile_frames_[profile_active_slot_];
+        auto found = std::find(frame.ids.begin(), frame.ids.end(), pass_id);
+        if (found == frame.ids.end()) return;
+        const size_t slot = static_cast<size_t>(found - frame.ids.begin());
+        if (!frame.begun[slot] || frame.ended[slot]) return;
+        frame.ended[slot] = true;
+        glQueryCounter(profile_query_ids_[(profile_active_slot_ * kMaxGpuProfilePasses + slot) * 2 + 1], GL_TIMESTAMP);
     }
 
     std::vector<GpuProfileTiming> OpenglBackend::ConsumeCompletedGpuProfileTimings()
@@ -222,32 +243,35 @@ namespace kpengine::graphics
 
     void OpenglBackend::CollectCompletedGpuProfileTimings()
     {
-        completed_gpu_profile_timings_.clear();
-        if (!profile_gpu_timing_available_ || profile_query_ids_.empty())
+        if (!profile_gpu_timing_available_) return;
+        for (size_t index = 0; index < profile_frames_.size(); ++index)
         {
-            return;
+            auto &frame = profile_frames_[index];
+            if (!frame.active || frame.submission_serial == 0) continue;
+            bool ready = true;
+            for (size_t i = 0; i < frame.ids.size(); ++i)
+                if (frame.ended[i])
+                {
+                    GLint available = GL_FALSE;
+                    glGetQueryObjectiv(profile_query_ids_[(index * kMaxGpuProfilePasses + i) * 2 + 1],
+                                       GL_QUERY_RESULT_AVAILABLE, &available);
+                    ready &= available == GL_TRUE;
+                }
+            if (!ready) continue;
+            for (size_t i = 0; i < frame.ids.size(); ++i)
+                if (frame.ended[i])
+                {
+                    GLuint64 begin = 0, end = 0;
+                    glGetQueryObjectui64v(profile_query_ids_[(index * kMaxGpuProfilePasses + i) * 2], GL_QUERY_RESULT, &begin);
+                    glGetQueryObjectui64v(profile_query_ids_[(index * kMaxGpuProfilePasses + i) * 2 + 1], GL_QUERY_RESULT, &end);
+                    if (end >= begin)
+                        completed_gpu_profile_timings_.push_back({frame.ids[i], end - begin,
+                            frame.cpu_frame, frame.generation, frame.submission_serial});
+                }
+            completed_gpu_profile_timings_.push_back({0, 0, frame.cpu_frame, frame.generation,
+                                                      frame.submission_serial, true});
+            frame.active = false;
         }
-        // A pass the plan skipped was never issued a counter, and its queries
-        // still hold the result of the last frame that did issue one. Reading
-        // that would report a stale time as if it were this frame's, so only
-        // passes that wrote a timestamp in the frame being read are collected.
-        for (size_t slot = 0; slot < gpu_profile_pass_ids_.size(); ++slot)
-        {
-            if (!profile_pass_queries_written_[slot])
-            {
-                continue;
-            }
-            GLuint64 begin = 0;
-            GLuint64 end = 0;
-            glGetQueryObjectui64v(profile_query_ids_[slot * 2], GL_QUERY_RESULT, &begin);
-            glGetQueryObjectui64v(profile_query_ids_[slot * 2 + 1], GL_QUERY_RESULT, &end);
-            if (end >= begin && end != 0)
-            {
-                completed_gpu_profile_timings_.push_back({gpu_profile_pass_ids_[slot], end - begin});
-            }
-        }
-        std::fill(profile_pass_queries_written_.begin(),
-                  profile_pass_queries_written_.end(), false);
     }
 
     BufferHandle OpenglBackend::CreateUniformBuffer(uint32_t size)

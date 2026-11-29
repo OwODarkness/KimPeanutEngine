@@ -14,6 +14,10 @@ namespace kpengine::graphics
         uint64_t resource_binding_bind_requests = 0;
         uint64_t resource_binding_bind_emitted = 0;
         uint64_t draw_calls_emitted = 0;
+        uint64_t instances_emitted = 0;
+        uint64_t indices_emitted = 0;
+        uint64_t ray_dispatches_emitted = 0;
+        uint64_t acceleration_structure_builds_emitted = 0;
         double pipeline_validation_cpu_ms = 0.0;
         uint64_t pipeline_validation_calls = 0;
     };

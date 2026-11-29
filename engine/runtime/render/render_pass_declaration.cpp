@@ -411,8 +411,7 @@ namespace kpengine::render
                     : RenderGraphPassOwner::Renderer;
             // Reads and writes act on each resource's current version, so the
             // chain carries the SSA lineage without threading handles by hand.
-            RenderGraphPassRef pass = graph.AddPass(
-                RenderGraphPassDesc{entry.name, condition, IsConditionEnabled(entry.condition, entry.id, conditions),
+            RenderGraphPassDesc description{entry.name, condition, IsConditionEnabled(entry.condition, entry.id, conditions),
                                     owner == RenderGraphPassOwner::External ||
                                         entry.id == FixedRenderPassId::RayTracingBlasBuild ||
                                         entry.id == FixedRenderPassId::RayTracingTlasBuild,
@@ -422,7 +421,27 @@ namespace kpengine::render
                                      entry.id == FixedRenderPassId::DebugView)
                                         ? RenderGraphPassFailurePolicy::Optional
                                         : RenderGraphPassFailurePolicy::Required,
-                                    true});
+                                    true};
+            auto &metadata = description.observation;
+            metadata.instance_id = MakeGraphInstanceId(entry.name);
+            if (entry.id == FixedRenderPassId::ScreenSpaceAoEstimate) metadata.instance_id = "ssao_estimate";
+            if (entry.id == FixedRenderPassId::ScreenSpaceAoFilter) metadata.instance_id = "ssao_filter";
+            metadata.tags = {"render"};
+            if (entry.name.find("Shadow") != std::string::npos) metadata.tags.push_back("shadow");
+            if (entry.name.find("RayTracing") != std::string::npos) metadata.tags.push_back("ray_tracing");
+            if (entry.name.find("ToneMap") != std::string::npos || entry.name.find("Fog") != std::string::npos ||
+                entry.name.find("TemporalAa") != std::string::npos || entry.name.find("Capture") != std::string::npos ||
+                entry.name.find("DebugView") != std::string::npos) metadata.tags.push_back("post_process");
+            if (entry.name.find("ScreenSpaceAo") != std::string::npos) metadata.tags.push_back("screen_space_ao");
+            if (entry.id == FixedRenderPassId::DeferredLighting) metadata.tags.push_back("lighting");
+            if (entry.id == FixedRenderPassId::GBuffer) metadata.tags.push_back("g_buffer");
+            if (entry.owner == RenderPassExecutionOwner::External) metadata.tags.push_back("editor");
+            constexpr const char *expressions[]{"always", "diagnostic_capture", "debug_view", "external_request",
+                "ray_tracing_build_requested", "path_tracing", "!path_tracing || diagnostic_capture || debug_view",
+                "!path_tracing", "screen_space_ao && !path_tracing", "screen_space_ao_diagnostic && screen_space_ao && !path_tracing",
+                "temporal_aa && !path_tracing", "!temporal_aa && !path_tracing", "height_fog && !path_tracing"};
+            metadata.condition_expression = expressions[static_cast<size_t>(entry.condition)];
+            RenderGraphPassRef pass = graph.AddPass(std::move(description));
             if (!IsConditionEnabled(entry.condition, entry.id, conditions))
             {
                 continue;

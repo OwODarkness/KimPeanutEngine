@@ -1,6 +1,7 @@
 # RG2 — Graph-Native Measurement, Inspection and Explanation
 
-- Status: proposed.
+- Status: implemented current-consumer core; extended provider/authoring gates open (2026-11-29).
+- Review: [RG2 evidence and boundaries](../.review/RG2.md).
 - Parent: [overview](../overview.md), [roadmap](../TODO.md).
 - Dependencies: RG1 retained semantics; read-only schema work can start earlier.
 
@@ -118,7 +119,7 @@ GPU timing remains explicitly associated with its actual submission.
 
 ## RG2.2 — Add consistent queries
 
-Proposed command names below are design targets, not existing commands:
+The six Render-owned commands below are implemented and statically cataloged:
 
 | Command | Result |
 | --- | --- |
@@ -162,16 +163,93 @@ graphs against known edge witnesses, not implementation string snapshots alone.
 Runtime-check raster, PT, optional capture and reused-shadow observations using
 the real running engine; a headless command harness is insufficient.
 
-- [ ] An agent can explain pass liveness, order, output provenance and failure
+- [x] An agent can explain pass liveness, order, output provenance and failure
   without inspecting backend state or scraping the Editor console.
-- [ ] Plan and frame identity never silently drift across queries.
-- [ ] Diagnostic locations identify the editable declaration or native owner.
-- [ ] Read-only queries produce no rendering mutation or synchronous GPU wait.
-- [ ] Graph additions/removals/repeated instances automatically appear in baseline
+- [x] Plan and frame identity never silently drift across queries.
+- [x] Diagnostic locations identify the editable declaration or native owner.
+- [x] Read-only queries produce no rendering mutation or synchronous GPU wait.
+- [x] Graph additions/removals/repeated instances automatically appear in baseline
   measurements, totals, inspector and exports without profiler code edits.
-- [ ] Dynamic query coverage, delayed-result identity and retirement are proven.
-- [ ] Custom typed metrics are discoverable without bespoke inspector rows.
+- [x] Dynamic query coverage, delayed-result identity and native query-slot retirement
+  are verified for current consumers; allocation-provider retirement history remains open.
+- [x] Custom typed metrics are discoverable without bespoke inspector rows.
 
 Risks: stale timing association, query retirement, counter reset/delta errors,
 overlapping scopes, excessive snapshot copies and native identity exposure.
 Bound retention/cost and measure observation overhead itself.
+
+## Implemented interface — 2026-11-29
+
+Source: `render_graph_observation*`, `render_graph_inspection*`, generic executor
+scopes, RenderSystem's collector, and the Render-owned command provider.
+[Task contract](../../../../.spec/specs/render-graph-rg2.md) and
+[evidence](../../../../.spec/journal/2026-11-29-render-graph-rg2.md) track acceptance.
+
+Every compiled graph retains all authored instance definitions, including disabled
+and unreachable nodes. `RenderGraphPassDesc::observation` optionally supplies an
+instance path, type/version, tags, condition expression and up to 32 typed custom
+metrics. Otherwise identity derives from the pass name. IDs must be unique;
+repeated instances can share a type/name when their explicit instance IDs differ.
+Use explicit IDs to preserve identity across label edits. AddPass captures its
+native declaration location. Compiler work and fingerprints run once per plan.
+
+Typed execution records CPU preparation, transition, attachment, callback and
+teardown costs; the total is inclusive and phases partition that scope. Native
+recorder deltas distinguish draws, instances, indices, ray dispatches, AS builds
+and bindings. Reuse/failure/skips remain separate outcomes. Custom values use
+`context.RecordMetric(id, value)` against declared descriptors; unknown/nonfinite
+values produce observation diagnostics. No pass-specific profiler registration
+is required. External scopes expose common-recorder work deltas with
+`common_recorder_only` coverage: direct native calls outside that recorder are not
+claimed as counted. CPU/GPU scopes still bracket the complete external callback.
+
+Graphics allocates bounded query storage for 256 pass scopes. Mappings are local
+to the active native frame and retain CPU frame, graph generation and actual
+submission serial. Vulkan retires at its existing frame fence; OpenGL retains
+four slots and reads only available queries. Neither adds a profiling GPU wait.
+The collector retains eight pending CPU frames, joins by the complete identity,
+and explicitly expires late results. GPU scope sums are not queue spans or a
+measurement of acquisition/presentation/uncovered work. Missing GPU values are
+null with a coverage reason, never zero. Changed graph definitions separate
+percentile windows; repeated delivery of the same GPU frame is not resampled.
+
+Logical resource versions retain producers, exports, use intervals and transition
+intent. Frame-local opaque storage groups deduplicate target footprint totals;
+actual allocation bytes come from Graphics when supported. Buffer/AS allocation
+provider history, pool reuse, retirement and high-water accounting are explicitly
+unavailable in this slice. These require provider events rather than estimates
+presented as actual allocation history.
+
+Inspection retains eight immutable tokens and pages at most 64 entries. An
+automatic archive retains the latest immutable frame for up to 256 distinct
+instance/outcome pairs, including passes that execute for only one frame. Archive
+bases never own an archive; published roots reference bases, avoiding ownership
+cycles. Overflow evicts the least recently observed pair and reports an eviction
+count. This is metadata retention, not GPU-resource retention. `snapshot`
+without a token pins the latest available observation; `kind=last_failure` pins
+the retained failed frame after recovery. Each reports CPU/GPU completion and
+availability. Pass/resource/explain/diff requests require a token; expiration is
+an explicit error. Pass/outcome selectors pin the original archived frame/catalog, never attach an
+old sample to the current definition. Expired/missing matches fail explicitly.
+Native handles/addresses are not serialized. Diff compares
+pass/resource definitions and reports scope-sum deltas; shader/source-asset
+revision and history-compatibility diffs await RG3/RG4.
+
+```text
+render.graph.capabilities
+render.graph.snapshot --limit 32
+render.graph.pass --token <snapshot_token> --id g_buffer
+render.graph.resource --token <snapshot_token> --limit 64
+render.graph.explain --token <snapshot_token> --id directional_shadow
+render.graph.snapshot --kind last_failure
+render.graph.snapshot --pass_id capture_view --outcome executed
+render.graph.diff --token <before_token> --other_token <after_token>
+```
+
+MCP uses `search_engine_commands(query="render.graph")`,
+`describe_catalog_command`, then `execute_engine_command` with scalar arguments.
+The response is `data.graph`; no runtime command-list discovery is needed. The
+neutral profiler enumerates the same catalog, and JSON serialization occurs on
+copy/query, not every UI frame. Existing flat-stat enums remain a derived legacy
+projection, not the registration authority. External composition/no-build edits,
+draw scheduling, clustered lighting and strategy actions remain RG3–RG7 work.

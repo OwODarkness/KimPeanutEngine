@@ -1,6 +1,465 @@
 {
   "commands": [
     {
+      "arguments": [],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Discover graph observation schema, budgets and unsupported editing capabilities",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_graph_commands.commands.h::GraphCapabilities",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.graph.capabilities",
+      "provider": "RenderGraphInspection",
+      "source": {
+        "line": 36,
+        "path": "engine/runtime/render/command/render_graph_commands.commands.h"
+      },
+      "usage": "render.graph.capabilities"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "token",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "other_token",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": 0,
+          "enum_values": [],
+          "name": "offset",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "default": 32,
+          "enum_values": [],
+          "name": "limit",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Compare pass definitions between two retained graph snapshots",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_graph_commands.commands.h::GraphDiff",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 32,
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "other_token": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "token": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "other_token"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.graph.diff",
+      "provider": "RenderGraphInspection",
+      "source": {
+        "line": 30,
+        "path": "engine/runtime/render/command/render_graph_commands.commands.h"
+      },
+      "usage": "render.graph.diff <token> <other_token> [offset] [limit]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "token",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Explain pass liveness, outcome and dependency witnesses in a pinned graph frame",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_graph_commands.commands.h::GraphExplain",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "token": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "id"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.graph.explain",
+      "provider": "RenderGraphInspection",
+      "source": {
+        "line": 24,
+        "path": "engine/runtime/render/command/render_graph_commands.commands.h"
+      },
+      "usage": "render.graph.explain <token> <id>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "token",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Inspect a pass instance and its discovered measurements in a pinned graph frame",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_graph_commands.commands.h::GraphPass",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "token": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "id"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.graph.pass",
+      "provider": "RenderGraphInspection",
+      "source": {
+        "line": 12,
+        "path": "engine/runtime/render/command/render_graph_commands.commands.h"
+      },
+      "usage": "render.graph.pass <token> <id>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "token",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": "",
+          "enum_values": [],
+          "name": "id",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": 0,
+          "enum_values": [],
+          "name": "offset",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "default": 32,
+          "enum_values": [],
+          "name": "limit",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Inspect or page logical resource versions and physical storage provenance",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_graph_commands.commands.h::GraphResource",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "default": "",
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "limit": {
+            "default": 32,
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "token": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.graph.resource",
+      "provider": "RenderGraphInspection",
+      "source": {
+        "line": 18,
+        "path": "engine/runtime/render/command/render_graph_commands.commands.h"
+      },
+      "usage": "render.graph.resource <token> [id] [offset] [limit]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "",
+          "enum_values": [],
+          "name": "pass_id",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": "executed",
+          "enum_values": [
+            "executed",
+            "reused",
+            "failed",
+            "skipped_dependency",
+            "skipped_external"
+          ],
+          "name": "outcome",
+          "required": false,
+          "type": "enum"
+        },
+        {
+          "default": "latest",
+          "enum_values": [
+            "latest",
+            "last_failure"
+          ],
+          "name": "kind",
+          "required": false,
+          "type": "enum"
+        },
+        {
+          "default": "",
+          "enum_values": [],
+          "name": "token",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": 0,
+          "enum_values": [],
+          "name": "offset",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "default": 32,
+          "enum_values": [],
+          "name": "limit",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Pin or page one immutable graph observation",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_graph_commands.commands.h::GraphSnapshot",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "latest",
+            "enum": [
+              "latest",
+              "last_failure"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "limit": {
+            "default": 32,
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "outcome": {
+            "default": "executed",
+            "enum": [
+              "executed",
+              "reused",
+              "failed",
+              "skipped_dependency",
+              "skipped_external"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "pass_id": {
+            "default": "",
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "token": {
+            "default": "",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.graph.snapshot",
+      "provider": "RenderGraphInspection",
+      "source": {
+        "line": 6,
+        "path": "engine/runtime/render/command/render_graph_commands.commands.h"
+      },
+      "usage": "render.graph.snapshot [pass_id] [outcome] [kind] [token] [offset] [limit]"
+    },
+    {
       "arguments": [
         {
           "enum_values": [],
@@ -838,7 +1297,7 @@
       "usage": "render.temporal_aa.configure <enabled> <history_weight>"
     }
   ],
-  "definition_hash": "ea2a600d06ca10fca0f2ea006fc59e9f31a7b8be921da28e33fed957fbcff81a",
+  "definition_hash": "9c02142bed04de5b4ff29e76253f1bdf4a1c334e418cafb4d4de77632dad9c44",
   "module": "render",
   "schema_version": "2"
 }

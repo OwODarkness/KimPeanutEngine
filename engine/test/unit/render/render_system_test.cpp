@@ -1898,6 +1898,12 @@ TEST(RenderSystemLifecycleTest, SubmissionFailurePreservesLastSubmittedRasterHis
     const auto rejected_jitter = system.GetMetrics().profile.temporal_aa_jitter_uv;
     probe->fail_submission = true;
     EXPECT_FALSE(system.EndFrame());
+    const auto rejected_graph = system.GetMetrics().profile.graph;
+    ASSERT_TRUE(rejected_graph);
+    EXPECT_FALSE(rejected_graph->frame_succeeded);
+    EXPECT_EQ(rejected_graph->failure_stage, "submission");
+    ASSERT_TRUE(system.GetMetrics().profile.graph_last_failure);
+    EXPECT_EQ(system.GetMetrics().profile.graph_last_failure->cpu_frame, rejected_graph->cpu_frame);
     probe->fail_submission = false;
     ASSERT_TRUE(system.BeginFrame(1.0f / 60.0f));
     const auto recovered = system.GetMetrics().profile;

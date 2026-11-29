@@ -1,3 +1,4 @@
+#include "render_graph/render_graph_observation.h"
 #ifndef KPENGINE_RUNTIME_RENDER_RENDER_SYSTEM_H
 #define KPENGINE_RUNTIME_RENDER_RENDER_SYSTEM_H
 
@@ -291,6 +292,8 @@ namespace kpengine::render
         RenderSystemLifecycleState frame_return_state_ =
             RenderSystemLifecycleState::Uninitialized;
         RenderProfileSnapshot profile_;
+        RenderGraphObservationCollector graph_observations_;
+        std::vector<graphics::GpuProfileTiming> completed_graph_timings_;
         std::atomic<std::shared_ptr<const RenderSystemMetrics>> published_metrics_;
         RenderProfileWindow profile_window_{GetSponzaProfileScenario().warmup_frames,
                                             GetSponzaProfileScenario().sample_frames};

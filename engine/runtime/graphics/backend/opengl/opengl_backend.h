@@ -1,6 +1,7 @@
 #ifndef KPENGINE_RUNTIME_GRAPHICS_OPENGL_BACKEND_H
 #define KPENGINE_RUNTIME_GRAPHICS_OPENGL_BACKEND_H
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -53,6 +54,8 @@ namespace kpengine::graphics
         void BindResourceBindingSet(PipelineHandle pipeline,
                                     DescriptorSetHandle handle) override;
         virtual void BeginFrame() override;
+        GpuProfilePreparation PrepareGpuProfileFrame(uint64_t, uint64_t, std::span<const uint32_t>) override;
+        uint64_t GetLastSubmittedSerial() const noexcept override { return profile_submission_serial_; }
         void BeginGpuProfilePass(uint32_t pass_id) override;
         void EndGpuProfilePass(uint32_t pass_id) override;
         std::vector<GpuProfileTiming> ConsumeCompletedGpuProfileTimings() override;
@@ -140,6 +143,9 @@ namespace kpengine::graphics
         bool frame_active_ = false;
         std::vector<GLuint> profile_query_ids_;
         std::vector<GpuProfileTiming> completed_gpu_profile_timings_;
+        std::array<GpuProfileFrame, 4> profile_frames_;
+        size_t profile_active_slot_ = 4;
+        uint64_t profile_submission_serial_ = 0;
         bool profile_gpu_timing_available_ = false;
         // A GL query keeps its last result, so a pass that was skipped this frame
         // would otherwise report the previous frame's value as if it were

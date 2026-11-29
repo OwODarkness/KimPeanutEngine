@@ -2,19 +2,19 @@
   "catalog_schema": "module-shards-v1",
   "coverage": {
     "audit_scope": "CommandRegistry/CommandDesc source-shape scan; not C++ reachability analysis",
-    "conditional_definitions": 55,
+    "conditional_definitions": 61,
     "dynamic_exclusions": [
       "Lua-defined commands",
       "runtime-created plugin commands"
     ],
-    "static_definitions": 74,
+    "static_definitions": 80,
     "status": "static-sites-accounted",
     "unresolved_site_count": 0,
     "unresolved_sites": []
   },
-  "definition_hash": "7b535fcd315b94a4fd6629031a70f8e28c6c115a03585b335041684b7dcc4a81",
+  "definition_hash": "80608ddc380b17e008a6e28f7ede735f2217da7eacdd9c3ebe5dcd0f4c2f4c08",
   "generator_version": "3",
-  "input_fingerprint": "8c7f9ed607bd145d5c7fc97ff32ad11e602fa8e37d7a92fbfb67301d219dadc2",
+  "input_fingerprint": "1f33b6822c95ecbe367fd67de252a7dc8117ea384b4e144a14cee2875ad0ac86",
   "modules": [
     {
       "command_count": 18,
@@ -66,11 +66,11 @@
       "sha256": "40d04888ef4bc573f914d292afcac6f1b789403a991eb0c1e6fc3daa5bf1ad7e"
     },
     {
-      "command_count": 7,
-      "definition_hash": "ea2a600d06ca10fca0f2ea006fc59e9f31a7b8be921da28e33fed957fbcff81a",
+      "command_count": 13,
+      "definition_hash": "9c02142bed04de5b4ff29e76253f1bdf4a1c334e418cafb4d4de77632dad9c44",
       "name": "render",
       "path": "render.json",
-      "sha256": "ff7babff8f8c5321b63580dd9f0072588bd0e0e7e61f0f966d5f4d4c130a00ae"
+      "sha256": "9f125bbe38c672466bb6f5d92c7ccb97ada9e9070958f57835cea4f096b6af5e"
     },
     {
       "command_count": 7,

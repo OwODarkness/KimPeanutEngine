@@ -50,6 +50,7 @@ namespace kpengine::graphics
     void VulkanBackend::Initialize(WindowHandle native_window)
     {
         FinalizeGpuProfilePassConfiguration();
+        profile_frames_.resize(VulkanFrameContext::MAX_FRAMES_IN_FLIGHT);
         // The native window (WindowHandle = void*) is cast back to GLFW here — the
         // Vulkan surface + swapchain need it; the common facade never sees GLFW.
         GLFWwindow *window = static_cast<GLFWwindow *>(native_window);
@@ -59,6 +60,12 @@ namespace kpengine::graphics
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(device_->GetPhysicalDevice(), &properties);
         profile_timestamp_period_ns_ = properties.limits.timestampPeriod;
+        uint32_t family_count = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(device_->GetPhysicalDevice(), &family_count, nullptr);
+        std::vector<VkQueueFamilyProperties> families(family_count);
+        vkGetPhysicalDeviceQueueFamilyProperties(device_->GetPhysicalDevice(), &family_count, families.data());
+        const auto valid_bits = families[device_->GetGraphicsQueue().index].timestampValidBits;
+        profile_timestamp_mask_ = valid_bits == 64 ? ~uint64_t{0} : (uint64_t{1} << valid_bits) - 1;
         memory_manager_ = std::make_unique<VulkanMemoryManager>(
             device_->GetPhysicalDevice(), device_->GetLogicalDevice());
         image_memory_manager_ = std::make_unique<VulkanImageMemoryManager>(*memory_manager_);
@@ -100,7 +107,7 @@ namespace kpengine::graphics
         }
         InitializeCapabilities();
         const uint32_t queries_per_frame = ProfileQueriesPerFrame();
-        if (queries_per_frame > 0)
+        if (queries_per_frame > 0 && profile_timestamp_mask_ != 0)
         {
             VkQueryPoolCreateInfo query_pool_info{};
             query_pool_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
@@ -228,6 +235,8 @@ namespace kpengine::graphics
                 return GetGeometryBufferHandle(handle, frame_index);
             });
         frame_active_ = true;
+        if (!gpu_profile_pass_ids_.empty())
+            PrepareGpuProfileFrame(GetLastSubmittedSerial() + 1, 0, gpu_profile_pass_ids_);
     }
 
     void VulkanBackend::EndFrame()
@@ -250,6 +259,8 @@ namespace kpengine::graphics
         editor_bridge_->EndFrame();
 
         frame_context_->Submit(scene_command_buffer, current_image_index_);
+        profile_frames_[frame_context_->GetCurrentFrameIndex()].submission_serial =
+            frame_context_->GetLastSubmittedSerial();
         if (acceleration_structure_owner_)
         {
             acceleration_structure_owner_->RetireSubmitted(
@@ -304,36 +315,50 @@ namespace kpengine::graphics
                    : AccelerationStructureHandle{};
     }
 
-    void VulkanBackend::BeginGpuProfilePass(const uint32_t pass_id)
+    uint64_t VulkanBackend::GetLastSubmittedSerial() const noexcept
     {
-        const auto pass = std::find(gpu_profile_pass_ids_.begin(),
-                                    gpu_profile_pass_ids_.end(), pass_id);
-        if (profile_query_pool_ == VK_NULL_HANDLE || !frame_active_ ||
-            pass == gpu_profile_pass_ids_.end())
-        {
-            return;
-        }
-        const uint32_t slot = static_cast<uint32_t>(pass - gpu_profile_pass_ids_.begin());
-        const uint32_t query = frame_context_->GetCurrentFrameIndex() * ProfileQueriesPerFrame() +
-                               slot * 2;
-        vkCmdWriteTimestamp2(frame_context_->GetCurrentSceneCommandBuffer(),
-                             VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, profile_query_pool_, query);
+        return frame_context_ ? frame_context_->GetLastSubmittedSerial() : 0;
     }
 
-    void VulkanBackend::EndGpuProfilePass(const uint32_t pass_id)
+    GpuProfilePreparation VulkanBackend::PrepareGpuProfileFrame(uint64_t cpu_frame, uint64_t generation,
+                                               std::span<const uint32_t> ids)
     {
-        const auto pass = std::find(gpu_profile_pass_ids_.begin(),
-                                    gpu_profile_pass_ids_.end(), pass_id);
-        if (profile_query_pool_ == VK_NULL_HANDLE || !frame_active_ ||
-            pass == gpu_profile_pass_ids_.end())
-        {
-            return;
-        }
-        const uint32_t slot = static_cast<uint32_t>(pass - gpu_profile_pass_ids_.begin());
-        const uint32_t query = frame_context_->GetCurrentFrameIndex() * ProfileQueriesPerFrame() +
-                               slot * 2 + 1;
+        if (!frame_active_) return GpuProfilePreparation::InactiveFrame;
+        if (profile_query_pool_ == VK_NULL_HANDLE || profile_timestamp_period_ns_ <= 0) return GpuProfilePreparation::Unsupported;
+        if (ids.size() > kMaxGpuProfilePasses) return GpuProfilePreparation::CapacityExceeded;
+        auto &frame = profile_frames_[frame_context_->GetCurrentFrameIndex()];
+        if (frame.active && frame.submission_serial == 0) return GpuProfilePreparation::AlreadyPrepared;
+        frame = {std::vector<uint32_t>(ids.begin(), ids.end()),
+                 std::vector<bool>(ids.size()), std::vector<bool>(ids.size()), cpu_frame, generation, 0, true};
+        return GpuProfilePreparation::Ready;
+    }
+
+    void VulkanBackend::BeginGpuProfilePass(uint32_t pass_id)
+    {
+        if (!frame_active_ || profile_query_pool_ == VK_NULL_HANDLE) return;
+        auto &frame = profile_frames_[frame_context_->GetCurrentFrameIndex()];
+        auto found = std::find(frame.ids.begin(), frame.ids.end(), pass_id);
+        if (!frame.active || found == frame.ids.end()) return;
+        const auto slot = static_cast<uint32_t>(found - frame.ids.begin());
+        if (frame.begun[slot]) return;
+        frame.begun[slot] = true;
         vkCmdWriteTimestamp2(frame_context_->GetCurrentSceneCommandBuffer(),
-                             VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, profile_query_pool_, query);
+            VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, profile_query_pool_,
+            frame_context_->GetCurrentFrameIndex() * ProfileQueriesPerFrame() + slot * 2);
+    }
+
+    void VulkanBackend::EndGpuProfilePass(uint32_t pass_id)
+    {
+        if (!frame_active_ || profile_query_pool_ == VK_NULL_HANDLE) return;
+        auto &frame = profile_frames_[frame_context_->GetCurrentFrameIndex()];
+        auto found = std::find(frame.ids.begin(), frame.ids.end(), pass_id);
+        if (!frame.active || found == frame.ids.end()) return;
+        const auto slot = static_cast<uint32_t>(found - frame.ids.begin());
+        if (!frame.begun[slot] || frame.ended[slot]) return;
+        frame.ended[slot] = true;
+        vkCmdWriteTimestamp2(frame_context_->GetCurrentSceneCommandBuffer(),
+            VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, profile_query_pool_,
+            frame_context_->GetCurrentFrameIndex() * ProfileQueriesPerFrame() + slot * 2 + 1);
     }
 
     std::vector<GpuProfileTiming> VulkanBackend::ConsumeCompletedGpuProfileTimings()
@@ -350,56 +375,25 @@ namespace kpengine::graphics
 
     void VulkanBackend::CollectCompletedGpuProfileTimings()
     {
-        completed_gpu_profile_timings_.clear();
-        if (profile_query_pool_ == VK_NULL_HANDLE || profile_timestamp_period_ns_ <= 0.0f ||
-            frame_context_->GetCompletedSubmissionSerial() == 0)
-        {
-            return;
-        }
-        const uint32_t queries_per_frame = ProfileQueriesPerFrame();
-        if (queries_per_frame == 0)
-        {
-            return;
-        }
-        const uint32_t base_query = frame_context_->GetCurrentFrameIndex() * queries_per_frame;
-        // A pass that was not visited writes no timestamps: the plan drops
-        // conditional passes, and a cached shadow never reaches its recorder.
-        // One unwritten query makes the whole-range read answer VK_NOT_READY, so
-        // the results are asked for with per-query availability and each pass is
-        // gated on its own. Otherwise a single skipped pass hides every GPU
-        // timing in the frame. Every query answers with a value/availability
-        // pair, hence the doubled stride.
-        std::vector<uint64_t> query_results(static_cast<size_t>(queries_per_frame) * 2);
-        const VkResult result = vkGetQueryPoolResults(
-            device_->GetLogicalDevice(), profile_query_pool_, base_query,
-            queries_per_frame, query_results.size() * sizeof(uint64_t), query_results.data(),
-            sizeof(uint64_t) * 2,
+        auto &frame = profile_frames_[frame_context_->GetCurrentFrameIndex()];
+        if (!frame.active || frame.submission_serial == 0 ||
+            frame.submission_serial > frame_context_->GetCompletedSubmissionSerial()) return;
+        const uint32_t count = static_cast<uint32_t>(frame.ids.size() * 2);
+        std::vector<uint64_t> results(static_cast<size_t>(count) * 2);
+        const auto status = count == 0 ? VK_SUCCESS : vkGetQueryPoolResults(
+            device_->GetLogicalDevice(), profile_query_pool_,
+            frame_context_->GetCurrentFrameIndex() * ProfileQueriesPerFrame(), count,
+            results.size() * sizeof(uint64_t), results.data(), sizeof(uint64_t) * 2,
             VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
-        if (result != VK_SUCCESS && result != VK_NOT_READY)
-        {
-            if (!profile_query_failure_logged_)
-            {
-                profile_query_failure_logged_ = true;
-                KP_LOG(KP_VULKAN_BACKEND_LOG_NAME, LOG_LEVEL_WARNING,
-                       "GPU pass timestamps could not be read from the query pool; the "
-                       "profile reports no GPU time");
-            }
-            return;
-        }
-        for (uint32_t slot = 0; slot < gpu_profile_pass_ids_.size(); ++slot)
-        {
-            const uint64_t *const pass_results = &query_results[slot * 4];
-            const uint64_t begin = pass_results[0];
-            const uint64_t end = pass_results[2];
-            if (pass_results[1] == 0 || pass_results[3] == 0 || end < begin)
-            {
-                continue;
-            }
-            completed_gpu_profile_timings_.push_back(
-                {gpu_profile_pass_ids_[slot], static_cast<uint64_t>(
-                              static_cast<double>(end - begin) *
-                              static_cast<double>(profile_timestamp_period_ns_))});
-        }
+        if (status == VK_SUCCESS || status == VK_NOT_READY)
+            for (size_t i = 0; i < frame.ids.size(); ++i)
+                if (frame.ended[i] && results[i * 4 + 1] && results[i * 4 + 3])
+                    completed_gpu_profile_timings_.push_back({frame.ids[i], static_cast<uint64_t>(
+                        double((results[i * 4 + 2] - results[i * 4]) & profile_timestamp_mask_) * profile_timestamp_period_ns_),
+                        frame.cpu_frame, frame.generation, frame.submission_serial});
+        completed_gpu_profile_timings_.push_back({0, 0, frame.cpu_frame, frame.generation,
+                                                  frame.submission_serial, true});
+        frame.active = false;
     }
 
     IEditorPresentationBridge *VulkanBackend::GetEditorPresentationBridge()

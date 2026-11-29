@@ -30,12 +30,16 @@ namespace kpengine::graphics
 
     // Graphics accepts caller-owned timing IDs and assigns query slots during
     // backend initialization. The upper bound is a backend resource limit.
-    inline constexpr size_t kMaxGpuProfilePasses = 64;
+    inline constexpr size_t kMaxGpuProfilePasses = 256;
 
     struct GpuProfileTiming
     {
         uint32_t pass_id = 0;
         uint64_t nanoseconds = 0;
+        uint64_t cpu_frame = 0;
+        uint64_t plan_generation = 0;
+        uint64_t submission_serial = 0;
+        bool frame_complete = false;
     };
 
     struct BackendProfileCounters
@@ -61,11 +65,39 @@ namespace kpengine::graphics
         uint32_t height = 0;
     };
 
+    enum class GpuProfilePreparation : uint8_t
+    { Ready, Unsupported, CapacityExceeded, RingBusy, InactiveFrame, AlreadyPrepared };
+
+    inline const char *GpuProfilePreparationName(GpuProfilePreparation state) noexcept
+    {
+        switch (state)
+        {
+        case GpuProfilePreparation::Ready: return "pending";
+        case GpuProfilePreparation::Unsupported: return "unsupported";
+        case GpuProfilePreparation::CapacityExceeded: return "capacity_exceeded";
+        case GpuProfilePreparation::RingBusy: return "query_ring_busy";
+        case GpuProfilePreparation::InactiveFrame: return "inactive_frame";
+        case GpuProfilePreparation::AlreadyPrepared: return "frame_already_prepared";
+        }
+        return "unsupported";
+    }
+
+    struct GpuProfileFrame
+    {
+        std::vector<uint32_t> ids;
+        std::vector<bool> begun, ended;
+        uint64_t cpu_frame = 0, generation = 0, submission_serial = 0;
+        bool active = false;
+    };
+
     class RenderBackend
     {
     public:
         static std::unique_ptr<RenderBackend> CreateGraphicsBackEnd(GraphicsAPIType backend_type);
 
+        virtual GpuProfilePreparation PrepareGpuProfileFrame(uint64_t, uint64_t,
+                                            std::span<const uint32_t>) { return GpuProfilePreparation::Unsupported; }
+        virtual uint64_t GetLastSubmittedSerial() const noexcept { return 0; }
         bool ConfigureGpuProfilePasses(std::span<const uint32_t> pass_ids);
         std::span<const uint32_t> GetConfiguredGpuProfilePasses() const noexcept
         {

@@ -1,4 +1,5 @@
 #include "render_system.h"
+#include "render_profile_legacy.h"
 #include "deferred_renderer.h"
 
 #include <algorithm>
@@ -106,16 +107,6 @@ namespace kpengine::render
             if (!backend_)
             {
                 throw std::runtime_error("No graphics backend is available for the requested API.");
-            }
-            std::array<uint32_t, static_cast<size_t>(RenderProfilePass::Count)> profile_pass_ids{};
-            for (size_t index = 0; index < profile_pass_ids.size(); ++index)
-            {
-                profile_pass_ids[index] = GetRenderGpuProfilePassId(
-                    static_cast<RenderProfilePass>(index));
-            }
-            if (!backend_->ConfigureGpuProfilePasses(profile_pass_ids))
-            {
-                throw std::runtime_error("Graphics rejected the Render GPU profile pass configuration.");
             }
             KP_LOG("RenderLog", LOG_LEVEL_INFO, "RenderSystem selected %s graphics backend",
                    GetGraphicsApiName(info.api_type));
@@ -467,8 +458,7 @@ namespace kpengine::render
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - backend_begin_started)
                 .count();
-        const std::vector<graphics::GpuProfileTiming> completed_gpu_timings =
-            backend_->ConsumeCompletedGpuProfileTimings();
+        completed_graph_timings_ = backend_->ConsumeCompletedGpuProfileTimings();
         active_frame_context_ = GetCurrentFrameContext();
         if (!active_frame_context_)
         {
@@ -525,17 +515,6 @@ namespace kpengine::render
         profile_.cpu_finalize_ms = previous_cpu_finalize_ms;
         profile_.cpu_present_ms = previous_cpu_present_ms;
         profile_.present_mode = backend_->GetPresentModeName();
-        for (const graphics::GpuProfileTiming &timing : completed_gpu_timings)
-        {
-            const size_t pass_index = GetRenderProfilePassIndex(timing.pass_id);
-            if (pass_index < profile_.passes.size())
-            {
-                profile_.passes[pass_index].gpu_time_ms =
-                    static_cast<double>(timing.nanoseconds) / 1000000.0;
-                profile_.gpu_frame_number = frame_number_;
-            }
-        }
-        profile_.gpu_timing_samples = static_cast<uint32_t>(completed_gpu_timings.size());
         if (scene_input->pending_capture.has_value())
         {
             if (!result.capture_target_ready || !result.normal_recording_completed)
@@ -564,6 +543,7 @@ namespace kpengine::render
             if (deferred_renderer_)
             {
                 frame_finalized = deferred_renderer_->FinalizeFrame();
+                profile_.graph = deferred_renderer_->GetProfileSnapshot().graph;
                 profile_.graph_pass_outcomes =
                     deferred_renderer_->GetProfileSnapshot().graph_pass_outcomes;
                 if (!frame_finalized)
@@ -583,6 +563,7 @@ namespace kpengine::render
                 .count();
         const auto present_started = std::chrono::steady_clock::now();
         bool submitted = true;
+        const uint64_t serial_before_submit = backend_->GetLastSubmittedSerial();
         try
         {
             backend_->EndFrame();
@@ -603,6 +584,40 @@ namespace kpengine::render
         {
             deferred_renderer_->CommitSubmittedFrame(submitted);
             profile_.path_trace_samples = deferred_renderer_->GetProfileSnapshot().path_trace_samples;
+        }
+        if (profile_.graph)
+        {
+            auto frame = *profile_.graph;
+            frame.mode = profile_.render_graph_mode;
+            frame.graphics_api = backend_->GetGraphicsAPI() == GraphicsAPIType::GRAPHICS_API_VULKAN ? "vulkan" : "opengl";
+            frame.viewport_width = profile_.viewport_width; frame.viewport_height = profile_.viewport_height;
+            const auto serial = backend_->GetLastSubmittedSerial() > serial_before_submit
+                ? backend_->GetLastSubmittedSerial() : 0;
+            if (!submitted)
+            {
+                frame.frame_succeeded = false;
+                frame.failure_stage = serial ? "presentation" : "submission";
+                frame.diagnostic = last_diagnostic_;
+            }
+            profile_.graph = graph_observations_.Publish(std::move(frame), completed_graph_timings_, serial);
+            profile_.graph_last_failure = graph_observations_.LastFailure();
+            profile_.gpu_timing_samples = 0;
+            for (auto &pass : profile_.passes) pass.gpu_time_ms.reset();
+            if (profile_.graph)
+            {
+                profile_.gpu_frame_number.reset();
+                // Compatibility projection for existing flat-stat clients only.
+                for (size_t i = 0; i < profile_.graph->passes.size(); ++i)
+                {
+                    const auto &sample = profile_.graph->passes[i];
+                    if (sample.gpu_time_ms) ++profile_.gpu_timing_samples;
+                    const auto legacy = LegacyRenderProfilePassIndex(profile_.graph->catalog->passes[i].instance_id);
+                    if (legacy >= profile_.passes.size()) continue;
+                    profile_.passes[legacy] = {sample.cpu_time_ms.value_or(0.0), sample.gpu_time_ms,
+                                            sample.work.draw_calls_emitted, 0};
+                }
+                if (profile_.gpu_timing_samples) profile_.gpu_frame_number = profile_.graph->cpu_frame;
+            }
         }
         profile_.cpu_present_ms =
             std::chrono::duration<double, std::milli>(
@@ -1156,6 +1171,8 @@ namespace kpengine::render
         prepared_assets_.reset();
         active_frame_context_ = nullptr;
         frame_number_ = 0;
+        graph_observations_.Reset();
+        completed_graph_timings_.clear();
         elapsed_seconds_ = 0.0f;
         profile_ = {};
         profile_window_.Reset();

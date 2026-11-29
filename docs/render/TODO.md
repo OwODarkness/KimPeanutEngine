@@ -11,6 +11,10 @@ details and stage checklists belong in the linked submodule documents.
   stage intent, checked recording and submitted cache/lease contracts implemented;
   scoped Debug tests and Vulkan/OpenGL checks passed. Broader exits remain in the
   [RG1 review](render_graph/.review/RG1.md).
+- [x] **RG2 current-consumer measurement/inspection:** graph-derived metrics,
+  dynamic query mappings, immutable inspection and short-lived outcome retention;
+  scoped tests and Vulkan/OpenGL checks passed. Provider-history and authoring
+  limits remain in the [RG2 review](render_graph/.review/RG2.md).
 - [ ] **Implementation and acceptance:** finish main graph contracts, external
   composition/reload, framework draw scheduling, clustered lighting and agent
   strategies. Status/order live in the [graph roadmap](render_graph/TODO.md#completion-program);

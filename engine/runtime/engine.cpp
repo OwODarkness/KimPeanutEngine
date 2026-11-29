@@ -115,6 +115,7 @@ namespace kpengine
                 command_transport_.reset();
             }
             performance_stats_commands_ = {};
+            graph_inspection_commands_ = {};
             ShutdownApplicationHost();
             ShutdownModules();
         }
@@ -415,6 +416,11 @@ namespace kpengine
                 global_runtime_context.GetCommandRegistry();
             if (registry != nullptr && global_runtime_context.render_system_ != nullptr)
             {
+                auto graph_commands = render::RegisterRenderGraphCommands(*registry, [this] {
+                    return global_runtime_context.render_system_->GetPublishedMetrics().profile.graph;
+                }, [this] { return global_runtime_context.render_system_->GetPublishedMetrics().profile.graph_last_failure; });
+                if (graph_commands.succeeded) graph_inspection_commands_ = std::move(graph_commands);
+                else KP_LOG("EngineLog", LOG_LEVEL_ERROR, "Could not register graph inspection: %s", graph_commands.diagnostic.c_str());
                 auto registration = RegisterPerformanceStatsCommands(
                     *registry,
                     [this]
@@ -732,6 +738,7 @@ namespace kpengine
                 command_transport_.reset();
             }
             performance_stats_commands_ = {};
+            graph_inspection_commands_ = {};
             // The application host owns optional presentation state. Its final
             // shutdown runs after the render thread joined.
             ShutdownApplicationHost();
@@ -811,6 +818,7 @@ namespace kpengine
                 render_thread_.join();
             }
             performance_stats_commands_ = {};
+            graph_inspection_commands_ = {};
         }
 
         void Engine::StartCommandTransport()

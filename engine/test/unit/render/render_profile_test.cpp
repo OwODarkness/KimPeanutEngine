@@ -1,7 +1,81 @@
+#include "render/render_graph/render_graph_observation.h"
 #include <gtest/gtest.h>
 
 #include "render/render_profile.h"
 #include "render/render_shader_data.h"
+
+TEST(RenderProfileWindow, DiscoversGraphInstancesDeduplicatesDelayedFramesAndSeparatesDefinitions)
+{
+    using namespace kpengine::render;
+    auto original_catalog = std::make_shared<RenderGraphObservationCatalog>();
+    original_catalog->definition_hash = "original";
+    original_catalog->passes.resize(1);
+    original_catalog->passes[0].instance_id = "new";
+    auto frame = std::make_shared<RenderGraphObservationFrame>();
+    frame->catalog = original_catalog;
+    frame->cpu_frame = 7;
+    frame->gpu_complete = true;
+    frame->gpu_scope_sum_ms = 2;
+    frame->passes.resize(1);
+    frame->passes[0].gpu_time_ms = 2;
+    RenderProfileSnapshot snapshot;
+    snapshot.graph = frame;
+    RenderProfileWindow window(0, 4);
+    window.Observe(snapshot);
+    window.Observe(snapshot);
+    auto summary = window.GetSummary();
+    ASSERT_EQ(summary.graph_passes.size(), 1U);
+    EXPECT_EQ(summary.graph_passes[0].instance_id, "new");
+    EXPECT_EQ(summary.graph_passes[0].gpu_samples, 1U);
+    EXPECT_EQ(summary.graph_gpu_frames, 1U);
+    auto changed = std::make_shared<RenderGraphObservationFrame>(*frame);
+    auto catalog = std::make_shared<RenderGraphObservationCatalog>(*frame->catalog);
+    catalog->definition_hash = "changed";
+    catalog->passes[0].instance_id = "new/second";
+    changed->catalog = catalog;
+    changed->cpu_frame = 8;
+    snapshot.graph = changed;
+    window.Observe(snapshot);
+    summary = window.GetSummary();
+    EXPECT_EQ(summary.samples_collected, 1U);
+    ASSERT_EQ(summary.graph_passes.size(), 1U);
+    EXPECT_EQ(summary.graph_passes[0].instance_id, "new/second");
+}
+
+TEST(RenderProfileWindow, UnavailableGpuFrameDoesNotAdvanceTheGpuSampleWindow)
+{
+    using namespace kpengine::render;
+    auto catalog = std::make_shared<RenderGraphObservationCatalog>();
+    catalog->definition_hash = "same";
+    catalog->passes.resize(1);
+    catalog->passes[0].instance_id = "pass";
+    auto frame = std::make_shared<RenderGraphObservationFrame>();
+    frame->catalog = catalog;
+    frame->passes.resize(1);
+    frame->cpu_frame = 10;
+    frame->gpu_complete = true;
+    frame->gpu_coverage = "query_ring_busy";
+    RenderProfileSnapshot snapshot;
+    snapshot.graph = frame;
+    RenderProfileWindow window(0, 4);
+    window.Observe(snapshot);
+    EXPECT_EQ(window.GetSummary().graph_gpu_frames, 0U);
+    auto completed = std::make_shared<RenderGraphObservationFrame>(*frame);
+    completed->cpu_frame = 9;
+    completed->passes[0].gpu_time_ms = 1;
+    completed->gpu_scope_sum_ms = 1;
+    completed->gpu_coverage = "complete";
+    snapshot.graph = completed;
+    window.Observe(snapshot);
+    EXPECT_EQ(window.GetSummary().graph_gpu_frames, 1U);
+    auto resized = std::make_shared<RenderGraphObservationFrame>(*completed);
+    resized->cpu_frame = 11;
+    resized->viewport_width = 100;
+    snapshot.graph = resized;
+    window.Observe(snapshot);
+    EXPECT_EQ(window.GetSummary().samples_collected, 1U);
+    EXPECT_EQ(window.GetSummary().graph_definition_hash, "same");
+}
 
 TEST(RenderProfileTextureFootprint, AggregatesMeasuredAndUnknownOwners)
 {

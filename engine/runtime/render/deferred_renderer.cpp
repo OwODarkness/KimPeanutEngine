@@ -1,4 +1,5 @@
 #include "deferred_renderer.h"
+#include "render_profile_legacy.h"
 
 #include <algorithm>
 #include <chrono>
@@ -23,15 +24,9 @@
 
 namespace kpengine::render
 {
-    static_assert(static_cast<uint8_t>(RenderProfilePass::Count) ==
-                  static_cast<uint8_t>(FixedRenderPassId::Count));
 
     namespace
     {
-        static_assert(static_cast<size_t>(FixedRenderPassId::RayTracingPathTrace) ==
-                      static_cast<size_t>(RenderProfilePass::RayTracingPathTrace));
-        static_assert(static_cast<size_t>(FixedRenderPassId::Count) ==
-                      static_cast<size_t>(RenderProfilePass::Count));
 
     }
 
@@ -658,7 +653,7 @@ namespace kpengine::render
                                                ? "path_tracing"
                                                : ray_query_shadow ? "hybrid_ray_query"
                                                                   : "deferred";
-        graph_executor_.BeginFrame(*frame_plan);
+        graph_executor_.BeginFrame(*frame_plan, frame_context.GetGlobals().frame_number);
         std::string transient_error;
         const graphics::Extent2D transient_extent = frame_context.GetRenderExtent();
         if (!graph_executor_.AcquireTransients(
@@ -670,6 +665,8 @@ namespace kpengine::render
         {
             KP_LOG("RenderLog", LOG_LEVEL_ERROR, "Frame graph transient acquisition failed: %s",
                    transient_error.c_str());
+            graph_executor_.FailObservation("transient_acquisition", transient_error);
+            profile_.graph = std::make_shared<const RenderGraphObservationFrame>(graph_executor_.GetObservation());
             graph_executor_.Abort();
             frame_bindings_.Clear();
             ClearActiveFrameInputs();
@@ -682,6 +679,8 @@ namespace kpengine::render
         {
             KP_LOG("RenderLog", LOG_LEVEL_ERROR,
                    "Frame graph physical resources could not be bound before pass recording");
+            graph_executor_.FailObservation("physical_binding", "Frame graph resources could not be bound");
+            profile_.graph = std::make_shared<const RenderGraphObservationFrame>(graph_executor_.GetObservation());
             CancelPreparedFrameBuildResources();
             graph_executor_.Abort();
             frame_bindings_.Clear();
@@ -708,6 +707,8 @@ namespace kpengine::render
         graphics::CommandRecorder *const graph_recorder = backend_->GetCommandRecorder();
         if (graph_recorder == nullptr)
         {
+            graph_executor_.FailObservation("recorder_acquisition", "No command recorder is active");
+            profile_.graph = std::make_shared<const RenderGraphObservationFrame>(graph_executor_.GetObservation());
             CancelPreparedFrameBuildResources();
             graph_executor_.Abort();
             frame_bindings_.Clear();
@@ -715,10 +716,11 @@ namespace kpengine::render
             result.normal_recording_completed = false;
             return result;
         }
-        if (!graph_executor_.BeginFrame(*frame_plan, frame_bindings_, *graph_recorder))
+        if (!graph_executor_.BeginFrame(*frame_plan, frame_bindings_, *graph_recorder, backend_, frame_context.GetGlobals().frame_number))
         {
             KP_LOG("RenderLog", LOG_LEVEL_ERROR, "Graph binding validation failed: %s",
                    graph_executor_.GetDiagnostic().c_str());
+            profile_.graph = std::make_shared<const RenderGraphObservationFrame>(graph_executor_.GetObservation());
             frame_execution_failed_ = true;
             return result;
         }
@@ -756,14 +758,6 @@ namespace kpengine::render
                     ~ScopedPassContext() { slot = nullptr; }
                 } scoped_context(active_pass_context_, context);
                 return ExecutePass(pass_id, input.lights, context);
-            },
-            [this](uint64_t key) {
-                backend_->BeginGpuProfilePass(GetRenderGpuProfilePassId(
-                    static_cast<RenderProfilePass>(key)));
-            },
-            [this](uint64_t key) {
-                backend_->EndGpuProfilePass(GetRenderGpuProfilePassId(
-                    static_cast<RenderProfilePass>(key)));
             });
         profile_.cpu_graph_execute_ms +=
             std::chrono::duration<double, std::milli>(
@@ -803,19 +797,6 @@ namespace kpengine::render
     bool DeferredRenderer::ExecutePass(FixedRenderPassId id, const std::vector<Light> &lights,
                                        const RenderGraphPassContext &context)
     {
-        const size_t profile_index = static_cast<size_t>(id);
-        const auto started = std::chrono::steady_clock::now();
-        struct ActiveProfilePassScope
-        {
-            std::optional<size_t> &slot;
-            explicit ActiveProfilePassScope(std::optional<size_t> &target,
-                                            size_t index) noexcept
-                : slot(target)
-            {
-                slot = index;
-            }
-            ~ActiveProfilePassScope() { slot.reset(); }
-        } active_profile_pass_scope(active_profile_pass_, profile_index);
         bool succeeded = false;
         switch (id)
         {
@@ -901,10 +882,6 @@ namespace kpengine::render
             succeeded = false;
             break;
         }
-        profile_.passes[profile_index].cpu_time_ms =
-            std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - started)
-                .count();
         return succeeded;
     }
 
@@ -916,27 +893,13 @@ namespace kpengine::render
         }
         if (!graph_executor_.CanExecuteExternal())
             return false;
-        const auto started = std::chrono::steady_clock::now();
-        const bool succeeded = graph_executor_.ExecuteExternal(
-            record_pass,
-            [this]() {
-                backend_->BeginGpuProfilePass(
-                    GetRenderGpuProfilePassId(RenderProfilePass::EditorComposite));
-            },
-            [this]() {
-                backend_->EndGpuProfilePass(
-                    GetRenderGpuProfilePassId(RenderProfilePass::EditorComposite));
-            });
+        const bool succeeded = graph_executor_.ExecuteExternal(record_pass, {}, {});
         if (!succeeded)
         {
             frame_execution_failed_ = true;
             KP_LOG("RenderLog", LOG_LEVEL_ERROR, "%s",
                    graph_executor_.GetDiagnostic().c_str());
         }
-        profile_.passes[static_cast<size_t>(RenderProfilePass::EditorComposite)].cpu_time_ms =
-            std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - started)
-                .count();
         return succeeded;
     }
 
@@ -947,14 +910,12 @@ namespace kpengine::render
             return false;
         }
         RenderGraphExecutionResult graph_result = graph_executor_.Finalize();
+        profile_.graph = std::make_shared<const RenderGraphObservationFrame>(graph_executor_.GetObservation());
         for (size_t index = 0; index < profile_.graph_pass_outcomes.size(); ++index)
         {
-            const auto outcome = std::find_if(
-                graph_result.pass_outcomes.begin(), graph_result.pass_outcomes.end(),
-                [index](const auto &entry) { return entry.first == index; });
-            profile_.graph_pass_outcomes[index] = outcome != graph_result.pass_outcomes.end()
-                ? outcome->second
-                : RenderGraphPassOutcome::NotInPlan;
+            const auto *outcome = FindGraphPass(*profile_.graph,
+                LegacyRenderProfilePassName(static_cast<RenderProfilePass>(index)));
+            profile_.graph_pass_outcomes[index] = outcome ? outcome->outcome : RenderGraphPassOutcome::NotInPlan;
         }
         if (!graph_result.Succeeded() && !graph_result.diagnostic.empty())
         {
@@ -1682,12 +1643,7 @@ namespace kpengine::render
     {
         profile_.draw_calls += draw_calls;
         profile_.sections += sections;
-        if (active_profile_pass_.has_value())
-        {
-            RenderProfilePassMetrics &pass = profile_.passes[*active_profile_pass_];
-            pass.draw_calls += draw_calls;
-            pass.sections += sections;
-        }
+
     }
 
     void DeferredRenderer::ApplyPendingSceneRenderTargetExtent()

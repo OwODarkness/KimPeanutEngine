@@ -115,7 +115,7 @@ indexes offline static metadata shards in the same directory, while
 
 Native command discovery uses `search_engine_commands` and
 `describe_catalog_command` without launching the engine. The generated catalog
-covers all 74 current native definitions and reports source owners and attachment
+covers all 80 current native definitions and reports source owners and attachment
 conditions; it is not a promise that every provider is attached in one mode.
 
 Canonical names follow `domain.feature.operation`. The typed stats tools invoke
@@ -133,3 +133,27 @@ available:
 .venv\Scripts\python.exe -m unittest discover -s mcp -p "test_*.py"
 .venv\Scripts\python.exe -m py_compile mcp/engine_bridge.py mcp/server.py mcp/command_catalog.py
 ```
+
+## Graph-native inspection
+
+Discover `render.graph.*` through `search_engine_commands(query="render.graph")`
+and `describe_catalog_command`; the static Render shard contains six graph
+inspection definitions. No engine launch or runtime command list is needed for
+discovery. For live values, call `execute_engine_command`:
+
+```json
+{"command":"render.graph.snapshot","arguments":{"limit":32}}
+```
+
+Use `data.graph.snapshot_token` with `render.graph.pass`, `.resource`, `.explain`
+and `.diff`. Tokens retain one frame/catalog and expire after eight newer pins;
+pages contain at most 64 entries. `snapshot` also accepts `kind="last_failure"`
+so recovery does not erase the failing frame. `snapshot` with `pass_id` and an
+`outcome` (default `executed`) pins that instance's last matching observation,
+even after a one-frame pass becomes inactive. The automatic archive is bounded
+to 256 instance/outcome pairs; missing/evicted matches fail explicitly.
+`.capabilities` describes budgets
+and unavailable future authoring capabilities. GPU results identify their original
+CPU frame, graph generation and submission; null plus availability is not zero.
+New pass instances and declared custom metrics appear through the same catalog.
+See [RG2 interface and limits](../docs/render/render_graph/.plan/RG2.md#implemented-interface--2026-11-29).

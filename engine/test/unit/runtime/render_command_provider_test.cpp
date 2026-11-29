@@ -1,6 +1,35 @@
 #include <gtest/gtest.h>
 
 #include "render/command/render_command_provider.h"
+#include "render/command/render_graph_command_provider.h"
+
+TEST(RenderGraphCommandProviderTest, RegistersReadOnlyImmediateCommandsAndReleasesTheirLifetime)
+{
+    using namespace kpengine;
+    runtime::command::CommandRegistry registry;
+    {
+        auto commands = render::RegisterRenderGraphCommands(registry, [] {
+            return std::shared_ptr<const render::RenderGraphObservationFrame>{};
+        });
+        ASSERT_TRUE(commands.succeeded) << commands.diagnostic;
+        for (const char *name : {"render.graph.snapshot", "render.graph.pass", "render.graph.resource",
+                                "render.graph.explain", "render.graph.diff", "render.graph.capabilities"})
+        {
+            const auto descriptor = registry.Find(name);
+            ASSERT_TRUE(descriptor);
+            EXPECT_EQ(descriptor->execution_thread, runtime::command::CommandThread::Immediate);
+            EXPECT_FALSE(runtime::command::HasCommandFlag(descriptor->flags, runtime::command::CommandFlags::MutatesState));
+        }
+        const auto capabilities = registry.Execute({"render.graph.capabilities", {}},
+            {runtime::command::CommandOrigin::Test, runtime::command::CommandThread::Immediate});
+        ASSERT_TRUE(capabilities.IsSuccess());
+        EXPECT_TRUE(capabilities.structured_json.contains("graph"));
+        const auto unavailable = registry.Execute({"render.graph.snapshot", {}},
+            {runtime::command::CommandOrigin::Test, runtime::command::CommandThread::Immediate});
+        EXPECT_EQ(unavailable.message, "observation_unavailable");
+    }
+    EXPECT_FALSE(registry.Find("render.graph.snapshot"));
+}
 
 namespace
 {

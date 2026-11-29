@@ -1,5 +1,16 @@
 # Project Status
 
+- **Render graph RG2 (2026-11-29; current-consumer core implemented)** — Pass
+  declarations automatically drive CPU/GPU/work metrics, outcomes, resource
+  provenance, dynamic profiler rows and immutable inspection commands. Bounded
+  retention preserves one-frame passes; delayed GPU results keep original frame
+  identity. Initial 166 affected tests and final 41 regressions passed, with
+  Debug Vulkan/OpenGL rendering and failure/recovery checks. Matched Release
+  sampling showed no observed CPU regression; allocation-provider history and
+  RG3/RG4 authoring integration remain open. →
+  [review](render/render_graph/.review/RG2.md),
+  [evidence](../.spec/journal/2026-11-29-render-graph-rg2.md)
+
 - **Command C9 / domain naming (2026-11-29; scoped verification passed)** — All
   74 native definitions use module-owned macros and generated MCP shards; the
   source-shape audit has zero unresolved native sites. Applied 48 canonical
@@ -16,7 +27,7 @@
   Dependencies/storage ordering, stage intent, checked recording, submitted cache
   validity and transient lease cleanup now agree for current consumers. Targeted
   tests, native smoke and visible Vulkan/OpenGL rendering passed. Cornell archive,
-  transient-buffer consumer and broader R5/performance gates remain open; RG2--RG8
+  transient-buffer consumer and broader R5/performance gates remain open; RG3--RG8
   remain proposed. → [review](render/render_graph/.review/RG1.md),
   [overview](render/render_graph/overview.md),
   [roadmap](render/render_graph/TODO.md#completion-program),

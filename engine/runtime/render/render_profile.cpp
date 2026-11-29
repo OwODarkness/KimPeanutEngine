@@ -1,4 +1,6 @@
+#include "render/render_graph/render_graph_observation.h"
 #include "render/render_profile.h"
+#include "render/render_profile_legacy.h"
 
 #include <algorithm>
 
@@ -22,6 +24,58 @@ namespace
 
 namespace kpengine::render
 {
+    const char *LegacyRenderProfilePassName(const RenderProfilePass pass) noexcept
+    {
+        switch (pass)
+        {
+        case RenderProfilePass::DirectionalShadow:
+            return "directional_shadow";
+        case RenderProfilePass::SpotShadow:
+            return "spot_shadow";
+        case RenderProfilePass::PointShadow:
+            return "point_shadow";
+        case RenderProfilePass::GBuffer:
+            return "g_buffer";
+        case RenderProfilePass::ScreenSpaceAoEstimate:
+            return "ssao_estimate";
+        case RenderProfilePass::ScreenSpaceAoFilter:
+            return "ssao_filter";
+        case RenderProfilePass::DeferredLighting:
+            return "deferred_lighting";
+        case RenderProfilePass::HeightFog:
+            return "height_fog";
+        case RenderProfilePass::TemporalAaResolve:
+            return "temporal_aa_resolve";
+        case RenderProfilePass::ToneMap:
+            return "tone_map";
+        case RenderProfilePass::RayTracingToneMap:
+            return "ray_tracing_tone_map";
+        case RenderProfilePass::CaptureView:
+            return "capture_view";
+        case RenderProfilePass::DebugView:
+            return "debug_view";
+        case RenderProfilePass::RayTracingPathTrace:
+            return "ray_tracing_path_trace";
+        case RenderProfilePass::RayTracingBlasBuild:
+            return "ray_tracing_blas_build";
+        case RenderProfilePass::RayTracingTlasBuild:
+            return "ray_tracing_tlas_build";
+        case RenderProfilePass::EditorComposite:
+            return "editor_composite";
+        case RenderProfilePass::Count:
+        default:
+            return "unknown";
+        }
+    }
+
+    size_t LegacyRenderProfilePassIndex(std::string_view instance_id) noexcept
+    {
+        for (size_t i = 0; i < static_cast<size_t>(RenderProfilePass::Count); ++i)
+            if (instance_id == LegacyRenderProfilePassName(static_cast<RenderProfilePass>(i))) return i;
+        return static_cast<size_t>(RenderProfilePass::Count);
+    }
+
+
     void RecordRasterTextureFootprints(RenderProfileSnapshot &profile,
                                       TextureFootprint guides, TextureFootprint history,
                                       TextureFootprint ao)
@@ -57,6 +111,18 @@ namespace kpengine::render
 
     void RenderProfileWindow::Observe(const RenderProfileSnapshot &snapshot)
     {
+        if (snapshot.graph && snapshot.graph->catalog)
+        {
+            const auto &graph = *snapshot.graph;
+            const auto key = graph.catalog->definition_hash + "|" + graph.graphics_api + "|" + graph.mode + "|" +
+                std::to_string(graph.viewport_width) + "x" + std::to_string(graph.viewport_height);
+            if (graph_definition_hash_ != key)
+            {
+                Reset();
+                graph_definition_hash_ = key;
+                for (const auto &pass : graph.catalog->passes) graph_gpu_samples_.try_emplace(pass.instance_id);
+            }
+        }
         if (frames_observed_ < warmup_frames_)
         {
             ++frames_observed_;
@@ -87,6 +153,23 @@ namespace kpengine::render
         {
             cpu_subphase_samples_[index].push_back(cpu_subphases[index]);
         }
+        if (snapshot.graph)
+        {
+            const auto &graph = *snapshot.graph;
+            const bool has_gpu_sample = std::any_of(graph.passes.begin(), graph.passes.end(),
+                [](const auto &pass) { return pass.gpu_time_ms.has_value(); });
+            if (graph.gpu_complete && has_gpu_sample && (!last_graph_gpu_frame_ || graph.cpu_frame > *last_graph_gpu_frame_))
+            {
+                last_graph_gpu_frame_ = graph.cpu_frame;
+                ++graph_gpu_frames_;
+                if (graph.gpu_scope_sum_ms) gpu_total_samples_.push_back(*graph.gpu_scope_sum_ms);
+                for (size_t i = 0; i < graph.passes.size(); ++i)
+                    if (graph.passes[i].gpu_time_ms)
+                        graph_gpu_samples_[graph.catalog->passes[i].instance_id].push_back(*graph.passes[i].gpu_time_ms);
+            }
+        }
+        else
+        {
         double gpu_total_ms = 0.0;
         bool has_gpu_total = false;
         for (size_t index = 0; index < gpu_samples_.size(); ++index)
@@ -102,6 +185,7 @@ namespace kpengine::render
         {
             gpu_total_samples_.push_back(gpu_total_ms);
         }
+        }
         ++frames_observed_;
         summary_dirty_ = true;
     }
@@ -114,6 +198,14 @@ namespace kpengine::render
         }
 
         RenderProfileSummary summary{};
+        summary.graph_definition_hash = graph_definition_hash_.substr(0, graph_definition_hash_.find('|'));
+        summary.graph_gpu_frames = graph_gpu_frames_;
+        for (const auto &[id, samples] : graph_gpu_samples_)
+        {
+            RenderGraphPassSummary pass; pass.instance_id = id; pass.gpu_samples = static_cast<uint32_t>(samples.size());
+            if (!samples.empty()) { pass.gpu_p50_ms = Percentile(samples, 0.5); pass.gpu_p95_ms = Percentile(samples, 0.95); }
+            summary.graph_passes.push_back(std::move(pass));
+        }
         summary.warmup_frames_completed = std::min(frames_observed_, warmup_frames_);
         summary.samples_collected = static_cast<uint32_t>(cpu_total_samples_.size());
         summary.complete = summary.samples_collected >= sample_frames_ && sample_frames_ != 0;
@@ -158,6 +250,7 @@ namespace kpengine::render
     void RenderProfileWindow::Reset()
     {
         frames_observed_ = 0;
+        graph_gpu_samples_.clear(); graph_definition_hash_.clear(); last_graph_gpu_frame_.reset(); graph_gpu_frames_ = 0;
         cpu_total_samples_.clear();
         cpu_present_samples_.clear();
         cpu_fence_wait_samples_.clear();

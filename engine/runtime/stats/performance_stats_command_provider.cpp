@@ -1,4 +1,6 @@
+#include "render/render_graph/render_graph_observation.h"
 #include "stats/performance_stats_command_provider.h"
+#include "render/render_profile_legacy.h"
 #include "performance_stats_commands.commands.h"
 
 #include <algorithm>
@@ -28,48 +30,7 @@ namespace kpengine::runtime
         }
 
         const char *RenderPassName(const render::RenderProfilePass pass)
-        {
-            switch (pass)
-            {
-            case render::RenderProfilePass::DirectionalShadow:
-                return "directional_shadow";
-            case render::RenderProfilePass::SpotShadow:
-                return "spot_shadow";
-            case render::RenderProfilePass::PointShadow:
-                return "point_shadow";
-            case render::RenderProfilePass::GBuffer:
-                return "g_buffer";
-            case render::RenderProfilePass::ScreenSpaceAoEstimate:
-                return "ssao_estimate";
-            case render::RenderProfilePass::ScreenSpaceAoFilter:
-                return "ssao_filter";
-            case render::RenderProfilePass::DeferredLighting:
-                return "deferred_lighting";
-            case render::RenderProfilePass::HeightFog:
-                return "height_fog";
-            case render::RenderProfilePass::TemporalAaResolve:
-                return "temporal_aa_resolve";
-            case render::RenderProfilePass::ToneMap:
-                return "tone_map";
-            case render::RenderProfilePass::RayTracingToneMap:
-                return "ray_tracing_tone_map";
-            case render::RenderProfilePass::CaptureView:
-                return "capture_view";
-            case render::RenderProfilePass::DebugView:
-                return "debug_view";
-            case render::RenderProfilePass::RayTracingPathTrace:
-                return "ray_tracing_path_trace";
-            case render::RenderProfilePass::RayTracingBlasBuild:
-                return "ray_tracing_blas_build";
-            case render::RenderProfilePass::RayTracingTlasBuild:
-                return "ray_tracing_tlas_build";
-            case render::RenderProfilePass::EditorComposite:
-                return "editor_composite";
-            case render::RenderProfilePass::Count:
-            default:
-                return "unknown";
-            }
-        }
+        { return render::LegacyRenderProfilePassName(pass); }
 
         const char *RayTracingBuildStageName(
             const graphics::RayTracingBuildDiagnosticStage stage)
@@ -434,6 +395,34 @@ namespace kpengine::runtime
             data["descriptor_sets_created"] = profile.descriptor_sets_created;
             data["descriptor_pools_created"] = profile.descriptor_pools_created;
 
+            if (profile.graph && profile.graph->catalog)
+            {
+                const auto &graph = *profile.graph;
+                data["graph.cpu_frame"] = graph.cpu_frame;
+                data["graph.generation"] = graph.catalog->generation;
+                data["graph.definition_hash"] = graph.catalog->definition_hash;
+                data["graph.submission_serial"] = graph.submission_serial;
+                data["graph.gpu_coverage"] = graph.gpu_coverage;
+                data["graph.pass_count"] = uint64_t(graph.passes.size());
+                data["graph.observation_cpu_ms"] = graph.observation_cpu_ms;
+                for (size_t i = 0; i < graph.passes.size(); ++i)
+                {
+                    const auto &pass = graph.passes[i];
+                    const auto prefix = "pass." + graph.catalog->passes[i].instance_id;
+                    data[prefix + ".outcome"] = std::string(render::RenderGraphPassOutcomeName(pass.outcome));
+                    AddOptional(data, prefix + ".cpu_ms", pass.cpu_time_ms);
+                    AddOptional(data, prefix + ".gpu_ms", pass.gpu_time_ms);
+                    data[prefix + ".gpu_availability"] = pass.gpu_availability;
+                    data[prefix + ".draw_calls"] = pass.work_available ? command::CommandValue(pass.work.draw_calls_emitted) : command::CommandValue{};
+                    for (const auto &metric : pass.metrics) AddOptional(data, prefix + ".metric." + metric.id, metric.value);
+                    const auto summary = std::find_if(profile.summary.graph_passes.begin(), profile.summary.graph_passes.end(),
+                        [&](const auto &entry) { return entry.instance_id == graph.catalog->passes[i].instance_id; });
+                    AddOptional(data, prefix + ".gpu_p50_ms", summary == profile.summary.graph_passes.end() ? std::nullopt : summary->gpu_p50_ms);
+                    AddOptional(data, prefix + ".gpu_p95_ms", summary == profile.summary.graph_passes.end() ? std::nullopt : summary->gpu_p95_ms);
+                }
+            }
+            else
+            {
             for (size_t index = 0;
                  index < static_cast<size_t>(render::RenderProfilePass::Count); ++index)
             {
@@ -451,6 +440,7 @@ namespace kpengine::runtime
                 data[prefix + ".sections"] = pass.sections;
             }
 
+            }
             AddOptional(data, "g_buffer_ms",
                         profile.passes[static_cast<size_t>(render::RenderProfilePass::GBuffer)]
                             .gpu_time_ms);
@@ -491,6 +481,15 @@ namespace kpengine::runtime
                                             render::RenderProfilePass::CaptureView,
                                             render::RenderProfilePass::DebugView,
                                             render::RenderProfilePass::EditorComposite}));
+            if (profile.graph)
+            {
+                AddOptional(data, "total_gpu_ms", render::SumGraphGpuTimes(*profile.graph));
+                for (const auto &[key, tag] : std::initializer_list<std::pair<const char *, const char *>>{
+                    {"g_buffer_ms", "g_buffer"}, {"shadow_ms", "shadow"}, {"lighting_ms", "lighting"},
+                    {"post_process_ms", "post_process"}, {"imgui_ms", "editor"},
+                    {"ray_tracing_passes_ms", "ray_tracing"}, {"screen_space_ao_ms", "screen_space_ao"}})
+                    AddOptional(data, key, render::SumGraphGpuTimes(*profile.graph, tag));
+            }
             // What the frame's textures cost the GPU in bytes. Reported with the
             // GPU group because that is where the residency is paid.
             data["textures_dependency_count"] =
@@ -567,6 +566,16 @@ namespace kpengine::runtime
                 AddOptional(data, prefix + ".p50_ms", subphase.cpu_p50_ms);
                 AddOptional(data, prefix + ".p95_ms", subphase.cpu_p95_ms);
             }
+            if (profile.graph && profile.graph->catalog)
+            {
+                data["graph.cpu_frame"] = profile.graph->cpu_frame;
+                data["graph.generation"] = profile.graph->catalog->generation;
+                for (size_t i = 0; i < profile.graph->passes.size(); ++i)
+                    AddOptional(data, "pass." + profile.graph->catalog->passes[i].instance_id + ".cpu_ms",
+                                profile.graph->passes[i].cpu_time_ms);
+            }
+            else
+            {
             for (size_t index = 0;
                  index < static_cast<size_t>(render::RenderProfilePass::Count); ++index)
             {
@@ -574,6 +583,7 @@ namespace kpengine::runtime
                 data[std::string{"pass."} + RenderPassName(
                     static_cast<render::RenderProfilePass>(index)) + ".cpu_ms"] =
                     pass.cpu_time_ms;
+            }
             }
             data["section_packet_build_calls"] = profile.section_packet_build_calls;
             data["section_packets_built"] = profile.section_packets_built;

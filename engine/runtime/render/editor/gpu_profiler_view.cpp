@@ -1,3 +1,4 @@
+#include "render/render_graph/render_graph_inspection.h"
 #include "gpu_profiler_view.h"
 
 #include <algorithm>
@@ -51,37 +52,6 @@ namespace kpengine::render::editor
             return "unknown";
         }
 
-        constexpr std::array kPasses{
-            RenderProfilePass::DirectionalShadow, RenderProfilePass::SpotShadow,
-            RenderProfilePass::PointShadow, RenderProfilePass::GBuffer,
-            RenderProfilePass::DeferredLighting, RenderProfilePass::RayTracingPathTrace,
-            RenderProfilePass::RayTracingToneMap, RenderProfilePass::RayTracingBlasBuild,
-            RenderProfilePass::RayTracingTlasBuild, RenderProfilePass::ToneMap,
-            RenderProfilePass::CaptureView, RenderProfilePass::DebugView,
-            RenderProfilePass::EditorComposite};
-
-        const char *PassName(const RenderProfilePass pass)
-        {
-            switch (pass)
-            {
-            case RenderProfilePass::DirectionalShadow: return "Directional shadow";
-            case RenderProfilePass::SpotShadow: return "Spot shadow";
-            case RenderProfilePass::PointShadow: return "Point shadow";
-            case RenderProfilePass::GBuffer: return "G-buffer";
-            case RenderProfilePass::DeferredLighting: return "Deferred lighting";
-            case RenderProfilePass::RayTracingPathTrace: return "RT path trace";
-            case RenderProfilePass::RayTracingToneMap: return "RT tone map";
-            case RenderProfilePass::RayTracingBlasBuild: return "RT BLAS build";
-            case RenderProfilePass::RayTracingTlasBuild: return "RT TLAS build";
-            case RenderProfilePass::ToneMap: return "Tone map";
-            case RenderProfilePass::CaptureView: return "Capture view";
-            case RenderProfilePass::DebugView: return "Debug view";
-            case RenderProfilePass::EditorComposite: return "Editor composite";
-            case RenderProfilePass::Count: return "Unknown";
-            }
-            return "Unknown";
-        }
-
         std::string Milliseconds(const std::optional<double> value)
         {
             if (!value) return "N/A";
@@ -111,21 +81,6 @@ namespace kpengine::render::editor
             return value ? Json(*value) : Json(nullptr);
         }
 
-        std::optional<double> SumPasses(const RenderProfileSnapshot &profile,
-                                        const std::initializer_list<RenderProfilePass> passes)
-        {
-            double total = 0.0;
-            bool has_sample = false;
-            for (const RenderProfilePass pass : passes)
-            {
-                const auto &sample = profile.passes[static_cast<std::size_t>(pass)].gpu_time_ms;
-                if (!sample) continue;
-                total += *sample;
-                has_sample = true;
-            }
-            return has_sample ? std::optional<double>{total} : std::nullopt;
-        }
-
         std::string BuildText(const RenderSystem::RenderSystemMetrics &metrics,
                               const SceneEditorTimingSnapshot &timings)
         {
@@ -151,34 +106,22 @@ namespace kpengine::render::editor
                        const SceneEditorTimingSnapshot &timings)
         {
             const RenderProfileSnapshot &profile = metrics.profile;
-            const auto shadow = SumPasses(profile, {RenderProfilePass::DirectionalShadow,
-                RenderProfilePass::SpotShadow, RenderProfilePass::PointShadow});
-            const auto lighting = SumPasses(profile, {RenderProfilePass::DeferredLighting});
-            const auto post_process = SumPasses(profile, {RenderProfilePass::ToneMap,
-                RenderProfilePass::CaptureView, RenderProfilePass::DebugView});
-            const auto editor_composite = SumPasses(profile, {RenderProfilePass::EditorComposite});
-            const auto ray_tracing = SumPasses(profile, {RenderProfilePass::RayTracingPathTrace,
-                RenderProfilePass::RayTracingToneMap, RenderProfilePass::RayTracingBlasBuild,
-                RenderProfilePass::RayTracingTlasBuild});
-            const auto total = SumPasses(profile, {RenderProfilePass::DirectionalShadow,
-                RenderProfilePass::SpotShadow, RenderProfilePass::PointShadow,
-                RenderProfilePass::GBuffer, RenderProfilePass::DeferredLighting,
-                RenderProfilePass::ToneMap, RenderProfilePass::CaptureView,
-                RenderProfilePass::DebugView, RenderProfilePass::EditorComposite,
-                RenderProfilePass::RayTracingPathTrace, RenderProfilePass::RayTracingToneMap,
-                RenderProfilePass::RayTracingBlasBuild, RenderProfilePass::RayTracingTlasBuild});
+            const auto shadow = profile.graph ? SumGraphGpuTimes(*profile.graph, "shadow") : std::nullopt;
+            const auto lighting = profile.graph ? SumGraphGpuTimes(*profile.graph, "lighting") : std::nullopt;
+            const auto post_process = profile.graph ? SumGraphGpuTimes(*profile.graph, "post_process") : std::nullopt;
+            const auto editor_composite = profile.graph ? SumGraphGpuTimes(*profile.graph, "editor") : std::nullopt;
+            const auto ray_tracing = profile.graph ? SumGraphGpuTimes(*profile.graph, "ray_tracing") : std::nullopt;
+            const auto total = profile.graph ? SumGraphGpuTimes(*profile.graph) : std::nullopt;
             Json passes = Json::array();
-            for (std::size_t index = 0;
-                 index < static_cast<std::size_t>(RenderProfilePass::Count); ++index)
-            {
-                const RenderProfilePassMetrics &sample =
-                    profile.passes[index];
-                passes.push_back({{"name", PassName(static_cast<RenderProfilePass>(index))},
-                                  {"cpu_ms", sample.cpu_time_ms},
-                                  {"gpu_ms", Optional(sample.gpu_time_ms)},
-                                  {"draw_calls", sample.draw_calls},
-                                  {"sections", sample.sections}});
-            }
+            if (profile.graph && profile.graph->catalog)
+                for (size_t index = 0; index < profile.graph->passes.size(); ++index)
+                {
+                    const auto &sample = profile.graph->passes[index];
+                    passes.push_back({{"id", profile.graph->catalog->passes[index].instance_id},
+                        {"name", profile.graph->catalog->passes[index].name}, {"cpu_ms", Optional(sample.cpu_time_ms)},
+                        {"gpu_ms", Optional(sample.gpu_time_ms)}, {"outcome", RenderGraphPassOutcomeName(sample.outcome)},
+                        {"draw_calls", sample.work_available ? Json(sample.work.draw_calls_emitted) : Json(nullptr)}});
+                }
             Json summary{
                 {"complete", profile.summary.complete},
                 {"warmup_frames_completed", profile.summary.warmup_frames_completed},
@@ -196,8 +139,7 @@ namespace kpengine::render::editor
                     {"viewport", {{"width", profile.viewport_width},
                                   {"height", profile.viewport_height}}},
                     {"present_mode", profile.present_mode}}},
-                {"gpu", {{"g_buffer_ms", Optional(profile.passes[
-                        static_cast<std::size_t>(RenderProfilePass::GBuffer)].gpu_time_ms)},
+                {"gpu", {{"g_buffer_ms", Optional(profile.graph ? SumGraphGpuTimes(*profile.graph, "g_buffer") : std::nullopt)},
                     {"shadow_ms", Optional(shadow)}, {"lighting_ms", Optional(lighting)},
                     {"post_process_ms", Optional(post_process)},
                     {"imgui_ms", Optional(editor_composite)},
@@ -294,15 +236,9 @@ namespace kpengine::render::editor
                     {"resident_bytes", profile.textures.resident_bytes}}},
                 {"passes", std::move(passes)}, {"summary", std::move(summary)}};
             Json &summary_passes = result["summary"]["passes"] = Json::array();
-            for (std::size_t index = 0;
-                 index < static_cast<std::size_t>(RenderProfilePass::Count); ++index)
-            {
-                const auto &sample = profile.summary.passes[index];
-                summary_passes.push_back({
-                    {"name", PassName(static_cast<RenderProfilePass>(index))},
-                    {"gpu_p50_ms", Optional(sample.gpu_p50_ms)},
-                    {"gpu_p95_ms", Optional(sample.gpu_p95_ms)}});
-            }
+            for (const auto &sample : profile.summary.graph_passes)
+                summary_passes.push_back({{"id", sample.instance_id}, {"samples", sample.gpu_samples},
+                    {"gpu_p50_ms", Optional(sample.gpu_p50_ms)}, {"gpu_p95_ms", Optional(sample.gpu_p95_ms)}});
             Json &cpu_subphases = result["summary"]["cpu_subphases"] = Json::array();
             for (std::size_t index = 0;
                  index < static_cast<std::size_t>(RenderProfileCpuSubphase::Count); ++index)
@@ -313,6 +249,7 @@ namespace kpengine::render::editor
                     {"cpu_p50_ms", Optional(sample.cpu_p50_ms)},
                     {"cpu_p95_ms", Optional(sample.cpu_p95_ms)}});
             }
+            if (profile.graph) result["graph"] = Json::parse(SerializeGraphObservation(*profile.graph));
             return result;
         }
 
@@ -407,23 +344,53 @@ namespace kpengine::render::editor
                     std::to_string(profile.resource_binding_bind_emitted));
         });
 
+        if (profile.graph)
+            ui.Text("Graph frame " + std::to_string(profile.graph->cpu_frame) + " / generation " +
+                std::to_string(profile.graph->catalog->generation) + " / GPU " + profile.graph->gpu_coverage);
         ui.Section("Per-pass CPU / GPU");
-        const UiTableColumn pass_columns[]{{"Pass", 145.0F}, {"CPU", 55.0F},
-                                           {"GPU", 55.0F}, {"Draws / sections", 0.0F}};
+        const UiTableColumn pass_columns[]{{"Pass", 145.0F}, {"Outcome", 96.0F}, {"CPU", 55.0F},
+                                           {"GPU", 55.0F}, {"Draws", 0.0F}};
         ui.Table("render.profiler.passes", pass_columns, 220.0F, true, [&]
         {
-            for (const RenderProfilePass pass : kPasses)
-            {
-                const RenderProfilePassMetrics &sample =
-                    profile.passes[static_cast<std::size_t>(pass)];
-                ui.TableRow();
-                ui.TableColumn(); ui.Text(PassName(pass));
-                ui.TableColumn(); ui.Text(Milliseconds(sample.cpu_time_ms));
-                ui.TableColumn(); ui.Text(Milliseconds(sample.gpu_time_ms));
-                ui.TableColumn(); ui.Text(std::to_string(sample.draw_calls) + " / " +
-                                           std::to_string(sample.sections));
-            }
+            if (profile.graph && profile.graph->catalog)
+                for (size_t index = 0; index < profile.graph->passes.size(); ++index)
+                {
+                    const auto &definition = profile.graph->catalog->passes[index];
+                    const auto &sample = profile.graph->passes[index];
+                    ui.TableRow();
+                    ui.TableColumn(); ui.Text(definition.instance_id);
+                    ui.TableColumn(); ui.Text(!definition.enabled ? "disabled" : !definition.live ? "culled" :
+                        RenderGraphPassOutcomeName(sample.outcome));
+                    ui.TableColumn(); ui.Text(Milliseconds(sample.cpu_time_ms));
+                    ui.TableColumn(); ui.Text(sample.gpu_time_ms ? Milliseconds(sample.gpu_time_ms) : sample.gpu_availability);
+                    ui.TableColumn(); ui.Text(sample.work_available ? std::to_string(sample.work.draw_calls_emitted) : "N/A");
+                }
         });
+
+        if (profile.graph && std::any_of(profile.graph->catalog->passes.begin(), profile.graph->catalog->passes.end(),
+                                        [](const auto &pass) { return !pass.metrics.empty(); }))
+        {
+            ui.Section("Pass metrics");
+            const UiTableColumn columns[]{{"Pass", 145.0F}, {"Metric", 120.0F}, {"Value", 80.0F}, {"Unit", 0.0F}};
+            ui.Table("render.profiler.custom_metrics", columns, 140.0F, true, [&] {
+                for (size_t i = 0; i < profile.graph->passes.size(); ++i)
+                    for (const auto &descriptor : profile.graph->catalog->passes[i].metrics)
+                    {
+                        const auto &values = profile.graph->passes[i].metrics;
+                        const auto metric = std::find_if(values.begin(), values.end(),
+                            [&](const auto &value) { return value.id == descriptor.id; });
+                        const char *unit = descriptor.unit == GraphMetricUnit::Count ? "count" :
+                            descriptor.unit == GraphMetricUnit::Bytes ? "bytes" :
+                            descriptor.unit == GraphMetricUnit::Milliseconds ? "ms" :
+                            descriptor.unit == GraphMetricUnit::Ratio ? "ratio" : "scalar";
+                        ui.TableRow(); ui.TableColumn(); ui.Text(profile.graph->catalog->passes[i].instance_id);
+                        ui.TableColumn(); ui.Text(descriptor.id);
+                        ui.TableColumn(); ui.Text(metric != values.end() && metric->value
+                            ? std::to_string(*metric->value) : "N/A");
+                        ui.TableColumn(); ui.Text(unit);
+                    }
+            });
+        }
 
         ui.Section("Ray tracing and memory");
         ui.Table("render.profiler.resources", summary_columns, 0.0F, false, [&]
@@ -479,12 +446,10 @@ namespace kpengine::render::editor
             Row(ui, "GPU texture payload", Bytes(profile.r7_active_texture_payload_bytes));
         });
 
-        const auto json = BuildJson(metrics, timings).dump(2);
-        const auto text = BuildText(metrics, timings);
         if (ui.Button({.id = "render.profiler.copy_json", .label = "Copy profiler JSON"}).activated)
-            ui.SetClipboardText(json);
+            ui.SetClipboardText(BuildJson(metrics, timings).dump(2));
         ui.SameLine();
         if (ui.Button({.id = "render.profiler.copy_text", .label = "Copy profiler text"}).activated)
-            ui.SetClipboardText(text);
+            ui.SetClipboardText(BuildText(metrics, timings));
     }
 }

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -12,9 +13,11 @@
 
 #include "graphics/backend/common/render_target.h"
 #include "graphics/backend/common/buffer_types.h"
+#include "render_graph_observation_types.h"
 
 namespace kpengine::render
 {
+    struct RenderGraphObservationCatalog;
     struct GraphTextureHandle
     {
         static constexpr uint32_t InvalidIndex = std::numeric_limits<uint32_t>::max();
@@ -200,6 +203,7 @@ namespace kpengine::render
         RenderGraphPassFailurePolicy failure_policy =
             RenderGraphPassFailurePolicy::Required;
         bool retained_external_reads = false;
+        RenderGraphPassMetadata observation;
     };
 
     struct RenderGraphDiagnostic
@@ -365,14 +369,12 @@ namespace kpengine::render
             uint64_t graph_id, std::vector<Pass> passes,
             std::vector<RenderGraphLifetimeInterval> lifetimes,
             std::vector<RenderGraphTransitionIntent> transitions,
-            std::vector<TransientResource> transients, std::vector<Resource> resources = {})
-        {
-            return CompiledRenderGraph(graph_id, std::move(passes), std::move(lifetimes),
-                                       std::move(transitions), std::move(transients), std::move(resources));
-        }
+            std::vector<TransientResource> transients, std::vector<Resource> resources = {},
+            std::shared_ptr<const RenderGraphObservationCatalog> catalog = {});
 
         bool ContainsPass(GraphPassId id) const noexcept;
         const Pass *FindPass(GraphPassId id) const noexcept;
+        std::shared_ptr<const RenderGraphObservationCatalog> ObservationCatalog() const;
 
     private:
         friend class RenderGraphBuilder;
@@ -392,6 +394,7 @@ namespace kpengine::render
         std::vector<RenderGraphTransitionIntent> transitions_;
         std::vector<TransientResource> transients_;
         std::vector<Resource> resources_;
+        mutable std::shared_ptr<const RenderGraphObservationCatalog> observation_catalog_;
     };
 
     struct RenderGraphCompileResult
@@ -433,7 +436,8 @@ namespace kpengine::render
         GraphAccelerationStructureHandle CurrentVersion(
             GraphAccelerationStructureHandle acceleration_structure) const noexcept;
 
-        RenderGraphPassRef AddPass(RenderGraphPassDesc desc);
+        RenderGraphPassRef AddPass(RenderGraphPassDesc desc,
+            std::source_location source = std::source_location::current());
         bool ReadTexture(GraphPassId pass, GraphTextureHandle texture,
                          RenderGraphUsage usage = RenderGraphUsage::Undefined,
                          RenderGraphAttachmentScope scope = {},

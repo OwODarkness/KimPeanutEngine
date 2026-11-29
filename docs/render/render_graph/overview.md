@@ -8,7 +8,8 @@ become observable without maintaining a separate profiler pass list.
 This overview describes the architecture; implementation steps belong in the
 linked component plans.
 
-**Status: RG1 implemented with scoped correctness evidence, 2026-11-28.** Full
+**Status: RG1 foundation and RG2 current-consumer measurement/inspection implemented with scoped evidence, 2026-11-29.**
+RG2 scope/limits: [review](.review/RG2.md). Full
 acceptance is tracked in [RG1](.plan/RG1.md). Compiled graphs, typed
 bindings, pass execution, pooled targets and profiling exist. External pipeline
 declarations, transactional reload, framework draw batching, clustered lighting

@@ -45,8 +45,8 @@ schedule while the coordinator owns scene preparation.
 
 ## Render-wide stage plans
 
-- [Render graph completion overview](render_graph/overview.md) — source analysis
-  and proposed architecture for core correctness, external declarations, safe
+- [Render graph completion overview](render_graph/overview.md) — implemented RG1
+  foundations and RG2 measurement/inspection, plus designs for external declarations, safe
   reload, draw scheduling, clustered lights and agent-usable strategies.
   RG1--RG8 concrete plans stay in the graph submodule; existing R5/R6/R7
   acceptance remains independent.

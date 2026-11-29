@@ -5,18 +5,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <memory>
 #include <string>
 #include <vector>
+#include <map>
 
 #include "base/type.h"
 #include "math/math_header.h"
 #include "graphics/backend/common/ray_tracing.h"
 #include "path_trace_settings.h"
 #include "render_graph/render_graph_frame.h"
+
 #include "texture_footprint.h"
 
 namespace kpengine::render
 {
+    struct RenderGraphObservationFrame;
+    // Legacy flat-stat projection; graph observations are the authoritative pass catalog.
     enum class RenderProfilePass : uint8_t
     {
         DirectionalShadow,
@@ -140,8 +145,18 @@ namespace kpengine::render
         std::optional<double> cpu_p95_ms;
     };
 
+    struct RenderGraphPassSummary
+    {
+        std::string instance_id;
+        uint32_t gpu_samples = 0;
+        std::optional<double> gpu_p50_ms, gpu_p95_ms;
+    };
+
     struct RenderProfileSummary
     {
+        std::vector<RenderGraphPassSummary> graph_passes;
+        std::string graph_definition_hash;
+        uint32_t graph_gpu_frames = 0;
         bool complete = false;
         uint32_t warmup_frames_completed = 0;
         uint32_t samples_collected = 0;
@@ -187,6 +202,8 @@ namespace kpengine::render
 
     struct RenderProfileSnapshot
     {
+        std::shared_ptr<const RenderGraphObservationFrame> graph;
+        std::shared_ptr<const RenderGraphObservationFrame> graph_last_failure;
         uint64_t frame_number = 0;
         uint32_t path_trace_samples = 0;
         uint32_t path_trace_samples_per_dispatch = 0;
@@ -362,6 +379,10 @@ namespace kpengine::render
             cpu_subphase_samples_;
         std::array<std::vector<double>, static_cast<size_t>(RenderProfilePass::Count)>
             gpu_samples_;
+        std::map<std::string, std::vector<double>> graph_gpu_samples_;
+        std::string graph_definition_hash_;
+        std::optional<uint64_t> last_graph_gpu_frame_;
+        uint32_t graph_gpu_frames_ = 0;
         mutable RenderProfileSummary cached_summary_{};
         mutable bool summary_dirty_ = true;
     };

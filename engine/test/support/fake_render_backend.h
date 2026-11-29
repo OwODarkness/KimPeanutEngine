@@ -152,6 +152,9 @@ namespace kpengine::test
     {
     public:
         explicit FakeCommandRecorder(FakeBackend &backend) : backend_(backend) {}
+        bool HasProfileCounters() const noexcept override { return true; }
+        graphics::CommandRecorderProfileCounters GetProfileCounters() const override { return counters_; }
+        void ResetProfileCounters() { counters_ = {}; }
 
         bool BeginRenderTarget(graphics::RenderTargetHandle target) override;
         bool BeginRenderTargetWithColorLoad(graphics::RenderTargetHandle target,
@@ -205,6 +208,7 @@ namespace kpengine::test
     private:
         void RecordStage(graphics::ResourcePipelineStage stage);
         FakeBackend &backend_;
+        graphics::CommandRecorderProfileCounters counters_;
     };
 
     class FakeBackend final : public graphics::RenderBackend
@@ -642,10 +646,13 @@ namespace kpengine::test
         backend_.RecordViewport(viewport);
     }
 
-    inline void FakeCommandRecorder::DrawIndexed(uint32_t, uint32_t, uint32_t, int32_t,
+    inline void FakeCommandRecorder::DrawIndexed(uint32_t count, uint32_t instances, uint32_t, int32_t,
                                                  uint32_t)
     {
         backend_.RecordDraw();
+        ++counters_.draw_calls_emitted;
+        counters_.instances_emitted += instances;
+        counters_.indices_emitted += uint64_t(count) * instances;
     }
 }
 

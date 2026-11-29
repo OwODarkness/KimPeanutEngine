@@ -42,6 +42,7 @@ namespace kpengine::render
         const graphics::RenderTargetDesc &GetDescription() const noexcept;
         TextureFootprint GetColorAttachmentFootprint(uint32_t index) const;
         TextureFootprint GetColorFootprint() const;
+        TextureFootprint GetFootprint() const;
         graphics::TextureHandle GetColorAttachmentTexture(uint32_t index) const;
         graphics::TextureHandle GetDepthTexture() const;
         graphics::TextureHandle GetSampledDepthTexture() const;

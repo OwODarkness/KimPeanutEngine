@@ -1,4 +1,5 @@
 #include "render_graph.h"
+#include "render_graph_observation.h"
 #include "graphics/backend/common/render_target_validation.h"
 
 #include <algorithm>
@@ -251,8 +252,9 @@ namespace kpengine::render
         return true;
     }
 
-    RenderGraphPassRef RenderGraphBuilder::AddPass(RenderGraphPassDesc desc)
+    RenderGraphPassRef RenderGraphBuilder::AddPass(RenderGraphPassDesc desc, std::source_location source)
     {
+        desc.observation.source = source;
         const GraphPassId pass{graph_id_, static_cast<uint32_t>(passes_.size())};
         passes_.push_back(PassRecord{std::move(desc), {}, {}, {}, {}, {}});
         return RenderGraphPassRef(*this, pass);
@@ -573,12 +575,20 @@ namespace kpengine::render
         std::size_t external_terminal_count = 0;
         for (const PassRecord &pass : passes_)
         {
-            if (pass.desc.name.empty() || !pass_names.insert(pass.desc.name).second)
+            const auto instance_id = pass.desc.observation.instance_id.empty()
+                ? MakeGraphInstanceId(pass.desc.name) : pass.desc.observation.instance_id;
+            if (pass.desc.name.empty() || !pass_names.insert(instance_id).second)
             {
                 result.diagnostics.push_back(
                     {RenderGraphDiagnosticCode::DuplicateName,
-                     "Render graph pass names must be unique and non-empty."});
+                     "Render graph instance IDs must be unique; pass names must be non-empty."});
             }
+            std::set<std::string> metric_ids;
+            if (pass.desc.observation.metrics.size() > 32)
+                result.diagnostics.push_back({RenderGraphDiagnosticCode::InvalidDeclaration, "A pass supports at most 32 custom metrics."});
+            for (const auto &metric : pass.desc.observation.metrics)
+                if (metric.id.empty() || !metric_ids.insert(metric.id).second)
+                    result.diagnostics.push_back({RenderGraphDiagnosticCode::InvalidDeclaration, "Custom metric IDs must be non-empty and unique per pass."});
             // Only enabled passes reach an executor, so a key shared with a
             // disabled pass cannot be dispatched ambiguously.
             if (pass.desc.user_key.has_value() && pass.desc.enabled &&
@@ -1332,9 +1342,66 @@ namespace kpengine::render
             if (used(2, index)) resources.push_back({GraphAccelerationStructureHandle{graph_id_, index, 0},
                 acceleration_structures_[index].name, acceleration_structures_[index].lifetime});
 
+        auto catalog = std::make_shared<RenderGraphObservationCatalog>();
+        catalog->generation = graph_id_;
+        for (uint32_t index = 0; index < passes_.size(); ++index)
+        {
+            auto pass = DescribeGraphPass(passes_[index].desc, index + 1);
+            pass.live = live[index];
+            if (live[index]) pass.execution_index = live_order[index];
+            for (const auto &use : passes_[index].uses)
+                pass.uses.push_back({std::visit([&](auto h) {
+                    return GraphResourceId(static_cast<uint32_t>(use.handle.index()), h.resource, h.version);
+                }, use.handle), use.access, use.usage, use.stage, use.scope, use.attachment_op});
+            for (const auto &dependency : dependency_records)
+                if (dependency.consumer == index)
+                    pass.dependencies.push_back({static_cast<uint32_t>(dependency.producer + 1),
+                        dependency.kind, dependency.resource ? std::visit([&](auto h) {
+                            return GraphResourceId(static_cast<uint32_t>(dependency.resource->index()), h.resource, h.version);
+                        }, *dependency.resource) : std::string{}, dependency.source_field});
+            if (live[index])
+                for (const auto &intent : transitions)
+                    if (intent.pass_index == live_order[index])
+                        pass.transitions.push_back({std::visit([&](auto h) {
+                            return GraphResourceId(static_cast<uint32_t>(intent.handle.index()), h.resource, h.version);
+                        }, intent.handle), RenderGraphAccess::Read, intent.usage, intent.stage, intent.scope});
+            catalog->passes.push_back(std::move(pass));
+        }
+        for (const auto &pass : compiled_passes) catalog->execution_order.push_back(pass.id.index + 1);
+        const auto append_resources = [&](const auto &records, uint32_t kind) {
+            for (uint32_t index = 0; index < records.size(); ++index)
+                for (uint32_t version = 0; version < records[index].versions.size(); ++version)
+                {
+                    const auto &record = records[index];
+                    const auto &value = record.versions[version];
+                    GraphObservationResource resource;
+                    resource.id = GraphResourceId(kind, index, version);
+                    resource.kind = kind; resource.resource = index; resource.version = version;
+                    resource.name = record.name; resource.lifetime = record.lifetime;
+                    resource.imported = value.imported;
+                    if (value.producer) resource.producer_token = value.producer->index + 1;
+                    if constexpr (requires { record.frame_extent; })
+                    { resource.texture = record.description; resource.frame_extent = record.frame_extent; }
+                    else if constexpr (requires { record.description; }) resource.buffer = record.description;
+                    for (const auto &interval : lifetimes)
+                        if (interval.handle.index() == kind && resource_index(interval.handle) == index &&
+                            std::visit([](auto h) { return h.version; }, interval.handle) == version)
+                        { resource.first_use = interval.first_use; resource.last_use = interval.last_use; }
+                    for (const auto &output : exports_)
+                        if (output.handle.index() == kind && resource_index(output.handle) == index &&
+                            std::visit([](auto h) { return h.version; }, output.handle) == version)
+                            resource.exports.push_back(output.name);
+                    catalog->resources.push_back(std::move(resource));
+                }
+        };
+        append_resources(textures_, 0);
+        append_resources(buffers_, 1);
+        append_resources(acceleration_structures_, 2);
+        FinalizeObservationCatalog(*catalog);
+
         result.graph = CompiledRenderGraph::Create(graph_id_, std::move(compiled_passes),
                                                    std::move(lifetimes), std::move(transitions),
-                                                   std::move(transients), std::move(resources));
+                                                   std::move(transients), std::move(resources), std::move(catalog));
         return result;
     }
 }

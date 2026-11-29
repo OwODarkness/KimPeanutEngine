@@ -18,6 +18,7 @@
 #include "host/application_host.h"
 #include "runtime_startup.h"
 #include "stats/performance_stats_command_provider.h"
+#include "render/command/render_graph_command_provider.h"
 
 namespace kpengine
 {
@@ -224,6 +225,7 @@ namespace kpengine
             command::LocalCommandTransportConfig command_transport_config_{};
             std::unique_ptr<command::CommandLocalTransport> command_transport_;
             PerformanceStatsCommandRegistrationResult performance_stats_commands_{};
+            render::GraphInspectionCommandRegistration graph_inspection_commands_{};
 
             std::string application_mode_ = "scene3d";
             ApplicationHostLayout application_host_layout_ =

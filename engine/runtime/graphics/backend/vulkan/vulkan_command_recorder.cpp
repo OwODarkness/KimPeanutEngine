@@ -268,16 +268,20 @@ namespace kpengine::graphics
     bool VulkanCommandRecorder::BuildAccelerationStructures(
         std::span<const RayTracingBuildDesc> builds)
     {
-        return acceleration_structure_owner_ &&
+        const bool emitted = acceleration_structure_owner_ &&
                acceleration_structure_owner_->Build(command_buffer_, builds);
+        if (emitted) profile_counters_.acceleration_structure_builds_emitted += builds.size();
+        return emitted;
     }
 
     bool VulkanCommandRecorder::BuildAccelerationStructures(
         std::span<const RayTracingBuildDesc> builds,
         const RayTracingBuildResources &resources)
     {
-        return acceleration_structure_owner_ &&
+        const bool emitted = acceleration_structure_owner_ &&
                acceleration_structure_owner_->Build(command_buffer_, builds, resources);
+        if (emitted) profile_counters_.acceleration_structure_builds_emitted += builds.size();
+        return emitted;
     }
 
     bool VulkanCommandRecorder::BindRayTracingPipeline(RayTracingPipelineHandle pipeline)
@@ -333,7 +337,9 @@ namespace kpengine::graphics
         vkCmdBindDescriptorSets(command_buffer_, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,
                                 layout, set_index, descriptor_set_count,
                                 descriptor_sets.data(), 0, nullptr);
-        return acceleration_structure_owner_->TraceRays(command_buffer_, dispatch);
+        const bool emitted = acceleration_structure_owner_->TraceRays(command_buffer_, dispatch);
+        if (emitted) ++profile_counters_.ray_dispatches_emitted;
+        return emitted;
     }
 
     bool VulkanCommandRecorder::BindPipeline(PipelineHandle pipeline)
@@ -638,6 +644,8 @@ namespace kpengine::graphics
             vkCmdDrawIndexed(command_buffer_, count, instance_count, first,
                              vertex_offset, first_instance);
             ++profile_counters_.draw_calls_emitted;
+            profile_counters_.instances_emitted += instance_count;
+            profile_counters_.indices_emitted += uint64_t(count) * instance_count;
         }
     }
 }

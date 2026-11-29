@@ -10,6 +10,7 @@
 
 #include "render_graph_bindings.h"
 #include "render_graph_frame.h"
+#include "render_graph_observation.h"
 #include "graphics/backend/common/render_backend.h"
 
 namespace kpengine::render
@@ -40,8 +41,11 @@ namespace kpengine::render
     public:
         RenderGraphPassContext(const CompiledRenderGraph::Pass &pass,
                                const RenderGraphBindings &bindings,
-                               graphics::CommandRecorder &recorder) noexcept
-            : pass_(pass), bindings_(bindings), recorder_(recorder) {}
+                               graphics::CommandRecorder &recorder,
+                               GraphPassObservation *observation = nullptr,
+                               const GraphObservationPass *definition = nullptr) noexcept
+            : pass_(pass), bindings_(bindings), recorder_(recorder),
+              observation_(observation), definition_(definition) {}
 
         const CompiledRenderGraph::Pass &GetPass() const noexcept { return pass_; }
         graphics::CommandRecorder &GetRecorder() const noexcept { return recorder_; }
@@ -63,6 +67,7 @@ namespace kpengine::render
         std::span<const graphics::AccelerationStructureHandle> ResolveAccelerationStructures(
             GraphAccelerationStructureHandle handle,
             RenderGraphAccess access = RenderGraphAccess::Read) const;
+        bool RecordMetric(std::string_view id, double value) const;
         bool IsClean() const noexcept { return violation_.empty(); }
         const std::string &GetViolation() const noexcept { return violation_; }
 
@@ -72,6 +77,8 @@ namespace kpengine::render
         const CompiledRenderGraph::Pass &pass_;
         const RenderGraphBindings &bindings_;
         graphics::CommandRecorder &recorder_;
+        GraphPassObservation *observation_ = nullptr;
+        const GraphObservationPass *definition_ = nullptr;
         mutable std::string violation_;
     };
 
@@ -81,10 +88,11 @@ namespace kpengine::render
     {
     public:
         ~RenderGraphExecutor() { Abort(); }
-        bool BeginFrame(const CompiledRenderGraph &plan);
+        bool BeginFrame(const CompiledRenderGraph &plan, uint64_t cpu_frame = 0);
         bool BeginFrame(const CompiledRenderGraph &plan,
                         const RenderGraphBindings &bindings,
-                        graphics::CommandRecorder &recorder);
+                        graphics::CommandRecorder &recorder,
+                        graphics::RenderBackend *backend = nullptr, uint64_t cpu_frame = 0);
         bool AcquireTransients(
             const CompiledRenderGraph &plan, graphics::RenderBackend &backend,
             graphics::Extent2D extent,
@@ -92,6 +100,7 @@ namespace kpengine::render
                 uint64_t, graphics::Extent2D)> &describe,
             std::string &error);
         RenderTarget *ResolveTransient(uint64_t key) const noexcept;
+        const RenderGraphObservationFrame &GetObservation() const noexcept { return observation_; }
         bool IsActive() const noexcept { return frame_.has_value(); }
         // CPU-only cursor adapter; typed frames must use the checked callback.
         bool ExecuteRenderer(
@@ -113,12 +122,15 @@ namespace kpengine::render
         bool HasRequiredFailure() const noexcept;
         RenderGraphPassOutcome GetOutcome(uint64_t pass_key) const noexcept;
         void Abort() noexcept;
+        void FailObservation(std::string stage, std::string diagnostic);
 
     private:
         std::optional<RenderGraphFrame> frame_;
         const CompiledRenderGraph *plan_ = nullptr;
         const RenderGraphBindings *bindings_ = nullptr;
         graphics::CommandRecorder *recorder_ = nullptr;
+        RenderGraphObservationFrame observation_;
+        graphics::RenderBackend *observation_backend_ = nullptr;
         bool external_transition_failed_ = false;
         std::string diagnostic_;
         struct TransientLease
