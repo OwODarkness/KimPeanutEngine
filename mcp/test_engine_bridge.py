@@ -9,6 +9,29 @@ from engine_bridge import EngineBridge, EngineBridgeError, normalize_capture_pat
 
 
 class EngineBridgeContractTest(unittest.TestCase):
+    def test_readiness_polls_the_game_lane_stats_request(self) -> None:
+        bridge = EngineBridge()
+        with patch.object(bridge, "_request", side_effect=[
+            {"status": "success", "phase": "ready"},
+            {"status": "pending", "request_id": 7},
+            {"status": "success", "data": {"frame_number": 12}},
+        ]) as request:
+            result = bridge.wait_until_ready(1.0)
+        self.assertEqual(result["ready_frame"], 12)
+        self.assertEqual([c.args[0]["op"] for c in request.call_args_list],
+                         ["startup_status", "execute", "poll"])
+        self.assertEqual(request.call_args_list[1].args[0]["command"], "stats")
+        self.assertEqual(request.call_args_list[2].args[0]["request_id"], 7)
+        self.assertLessEqual(request.call_args_list[2].kwargs["response_timeout_seconds"], 1.0)
+
+    def test_readiness_rejects_a_pending_response_without_a_request_id(self) -> None:
+        bridge = EngineBridge()
+        with patch.object(bridge, "_request", side_effect=[
+            {"status": "success", "phase": "ready"}, {"status": "pending"},
+        ]):
+            with self.assertRaisesRegex(EngineBridgeError, "no valid pending request ID"):
+                bridge.wait_until_ready(1.0)
+
     def test_typed_stats_use_canonical_native_names(self) -> None:
         bridge = EngineBridge()
         for kind, name in (("gpu", "stats.gpu"), ("cpu", "stats.cpu"), ("combined", "stats")):

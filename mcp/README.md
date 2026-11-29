@@ -37,14 +37,17 @@ of these explicit workflows:
    `terrain-viewer`, `panel-viewer`, or `signal-lab` with the `mode` argument.
    The scene3d mode defaults to `level/sponza.level`; the
    `startup_level` option is scene3d-only and is omitted for standalone modes.
-   Call `wait_engine_ready()` before sending commands. It waits for the agent
-   port and first completed frame; both timeouts are configurable. A readiness
-   timeout leaves a still-running process available for another wait or stop.
-   Use `engine_startup_status()` to inspect the current startup phase and asset
-   operation counts while it loads. The transport answers this and other
+   `launch_engine()` returns promptly. Use `engine_startup_status()` to inspect
+   the current startup phase and asset operation counts while it loads. Call
+   `wait_engine_ready()` only when a consumer needs the first completed frame;
+   it defaults to a five-second poll. Repeat it to continue waiting while the
+   engine is still progressing. A startup/protocol failure returns the current
+   process status immediately, and a timeout leaves a still-running process
+   available for another poll or stop. `connect_engine()` also returns without
+   waiting for a frame by default. The transport answers this and other
    read-only bootstrap queries on its worker; command handlers remain on
    `Engine::GameTick`. Pass `wait_for_ready=True` to make `launch_engine` block
-   for readiness.
+   for readiness. Use that explicit option only when blocking launch is needed.
    The default `build_configuration="Debug"` is for development and
    correctness checks. Select `"RelWithDebInfo"` for performance measurements
    or when showing the engine to a user. The launch result includes stdout and
@@ -54,8 +57,8 @@ of these explicit workflows:
 3. Call `stop_engine()` to shut down an MCP-launched engine. The tool does not
    stop an engine attached through `connect_engine()`.
 4. Call `connect_engine()` when the user already started the EXE with
-   `--agent-port 37373` or through `run-performance-profile.bat`; it also waits
-   for a completed frame by default. Externally launched engines must be
+   `--agent-port 37373` or through `run-performance-profile.bat`; it does not
+   wait for a completed frame by default. Externally launched engines must be
    restarted or stopped by their owner.
 
 The scene3d default uses `level/sponza.level`, which is present in the current
@@ -90,9 +93,11 @@ then waits for its asynchronous request and returns the terminal result with
 Use `search_engine_commands(module="render")` to constrain offline discovery to
 one owner shard. `launch_engine` returns promptly with `process_id` and
 `startup_state`; `wait_engine_ready` reports `ready_frame` and
-`ready_after_seconds`. Its default connection wait is 60 seconds, and its
-default first-frame wait is 120 seconds. Increase those bounds for larger
-scenes; a timed-out wait does not terminate a still-running process.
+`ready_after_seconds` when available. Its default connection and first-frame
+polls are five seconds each. Increase those bounds only when the caller
+explicitly needs to wait longer; a timed-out wait does not terminate a
+still-running process. Unsupported or failed startup queries return immediately
+with the current engine process status.
 
 Read the [`command_catalog.json`](command_catalog.json) resource for the
 transport contract, launch defaults, supported workflows, and safety rules.

@@ -28,6 +28,7 @@ try:
         DEFAULT_GRAPHICS_API,
         DEFAULT_APPLICATION_MODE,
         DEFAULT_BUILD_CONFIGURATION,
+        DEFAULT_MCP_READY_POLL_SECONDS,
         DEFAULT_HOST,
         DEFAULT_PORT,
         DEFAULT_READY_TIMEOUT_SECONDS,
@@ -39,6 +40,7 @@ except ImportError:
         DEFAULT_GRAPHICS_API,
         DEFAULT_APPLICATION_MODE,
         DEFAULT_BUILD_CONFIGURATION,
+        DEFAULT_MCP_READY_POLL_SECONDS,
         DEFAULT_HOST,
         DEFAULT_PORT,
         DEFAULT_READY_TIMEOUT_SECONDS,
@@ -56,8 +58,10 @@ mcp = MCPServer(
     version="0.1.0",
     instructions=(
         "Use launch_engine to start the Debug Vulkan runtime for development "
-        "and correctness checks, then wait_engine_ready before commands when "
-        "startup_state is starting. Select RelWithDebInfo for performance "
+        "and correctness checks. Launch and restart return promptly; inspect "
+        "engine_startup_status while loading, and call wait_engine_ready only "
+        "when a completed frame is required. Startup protocol failures return "
+        "the current engine status immediately. Select RelWithDebInfo for performance "
         "measurements and user demos. Use connect_engine when the EXE is "
         "already running with --agent-port. "
         "Use gpu_stats, cpu_stats, and stats for completed-frame performance "
@@ -149,13 +153,13 @@ def launch_engine(
     user demos; Debug is the development and correctness default. Set mode to
     a registered application id such as audio-player, tts,
     live2d-viewer, or terrain-viewer. startup_level defaults to the checked-in
-    fixture for scene3d and is omitted for standalone modes. The connection
-    By default this returns as soon as the process starts; call
-    wait_engine_ready() before issuing commands. Set wait_for_ready=True to use
-    a blocking launch. The timeouts bound agent-port connection and the first
-    completed frame separately. Use executable only when the built EXE is in
-    another location. Extra arguments are passed as argv values without a
-    shell.
+    fixture for scene3d and is omitted for standalone modes. By default this
+    returns as soon as the process starts. Inspect engine_startup_status() for
+    progress; call wait_engine_ready() only when a completed frame is required.
+    Startup protocol failures return the current engine status immediately.
+    Set wait_for_ready=True to use a blocking launch. Use executable only when
+    the built EXE is in another location. Extra arguments are passed as argv
+    values without a shell.
     """
 
     try:
@@ -180,14 +184,28 @@ def launch_engine(
 def connect_engine(
     host: str = DEFAULT_HOST,
     agent_port: int = DEFAULT_PORT,
-    wait_for_ready: bool = True,
+    connect_timeout_seconds: float = DEFAULT_MCP_READY_POLL_SECONDS,
+    wait_for_ready: bool = False,
     ready_timeout_seconds: float = DEFAULT_READY_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
-    """Attach to an existing engine and optionally wait for its first completed frame."""
+    """Attach quickly to a running engine and optionally wait for its first frame."""
 
-    result = bridge.connect(host=host, port=agent_port)
+    try:
+        result = bridge.connect(
+            host=host,
+            port=agent_port,
+            timeout_seconds=connect_timeout_seconds,
+        )
+    except EngineBridgeError as error:
+        LOGGER.error("Engine connection failed: %s", error)
+        return {"status": "error", "error": str(error), "engine": bridge.status()}
     if wait_for_ready:
-        result.update(bridge.wait_until_ready(ready_timeout_seconds))
+        try:
+            result.update(bridge.wait_until_ready(ready_timeout_seconds))
+        except EngineBridgeError as error:
+            LOGGER.error("Engine readiness wait: %s", error)
+            engine = bridge.status()
+            return {"status": "error", "error": str(error), "engine": engine}
     return result
 
 
@@ -202,15 +220,19 @@ def engine_status() -> dict[str, Any]:
 def engine_startup_status() -> dict[str, Any]:
     """Read startup phase and asset-loading progress without blocking GameTick."""
 
-    return bridge.startup_status()
+    try:
+        return bridge.startup_status()
+    except EngineBridgeError as error:
+        LOGGER.error("Engine startup status: %s", error)
+        return {"status": "error", "error": str(error), "engine": bridge.status()}
 
 
 @mcp.tool()
 def wait_engine_ready(
-    connect_timeout_seconds: float = 60.0,
-    ready_timeout_seconds: float = DEFAULT_READY_TIMEOUT_SECONDS,
+    connect_timeout_seconds: float = DEFAULT_MCP_READY_POLL_SECONDS,
+    ready_timeout_seconds: float = DEFAULT_MCP_READY_POLL_SECONDS,
 ) -> dict[str, Any]:
-    """Connect to an MCP-launched engine and wait for its first completed frame."""
+    """Wait briefly for a first frame; return current status immediately on failure."""
 
     try:
         return bridge.wait_until_ready_after_launch(

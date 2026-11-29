@@ -29,6 +29,9 @@ SUPPORTED_BUILD_CONFIGURATIONS = ("Debug", "RelWithDebInfo")
 DEFAULT_STARTUP_LEVEL = "level/sponza.level"
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 30.0
 DEFAULT_READY_TIMEOUT_SECONDS = 120.0
+DEFAULT_MCP_READY_POLL_SECONDS = 5.0
+STARTUP_STATUS_RESPONSE_TIMEOUT_SECONDS = 1.0
+READY_FRAME_RESPONSE_TIMEOUT_SECONDS = 2.0
 DEFAULT_COMMAND_TIMEOUT_SECONDS = 20.0
 
 ScalarValue = bool | int | float | str
@@ -374,37 +377,61 @@ class EngineBridge:
         last_result: dict[str, Any] | None = None
         last_startup: dict[str, Any] | None = None
         while time.monotonic() < deadline:
-            try:
-                last_startup = self._request({"op": "startup_status"})
-                phase = last_startup.get("phase")
-                if phase in {"failed", "cancelled", "rolled_back"}:
-                    diagnostic = last_startup.get("diagnostic") or phase
-                    raise EngineBridgeError(f"engine startup {phase}: {diagnostic}")
-                if phase != "ready":
-                    time.sleep(0.25)
-                    continue
-                result = self.execute(
-                    "stats",
-                    {"json": True},
-                    wait_for_completion=True,
-                    timeout_seconds=min(5.0, max(0.1, deadline - time.monotonic())),
+            last_startup = self._request(
+                {"op": "startup_status"},
+                response_timeout_seconds=STARTUP_STATUS_RESPONSE_TIMEOUT_SECONDS,
+            )
+            phase = last_startup.get("phase")
+            if not isinstance(phase, str) or not phase:
+                raise EngineBridgeError(
+                    "engine returned no startup phase; returning the current engine status"
                 )
-                last_result = result
-                data = result.get("data")
-                frame_number = data.get("frame_number") if isinstance(data, dict) else None
-                if result.get("status") == "success" and isinstance(frame_number, int) and frame_number > 0:
-                    with self._lock:
-                        self._ready_frame = frame_number
-                    return {
-                        "ready": True,
-                        "ready_frame": frame_number,
-                        "ready_after_seconds": round(time.monotonic() - started, 3),
-                    }
-            except EngineBridgeError:
-                if (not self.is_connected or
-                        (last_startup is not None and last_startup.get("phase") in
-                         {"failed", "cancelled", "rolled_back"})):
-                    raise
+            if phase in {"failed", "cancelled", "rolled_back", "closing"}:
+                diagnostic = last_startup.get("diagnostic") or phase
+                raise EngineBridgeError(f"engine startup {phase}: {diagnostic}")
+            if phase != "ready":
+                time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
+                continue
+
+            last_result = self._request(
+                {
+                    "op": "execute",
+                    "command": "stats",
+                    "arguments": {"json": True},
+                },
+                response_timeout_seconds=READY_FRAME_RESPONSE_TIMEOUT_SECONDS,
+            )
+            if last_result.get("status") == "pending":
+                request_id = last_result.get("request_id")
+                if not isinstance(request_id, int) or isinstance(request_id, bool) or request_id <= 0:
+                    raise EngineBridgeError("first-frame query returned no valid pending request ID")
+                while last_result.get("status") == "pending" and time.monotonic() < deadline:
+                    last_result = self._request(
+                        {"op": "poll", "request_id": request_id},
+                        response_timeout_seconds=min(
+                            READY_FRAME_RESPONSE_TIMEOUT_SECONDS,
+                            max(0.001, deadline - time.monotonic()),
+                        ),
+                    )
+                    if last_result.get("status") == "pending":
+                        time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
+                if last_result.get("status") == "pending":
+                    break
+            if last_result.get("status") != "success":
+                raise EngineBridgeError(
+                    "engine startup is ready but its first-frame query failed; "
+                    "returning the current engine status"
+                )
+            data = last_result.get("data")
+            frame_number = data.get("frame_number") if isinstance(data, dict) else None
+            if isinstance(frame_number, int) and frame_number > 0:
+                with self._lock:
+                    self._ready_frame = frame_number
+                return {
+                    "ready": True,
+                    "ready_frame": frame_number,
+                    "ready_after_seconds": round(time.monotonic() - started, 3),
+                }
             time.sleep(0.25)
 
         status = last_result.get("status") if last_result else "no response"
@@ -438,7 +465,10 @@ class EngineBridge:
                         "engine": self.status()}
         if not self.is_connected:
             return {"status": "disconnected", "engine": self.status()}
-        return self._request({"op": "startup_status"})
+        return self._request(
+            {"op": "startup_status"},
+            response_timeout_seconds=STARTUP_STATUS_RESPONSE_TIMEOUT_SECONDS,
+        )
 
     @property
     def is_connected(self) -> bool:
@@ -532,17 +562,29 @@ class EngineBridge:
 
         self.disconnect()
 
-    def _request(self, request: Mapping[str, Any]) -> dict[str, Any]:
+    def _request(
+        self,
+        request: Mapping[str, Any],
+        *,
+        response_timeout_seconds: float | None = None,
+    ) -> dict[str, Any]:
         with self._lock:
             if self._socket is None or self._reader is None:
                 raise EngineBridgeError("no engine session; call launch_engine or connect_engine first")
+            connection = self._socket
+            previous_timeout = connection.gettimeout()
             try:
+                if response_timeout_seconds is not None:
+                    connection.settimeout(response_timeout_seconds)
                 payload = json.dumps(request, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n"
-                self._socket.sendall(payload)
+                connection.sendall(payload)
                 line = self._reader.readline()
             except (OSError, ValueError) as error:
                 self._close_socket_locked()
                 raise EngineBridgeError(f"engine transport failure: {error}") from error
+            finally:
+                if self._socket is connection:
+                    connection.settimeout(previous_timeout)
             if not line:
                 self._close_socket_locked()
                 raise EngineBridgeError("engine closed the agent connection")

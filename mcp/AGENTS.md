@@ -16,6 +16,12 @@ The MCP bridge is a local integration adapter, not a second command system.
 - Keep the bridge loopback-only and use `subprocess.Popen(..., shell=False)`.
 - Preserve process ownership: an attached engine must never be terminated by
   `stop_engine()`.
+- Keep `launch_engine` and `restart_engine` nonblocking by default. `connect_engine`
+  uses a short connection timeout and does not wait for a frame by default.
+  Poll `engine_startup_status` for progress; use `wait_engine_ready` only when
+  a completed frame is required. A missing, malformed, or failed
+  startup response must return promptly with the current bridge process status,
+  not retry until the full readiness timeout.
 - Validate capture paths before sending them to the engine.
 - Discover native definitions offline with `search_engine_commands` and
   `describe_catalog_command`. Use live listing only to inspect an installed set.
