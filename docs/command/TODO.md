@@ -70,7 +70,7 @@ handler from an arbitrary caller thread. **Landed 2026-08-29.**
 
 ## C4 — first native commands
 
-- [x] Register `capture.screenshot` through `RuntimeScreenshotService`.
+- [x] Register `render.screenshot` through `RuntimeScreenshotService`.
 - [x] Preserve existing screenshot path validation and PNG export ownership.
 - [x] Return structured screenshot status, output path, diagnostic, and request
   ID without scraping log text.
@@ -78,7 +78,7 @@ handler from an arbitrary caller thread. **Landed 2026-08-29.**
 - [ ] Register `render.reload_shaders` only after a safe reload boundary exists.
 - [ ] Register render debug-view commands only for implemented views.
 
-**Done when:** an agent/test can execute `capture.screenshot` without Editor or
+**Done when:** an agent/test can execute `render.screenshot` without Editor or
 direct access to Render/Graphics internals. **Landed 2026-08-29.**
 
 ## C5 — user `~` frontend
@@ -93,7 +93,7 @@ direct access to Render/Graphics internals. **Landed 2026-08-29.**
 - [x] Ensure the console frontend can detach before Runtime shutdown.
 - [x] Keep all command handlers out of Editor/UI.
 
-**Done when:** the editor can execute `help` and `capture.screenshot` through
+**Done when:** the editor can execute `help` and `render.screenshot` through
 the same registry used by tests and agents, while the user frontend remains
 optional to Runtime. **Landed 2026-08-29.**
 
@@ -132,10 +132,10 @@ See [agent transport design](agent_transport.md).
   completions, to the originating client.
 - [x] Define startup configuration, local-user access, request-size limits,
   queue limits, disconnect handling, and teardown order.
-- [x] Validate live `capture.screenshot` against the active RenderSystem and
+- [x] Validate live `render.screenshot` against the active RenderSystem and
   inspect the returned PNG as runtime-smoke evidence.
 
-**Done when:** a local agent can discover and execute `capture.screenshot`
+**Done when:** a local agent can discover and execute `render.screenshot`
 against the current Engine frame without accessing Editor UI, Lua, or graphics
 backend objects. **Landed 2026-08-29.**
 
@@ -152,7 +152,7 @@ backend objects. **Landed 2026-08-29.**
 - [x] Enforce command flags and existing Lua sandbox/instruction limits.
 - [x] Test pending screenshot completion and VM shutdown cancellation.
 
-**Done when:** Lua can invoke `capture.screenshot` and receive a structured
+**Done when:** Lua can invoke `render.screenshot` and receive a structured
 completion without the core command target linking to Lua/sol2. **Landed
 2026-08-29.**
 
@@ -171,19 +171,26 @@ native command behavior is unchanged.
 
 ## C9 — macro-declared commands and offline catalog
 
-**Status: implementation in progress, 2026-11-28.** Fifty-four definitions
-are migrated and available through the generated MCP catalog; four production
-provider files remain unresolved. [Concrete plan](.plan/C9.md),
-[spec](../../.spec/specs/command-static-catalog.md),
-[implementation journal](../../.spec/journal/2026-11-28-command-static-catalog.md).
+**Status: implemented; scoped verification passed, 2026-11-29.** All 74
+native definitions are in the generated catalog; the audit has zero unresolved
+native sites. [Concrete plan](.plan/C9.md),
+[original spec](../../.spec/specs/command-static-catalog.md),
+[naming/ownership execution](../../.spec/specs/command-naming-ownership.md),
+[implementation journal](../../.spec/journal/2026-11-29-command-naming-ownership.md).
 
-- [x] C9.1 restricted declaration grammar and shared schema; full migration inventory remains open.
+- [x] C9.1 restricted declaration grammar and shared schema.
 - [x] C9.2 offline parser and canonical metadata model.
 - [x] C9.3 generated native descriptors and incremental CMake integration.
-- [ ] C9.4 migrate native providers and account for dynamic/legacy exclusions.
+- [x] C9.4 migrate native providers and account for dynamic/legacy exclusions.
 - [x] C9.5 offline MCP resource/search/describe while preserving live list/describe.
 - [x] C9.6 artifact freshness, semantic identity and compiled identity query.
-- [ ] C9.7 focused acceptance and migrated-provider integration.
+- [x] C9.7 focused acceptance and migrated-provider integration.
+
+The [74-command migration map](.plan/C9-naming.md) records 48 applied renames
+and 26 retained names. Declarations, schemas, handlers and registration belong
+to domain providers; Runtime composition only attaches them and supplies host
+operations. This authorized follow-up supersedes the initial name-preserving
+phase. Old native names are removed; MCP routes full-window capture separately.
 
 **Done when:** macro declarations generate the native descriptor metadata and
 an indexed set of per-module agent/MCP JSON shards without running the engine

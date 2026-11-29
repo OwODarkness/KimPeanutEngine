@@ -106,7 +106,7 @@ namespace kpengine::panel
         std::vector<runtime::command::CommandRegistration> registrations;
     };
 
-    // Registers panel.report, panel.set_text, and panel.set_appearance. The
+    // Registers panel.report, panel.text.set, and panel.set_appearance. The
     // report command exists because a capture shows pixels and nothing else: it
     // cannot say which product was loaded, how much of the panel is lit, or what
     // the dots look like, so a run that quietly fell back to a different product

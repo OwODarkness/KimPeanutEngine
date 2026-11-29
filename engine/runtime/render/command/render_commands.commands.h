@@ -1,24 +1,17 @@
-#ifndef KPENGINE_RUNTIME_RUNTIME_GLOBAL_COMMANDS_COMMANDS_H
-#define KPENGINE_RUNTIME_RUNTIME_GLOBAL_COMMANDS_COMMANDS_H
+#pragma once
 
 #include "command/command_declaration.h"
-#include "engine/runtime/runtime_global_commands.commands.generated.h"
-
-KP_COMMAND(LevelReload,
-    Name("level.reload"), Provider("RuntimeLevel"),
-    Description("Unload and recreate the active startup level"),
-    Category(Gameplay), Thread(Game), Flags(AgentAllowed, MutatesState),
-    Registration(ProviderAttached), Requires(StartupLevel), Arguments())
+#include "engine/runtime/render/command/render_commands.commands.generated.h"
 
 KP_COMMAND(PathTraceProbe,
-    Name("render.path_trace_probe"), Provider("RenderDiagnostics"),
+    Name("render.path_tracing.probe"), Provider("RenderDiagnostics"),
     Description("Select the RT path-tracing diagnostic output"),
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
     Arguments(Arg(mode, Enum, Required, Values("beauty", "primary_visibility", "primary_normal", "primary_albedo", "direct_only", "surface_parameters", "ray_query_visibility", "ray_cone_filtering", "low_spp_preview", "beauty_denoise", "single_light_preview"))))
 
 KP_COMMAND(PathTraceSettings,
-    Name("render.path_trace_settings"), Provider("RenderSettings"),
+    Name("render.path_tracing.configure"), Provider("RenderSettings"),
     Description("Set independent path-tracing work, visibility, reconstruction and lighting settings"),
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
@@ -43,7 +36,7 @@ KP_COMMAND(PathTraceSettings,
         Arg(output_probe, Enum, Required, Values("beauty", "primary_visibility", "primary_normal", "primary_albedo", "direct_only", "surface_parameters", "ray_cone_filtering"))))
 
 KP_COMMAND(ScreenSpaceAoSettings,
-    Name("render.screen_space_ao_settings"), Provider("RenderSettings"),
+    Name("render.screen_space_ao.configure"), Provider("RenderSettings"),
     Description("Set screen-space ambient-occlusion enable, radius, bias, strength, and quality"),
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
@@ -52,16 +45,35 @@ KP_COMMAND(ScreenSpaceAoSettings,
         Arg(quality, Enum, Required, Values("low", "medium", "high"))))
 
 KP_COMMAND(TemporalAaSettings,
-    Name("render.temporal_aa_settings"), Provider("RenderSettings"),
+    Name("render.temporal_aa.configure"), Provider("RenderSettings"),
     Description("Set raster temporal anti-aliasing enable and history weight"),
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
     Arguments(Arg(enabled, Boolean, Required), Arg(history_weight, Float, Required)))
 
 KP_COMMAND(PathTraceFailNext,
-    Name("render.path_trace_fail_next"), Provider("RenderDiagnostics"),
+    Name("render.path_tracing.debug.fail_next_dispatch"), Provider("RenderDiagnostics"),
     Description("Reject one path-trace pass before backend dispatch for recovery validation"),
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem), Arguments())
 
-#endif
+KP_COMMAND(HeightFogSettings,
+    Name("render.height_fog.configure"), Provider("RenderSettings"),
+    Description("Set raster exponential height fog"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(
+        Arg(enabled, Boolean, Required), Arg(affect_sky, Boolean, Required),
+        Arg(density, Float, Required), Arg(reference_height, Float, Required),
+        Arg(height_falloff, Float, Required), Arg(max_distance, Float, Required),
+        Arg(red, Float, Required), Arg(green, Float, Required), Arg(blue, Float, Required)))
+
+KP_COMMAND(CaptureScreenshot,
+    Name("render.screenshot"), Provider("RenderCapture"),
+    Description("Capture a rendered final, host output, or diagnostic view and export it as a PNG"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, LuaAllowed),
+    Registration(ProviderAttached), Requires(RenderCapture),
+    Arguments(
+        Arg(path, String, Optional),
+        Arg(view, Enum, Optional, Default("scene_color"), Values("scene_color", "linear_depth", "world_normal", "base_color", "material_params", "shadow_visibility", "spot_shadow_depth", "spot_shadow_visibility", "point_shadow_depth", "point_shadow_visibility", "selection_mask", "screen_space_ao_raw", "screen_space_ao_filtered", "motion_vectors", "fog_transmittance", "host_output", "live2d")),
+        Arg(max_dimension, UnsignedInteger, Optional)))

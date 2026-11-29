@@ -73,14 +73,14 @@ namespace kpengine::runtime
         const auto descriptors = registry.List();
         const auto is_stats_command = [](const command::CommandDesc &descriptor)
         {
-            return descriptor.name == "gpu-stats" || descriptor.name == "cpu-stats" ||
+            return descriptor.name == "stats.gpu" || descriptor.name == "stats.cpu" ||
                    descriptor.name == "stats";
         };
         EXPECT_EQ(std::count_if(descriptors.begin(), descriptors.end(), is_stats_command), 3);
 
         std::optional<command::CommandResult> completed;
         const command::CommandResult pending = registry.ExecuteText(
-            "gpu-stats --json",
+            "stats.gpu --json",
             {command::CommandOrigin::Test, command::CommandThread::Immediate},
             [&completed](const command::CommandResult &result) { completed = result; });
         ASSERT_EQ(pending.status, command::CommandStatus::Pending) << pending.message;
@@ -181,7 +181,7 @@ namespace kpengine::runtime
             EXPECT_TRUE(completed.has_value());
         };
 
-        run("gpu-stats --json");
+        run("stats.gpu --json");
         ASSERT_TRUE(completed.has_value());
         ASSERT_NE(Find(completed->data, "path_tracing_available"), nullptr);
         EXPECT_FALSE(std::get<bool>(*Find(completed->data, "path_tracing_available")));
@@ -199,7 +199,7 @@ namespace kpengine::runtime
         ASSERT_NE(Find(completed->data, "textures_resident_bytes"), nullptr);
         EXPECT_EQ(std::get<uint64_t>(*Find(completed->data, "textures_resident_bytes")), 2048U);
 
-        run("cpu-stats --json");
+        run("stats.cpu --json");
         ASSERT_TRUE(completed.has_value());
         ASSERT_NE(Find(completed->data, "summary_complete"), nullptr);
         EXPECT_TRUE(std::get<bool>(*Find(completed->data, "summary_complete")));

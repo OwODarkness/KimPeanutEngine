@@ -31,6 +31,7 @@ namespace kpengine::live2d::editor
     private:
         runtime::command::CommandRegistration model_report_registration_;
         runtime::command::CommandRegistration screenshot_registration_;
+        runtime::command::CommandRegistration window_screenshot_registration_;
     };
 }
 

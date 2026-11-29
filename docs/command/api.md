@@ -31,7 +31,7 @@ registration_ = std::move(result.registration);
 
 | Field | Meaning |
 |---|---|
-| `name` | Unique canonical command name, e.g. `capture.screenshot`. |
+| `name` | Unique canonical command name, e.g. `render.screenshot`. |
 | `provider` | Stable owner name used in diagnostics. |
 | `help` / `schema` | User-facing description and typed argument contract. |
 | `flags` | Allowed origins and required capabilities. |
@@ -46,7 +46,7 @@ UnsignedInteger, Float, String, and Enum arguments.
 
 ```cpp
 const command::CommandResult submitted = registry.Execute(
-    {"capture.screenshot", {{"path", std::string{"save/screenshots/validation/test.png"}}}},
+    {"render.screenshot", {{"path", std::string{"save/screenshots/validation/test.png"}}}},
     {command::CommandOrigin::Test, command::CommandThread::Immediate});
 
 if (submitted.status == command::CommandStatus::Pending) {
@@ -97,7 +97,7 @@ one JSON object per line and returns one JSON object per line.
 
 ```json
 {"op":"list"}
-{"op":"execute","command":"capture.screenshot","arguments":{"path":"save/screenshots/validation/agent.png","view":"scene_color"}}
+{"op":"execute","command":"render.screenshot","arguments":{"path":"save/screenshots/validation/agent.png","view":"scene_color"}}
 {"op":"poll","request_id":1}
 {"op":"cancel","request_id":1}
 ```
@@ -116,7 +116,7 @@ On the Game/Lua thread, C7 binds:
 
 ```lua
 engine.command.list()                         -- descriptor array
-engine.command.help("capture.screenshot")     -- { status, command = descriptor }
+engine.command.help("render.screenshot")     -- { status, command = descriptor }
 engine.command.execute(name, arguments)       -- result table
 engine.command.poll(request_id)               -- pending or terminal result
 engine.command.cancel(request_id)             -- cancelled/not_found result
@@ -136,7 +136,7 @@ current meanings and examples.
 |---|---|---|
 | `commands.list` | none | Returns registered command names. |
 | `help` | optional `name: string` | Returns formatted help, or the command list. |
-| `capture.screenshot` | optional `path: string`, `view: enum`, `max_dimension: uint` | `max_dimension` downsamples only the exported PNG to fit a maximum width or height of 1–8192 pixels; it preserves aspect ratio and leaves the live viewport unchanged. Omit it for native-size captures. |
-| `gpu-stats` | optional `--json` / `json: boolean` | Latest completed-frame GPU counters and per-pass timing fields. |
-| `cpu-stats` | optional `--json` / `json: boolean` | Latest completed-frame CPU, frame-loop, and CPU-subphase fields. |
+| `render.screenshot` | optional `path: string`, `view: enum`, `max_dimension: uint` | `max_dimension` downsamples only the exported PNG to fit a maximum width or height of 1–8192 pixels; it preserves aspect ratio and leaves the live viewport unchanged. Omit it for native-size captures. |
+| `stats.gpu` | optional `--json` / `json: boolean` | Latest completed-frame GPU counters and per-pass timing fields. |
+| `stats.cpu` | optional `--json` / `json: boolean` | Latest completed-frame CPU, frame-loop, and CPU-subphase fields. |
 | `stats` | optional `--json` / `json: boolean` | Combined latest completed-frame CPU and GPU fields. |

@@ -17,5 +17,10 @@ The MCP bridge is a local integration adapter, not a second command system.
 - Preserve process ownership: an attached engine must never be terminated by
   `stop_engine()`.
 - Validate capture paths before sending them to the engine.
+- Discover native definitions offline with `search_engine_commands` and
+  `describe_catalog_command`. Use live listing only to inspect an installed set.
+- Typed stats map to `stats.cpu`, `stats.gpu` and `stats`. Rendered captures use
+  `render.screenshot`; the `engine_window` tool option routes to
+  `window.screenshot` without a view argument. Do not restore removed native names.
 
 Run the checks in `mcp/README.md` after changes.

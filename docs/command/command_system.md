@@ -3,10 +3,13 @@
 **Status:** C0–C7 landed. The live screenshot transport path has runtime-smoke
 evidence; deterministic visual-regression commands remain deferred.
 
-**Planned C9:** [macro declarations and offline command catalog](.plan/C9.md)
-will generate native metadata and persistent agent/MCP JSON directly from source.
-Offline discovery will require neither engine startup nor runtime command listing.
-This proposal does not change the current live discovery behavior.
+**C9:** [macro declarations and offline command catalog](.plan/C9.md) generate
+native metadata and persistent agent/MCP JSON directly from source. All 74 native
+definitions are migrated and the source-shape audit has no unresolved native
+registration sites. Offline discovery requires neither engine startup nor runtime
+command listing. Live discovery remains available. The
+[naming/ownership map](.plan/C9-naming.md) records 48 applied renames and their
+domain-owned providers; native compatibility aliases were not added.
 
 KimPeanutEngine has one Runtime-owned command registry. It gives Editor, tests,
 agents, and Lua bindings the same validated commands without making
@@ -29,7 +32,9 @@ Runtime depend on Editor, ImGui, Lua, or graphics backend types.
 - [Risks](risks.md) — local-user trust model and unverified runtime paths.
 - [Implementation plan](TODO.md) — completed milestones and remaining work.
 - [C9 offline catalog design](.plan/C9.md) — macro grammar, generator, native
-  descriptor migration and MCP alignment; proposed.
+  descriptor migration and MCP alignment.
+- [Command naming and ownership](.plan/C9-naming.md) — all 74 identified native
+  definitions, previous/canonical names and domain registration owners.
 
 ## Current boundary
 

@@ -113,6 +113,10 @@ target_link_libraries(WindowCommandProviderTest PRIVATE
 include(GoogleTest)
 gtest_discover_tests(WindowCommandProviderTest PROPERTIES LABELS "runtime")
 
+add_executable(RenderCommandProviderTest render_command_provider_test.cpp)
+target_link_libraries(RenderCommandProviderTest PRIVATE RuntimeRenderCommand KP::GoogleTest)
+gtest_discover_tests(RenderCommandProviderTest PROPERTIES LABELS "runtime")
+
 add_executable(GameplayCommandProviderTest
     gameplay_command_provider_test.cpp
 )

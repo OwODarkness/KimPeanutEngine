@@ -1,33 +1,19 @@
-#ifndef KPENGINE_RUNTIME_SCREENSHOT_SCREENSHOT_COMMAND_PROVIDER_H
-#define KPENGINE_RUNTIME_SCREENSHOT_SCREENSHOT_COMMAND_PROVIDER_H
+#pragma once
 
 #include <functional>
 #include <memory>
 
-#include "command/command_registry.h"
+#include "render/command/render_command_provider.h"
+#include "window/window_command_provider.h"
 
 namespace kpengine::runtime
 {
     class RuntimeScreenshotService;
+    using ScreenshotServiceResolver = std::function<RuntimeScreenshotService *()>;
 
-    using ScreenshotServiceResolver =
-        std::function<RuntimeScreenshotService *()>;
-
-    // Registers the Runtime-facing command adapter. The handler retains this
-    // shared service ownership for any dispatch already accepted by the registry.
-    command::CommandRegistrationResult RegisterScreenshotCommands(
-        command::CommandRegistry &registry,
-        std::shared_ptr<RuntimeScreenshotService> screenshot_service);
-
-    // Hosts that construct their capture service after the command registry
-    // exists may resolve it at game-thread dispatch time.
-    command::CommandRegistrationResult RegisterScreenshotCommands(
-        command::CommandRegistry &registry,
-        ScreenshotServiceResolver screenshot_service_resolver);
-
-    command::CommandRegistrationResult RegisterGLFWWindowCaptureCommand(
-        command::CommandRegistry &registry,
-        ScreenshotServiceResolver screenshot_service_resolver);
+    // Export adapters retain service ownership or resolve a host service at dispatch.
+    render::RenderScreenshotSubmit MakeRenderScreenshotSubmit(
+        std::shared_ptr<RuntimeScreenshotService> service);
+    render::RenderScreenshotSubmit MakeRenderScreenshotSubmit(ScreenshotServiceResolver resolve);
+    command::CommandHandler MakeWindowScreenshotSubmit(ScreenshotServiceResolver resolve);
 }
-
-#endif

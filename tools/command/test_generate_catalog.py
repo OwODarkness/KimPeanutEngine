@@ -34,10 +34,39 @@ KP_COMMAND(WindowResize,
 
 
 class CatalogGeneratorTest(unittest.TestCase):
+    def test_rejects_malformed_names_and_non_global_roots(self) -> None:
+        for name in ("render..capture", "Render.capture", "cpu-stats", "render._capture",
+                     "render.capture_", "render.capture__view", "render.2d", ".capture",
+                     "render.", "play", ""):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                source = root / "bad.commands.h"
+                source.write_text(DECLARATION.replace('Name("window.resize")', f'Name("{name}")'), encoding="utf-8")
+                with self.assertRaisesRegex(CatalogError, "Name must use lowercase"):
+                    parse_header(source, root)
+
+    def test_rejects_metadata_in_another_domains_module(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "engine/runtime/command/window.commands.h"
+            source.parent.mkdir(parents=True)
+            source.write_text(DECLARATION, encoding="utf-8")
+            with self.assertRaisesRegex(CatalogError, "belongs to module 'window', not 'command'"):
+                canonical_catalog(parse_header(source, root), root)
+
+    def test_runtime_root_filename_does_not_establish_domain_ownership(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "engine/runtime/window.commands.h"
+            source.parent.mkdir(parents=True)
+            source.write_text(DECLARATION, encoding="utf-8")
+            with self.assertRaisesRegex(CatalogError, "belongs to module 'window', not 'runtime'"):
+                canonical_catalog(parse_header(source, root), root)
+
     def test_parses_nested_metadata_and_ignores_comments_and_raw_strings(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "engine" / "runtime" / "window.commands.h"
+            source = root / "engine" / "runtime" / "window" / "window.commands.h"
             source.parent.mkdir(parents=True)
             source.write_text(DECLARATION, encoding="utf-8")
 
@@ -71,14 +100,14 @@ class CatalogGeneratorTest(unittest.TestCase):
     def test_generation_is_deterministic_and_preserves_unchanged_mtimes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "engine" / "runtime" / "window.commands.h"
+            source = root / "engine" / "runtime" / "window" / "window.commands.h"
             source.parent.mkdir(parents=True)
             source.write_text(DECLARATION, encoding="utf-8")
             cpp = root / "generated"
             catalog_path = root / "catalog" / "index.json"
 
             first = generate(root, cpp, catalog_path)
-            generated = cpp / "engine" / "runtime" / "window.commands.generated.h"
+            generated = cpp / "engine" / "runtime" / "window" / "window.commands.generated.h"
             before = (generated.read_bytes(), generated.stat().st_mtime_ns,
                       (catalog_path.parent / "index.json").read_bytes(),
                       (catalog_path.parent / "index.json").stat().st_mtime_ns)
@@ -106,7 +135,7 @@ class CatalogGeneratorTest(unittest.TestCase):
     def test_semantic_hash_ignores_source_line_shifts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "engine" / "runtime" / "window.commands.h"
+            source = root / "engine" / "runtime" / "window" / "window.commands.h"
             source.parent.mkdir(parents=True)
             source.write_text(DECLARATION, encoding="utf-8")
             first = canonical_catalog(parse_header(source, root), root)["definition_hash"]

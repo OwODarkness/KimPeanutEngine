@@ -64,9 +64,68 @@
         "path": "engine/runtime/window/window_commands.commands.h"
       },
       "usage": "window.resize <width> <height>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "path",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "max_dimension",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "Window"
+        ]
+      },
+      "description": "Capture the full composited application window client area and export a PNG",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed"
+      ],
+      "id": "engine/runtime/window/window_commands.commands.h::WindowScreenshot",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "max_dimension": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "path": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "window",
+      "name": "window.screenshot",
+      "provider": "RuntimeWindow",
+      "source": {
+        "line": 19,
+        "path": "engine/runtime/window/window_commands.commands.h"
+      },
+      "usage": "window.screenshot [path] [max_dimension]"
     }
   ],
-  "definition_hash": "31447b531b9f86b27a330cf887d1455f6c2c943ef8297739ad71e0d7b483043a",
+  "definition_hash": "3b1fe5e9031057b268ebba94c66071bd382b2dfc11c84bc55fc5958471e1f931",
   "module": "window",
   "schema_version": "2"
 }

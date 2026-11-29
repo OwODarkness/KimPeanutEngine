@@ -3,136 +3,6 @@
     {
       "arguments": [
         {
-          "enum_values": [],
-          "name": "id",
-          "required": true,
-          "type": "unsigned integer"
-        },
-        {
-          "enum_values": [],
-          "name": "generation",
-          "required": true,
-          "type": "unsigned integer"
-        },
-        {
-          "enum_values": [],
-          "name": "local_position_x",
-          "required": true,
-          "type": "float"
-        },
-        {
-          "enum_values": [],
-          "name": "local_position_y",
-          "required": true,
-          "type": "float"
-        },
-        {
-          "enum_values": [],
-          "name": "local_position_z",
-          "required": true,
-          "type": "float"
-        },
-        {
-          "enum_values": [],
-          "name": "local_pitch",
-          "required": true,
-          "type": "float"
-        },
-        {
-          "enum_values": [],
-          "name": "local_yaw",
-          "required": true,
-          "type": "float"
-        },
-        {
-          "enum_values": [],
-          "name": "local_roll",
-          "required": true,
-          "type": "float"
-        }
-      ],
-      "category": "Gameplay",
-      "conditions": {
-        "build": [],
-        "modes": [],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": [
-          "GameplayWorld"
-        ]
-      },
-      "description": "Set an Actor root component's local position and rotation",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/runtime/gameplay_command/gameplay_commands.commands.h::ActorControl",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "generation": {
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer",
-            "x-command-type": "unsigned integer"
-          },
-          "id": {
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer",
-            "x-command-type": "unsigned integer"
-          },
-          "local_pitch": {
-            "type": "number",
-            "x-command-type": "float"
-          },
-          "local_position_x": {
-            "type": "number",
-            "x-command-type": "float"
-          },
-          "local_position_y": {
-            "type": "number",
-            "x-command-type": "float"
-          },
-          "local_position_z": {
-            "type": "number",
-            "x-command-type": "float"
-          },
-          "local_roll": {
-            "type": "number",
-            "x-command-type": "float"
-          },
-          "local_yaw": {
-            "type": "number",
-            "x-command-type": "float"
-          }
-        },
-        "required": [
-          "id",
-          "generation",
-          "local_position_x",
-          "local_position_y",
-          "local_position_z",
-          "local_pitch",
-          "local_yaw",
-          "local_roll"
-        ],
-        "type": "object"
-      },
-      "module": "gameplay_command",
-      "name": "actor.control",
-      "provider": "RuntimeGameplay",
-      "source": {
-        "line": 24,
-        "path": "engine/runtime/gameplay_command/gameplay_commands.commands.h"
-      },
-      "usage": "actor.control <id> <generation> <local_position_x> <local_position_y> <local_position_z> <local_pitch> <local_yaw> <local_roll>"
-    },
-    {
-      "arguments": [
-        {
           "default": 0,
           "enum_values": [],
           "name": "offset",
@@ -268,9 +138,139 @@
         "path": "engine/runtime/gameplay_command/gameplay_commands.commands.h"
       },
       "usage": "actor.query <id> <generation>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "generation",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "local_position_x",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "local_position_y",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "local_position_z",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "local_pitch",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "local_yaw",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "local_roll",
+          "required": true,
+          "type": "float"
+        }
+      ],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "GameplayWorld"
+        ]
+      },
+      "description": "Set an Actor root component's local position and rotation",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/gameplay_command/gameplay_commands.commands.h::ActorControl",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "generation": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "id": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "local_pitch": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "local_position_x": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "local_position_y": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "local_position_z": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "local_roll": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "local_yaw": {
+            "type": "number",
+            "x-command-type": "float"
+          }
+        },
+        "required": [
+          "id",
+          "generation",
+          "local_position_x",
+          "local_position_y",
+          "local_position_z",
+          "local_pitch",
+          "local_yaw",
+          "local_roll"
+        ],
+        "type": "object"
+      },
+      "module": "gameplay_command",
+      "name": "actor.transform.set",
+      "provider": "RuntimeGameplay",
+      "source": {
+        "line": 24,
+        "path": "engine/runtime/gameplay_command/gameplay_commands.commands.h"
+      },
+      "usage": "actor.transform.set <id> <generation> <local_position_x> <local_position_y> <local_position_z> <local_pitch> <local_yaw> <local_roll>"
     }
   ],
-  "definition_hash": "e3e94c61ca5738124c91ccddf1c8d7655f63549868fb59658f4c3022b637465c",
+  "definition_hash": "ebba494164c236054c0387e13561c6dc25ddb906b671f87fde11393a0f18fa9a",
   "module": "gameplay_command",
   "schema_version": "2"
 }

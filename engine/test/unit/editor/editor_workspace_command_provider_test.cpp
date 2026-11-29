@@ -36,9 +36,9 @@ TEST(EditorWorkspaceCommandProviderTest, RegistersCommandsAndReleasesThemWithThe
             { return queue.Enqueue(std::move(request)); });
         ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
         EXPECT_TRUE(registry.Find("editor.workspace.query").has_value());
-        EXPECT_TRUE(registry.Find("editor.workspace.set_split").has_value());
-        EXPECT_TRUE(registry.Find("editor.workspace.set_lock").has_value());
-        EXPECT_TRUE(registry.Find("editor.workspace.move_panel").has_value());
+        EXPECT_TRUE(registry.Find("editor.workspace.split.set").has_value());
+        EXPECT_TRUE(registry.Find("editor.workspace.lock.set").has_value());
+        EXPECT_TRUE(registry.Find("editor.workspace.panel.move").has_value());
         EXPECT_TRUE(registry.Find("editor.workspace.reset").has_value());
     }
     EXPECT_FALSE(registry.Find("editor.workspace.query").has_value());
@@ -54,7 +54,7 @@ TEST(EditorWorkspaceCommandProviderTest, DeferredCommandQueuesAndCompletesOnce)
     ASSERT_TRUE(registration.succeeded);
 
     const CommandResult pending = registry.Execute(
-        CommandCall{"editor.workspace.set_split",
+        CommandCall{"editor.workspace.split.set",
             {{"id", std::string{"workspace.root"}}, {"fraction", 0.6}}},
         CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
                        CommandCapability::Mutating});
@@ -106,7 +106,7 @@ TEST(EditorWorkspaceCommandProviderTest, InvalidSplitDoesNotReachTheWorkspaceQue
     ASSERT_TRUE(registration.succeeded);
 
     const CommandResult pending = registry.Execute(
-        CommandCall{"editor.workspace.set_split",
+        CommandCall{"editor.workspace.split.set",
             {{"id", std::string{"workspace.root"}}, {"fraction", 1.5}}},
         CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
                        CommandCapability::Mutating});
@@ -128,7 +128,7 @@ TEST(EditorWorkspaceCommandProviderTest, MovePanelAcceptsFeatureOwnedRegionIds)
     ASSERT_TRUE(registration.succeeded);
 
     const CommandResult pending = registry.Execute(
-        CommandCall{"editor.workspace.move_panel",
+        CommandCall{"editor.workspace.panel.move",
             {{"id", std::string{"audio.waveform"}},
              {"location", std::string{"audio.preview"}}}},
         CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
@@ -151,7 +151,7 @@ TEST(EditorWorkspaceCommandProviderTest, SetLockAcceptsFeatureOwnedRegionIds)
     ASSERT_TRUE(registration.succeeded);
 
     const CommandResult pending = registry.Execute(
-        CommandCall{"editor.workspace.set_lock",
+        CommandCall{"editor.workspace.lock.set",
             {{"id", std::string{"audio.preview"}}, {"locked", true}}},
         CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
                        CommandCapability::Mutating});
@@ -173,7 +173,7 @@ TEST(EditorWorkspaceCommandProviderTest, InvalidLockRequestDoesNotReachTheWorksp
     ASSERT_TRUE(registration.succeeded);
 
     const CommandResult result = registry.Execute(
-        CommandCall{"editor.workspace.set_lock",
+        CommandCall{"editor.workspace.lock.set",
             {{"id", std::string{"audio.preview"}}, {"locked", std::string{"true"}}}},
         CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
                        CommandCapability::Mutating});

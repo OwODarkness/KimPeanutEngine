@@ -1,0 +1,203 @@
+{
+  "commands": [
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "dot_gap",
+          "required": false,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "dot_color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "background_color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "accent_color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "gradient",
+          "required": false,
+          "type": "float"
+        },
+        {
+          "enum_values": [
+            "horizontal",
+            "vertical",
+            "mirrored"
+          ],
+          "name": "gradient_axis",
+          "required": false,
+          "type": "enum"
+        },
+        {
+          "enum_values": [],
+          "name": "cycles_per_second",
+          "required": false,
+          "type": "float"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Change the panel's dot gap and colours; any omitted field is kept",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/panel/panel_commands.commands.h::PanelAppearance",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "accent_color": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "background_color": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "cycles_per_second": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "dot_color": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "dot_gap": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "gradient": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "gradient_axis": {
+            "enum": [
+              "horizontal",
+              "vertical",
+              "mirrored"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "panel",
+      "name": "panel.appearance.configure",
+      "provider": "PanelRuntime",
+      "source": {
+        "line": 16,
+        "path": "engine/module/panel/panel_commands.commands.h"
+      },
+      "usage": "panel.appearance.configure [dot_gap] [dot_color] [background_color] [accent_color] [gradient] [gradient_axis] [cycles_per_second]"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Report the loaded panel's glyph product, dot extent, and appearance",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed"
+      ],
+      "id": "engine/module/panel/panel_commands.commands.h::PanelReport",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "panel",
+      "name": "panel.report",
+      "provider": "PanelRuntime",
+      "source": {
+        "line": 6,
+        "path": "engine/module/panel/panel_commands.commands.h"
+      },
+      "usage": "panel.report"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "text",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Replace the panel's first row of text",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/panel/panel_commands.commands.h::PanelText",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "module": "panel",
+      "name": "panel.text.set",
+      "provider": "PanelRuntime",
+      "source": {
+        "line": 11,
+        "path": "engine/module/panel/panel_commands.commands.h"
+      },
+      "usage": "panel.text.set <text>"
+    }
+  ],
+  "definition_hash": "f05293726201dd70865e50a4ef31618b78dd11548b3d07ba55104a78e5fa8c5f",
+  "module": "panel",
+  "schema_version": "2"
+}

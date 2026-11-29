@@ -4,7 +4,7 @@
 ECS registry; selected Gameplay component properties are registered with engine
 Reflection and are exposed to the editor through copied snapshots and queued
 property edits. GP9 Runtime Gameplay commands landed 2026-09-26: `actor.list`,
-`actor.query`, and `actor.control` include level-authored names and filtering,
+`actor.query`, and `actor.transform.set` include level-authored names and filtering,
 Gameplay-owned transform mutation, editor camera-rotation synchronization,
 focused test coverage, and a successful live Runtime smoke.**
 Architecture map: [PLANS.md](PLANS.md). Detailed design:
@@ -454,7 +454,7 @@ identity, validation, and mutation. See the [GP9 plan](.plan/GP9.md).
   subsequent query results and capture a post-control frame.
 
 **Done when:** a local agent can discover live Actor handles and execute
-`actor.query` and `actor.control` against the running Engine, receive
+`actor.query` and `actor.transform.set` against the running Engine, receive
 deterministic results, and observe the next Gameplay tick and render-source
 update reflect the accepted pose. No Actor pointer or mutable reflection
 object crosses the command transport boundary.

@@ -67,8 +67,8 @@ def main():
         path = f"save/screenshots/validation/{args.prefix}-{tag}.png"
         if (ROOT / path).exists():
             raise FileExistsError(path)
-        data = (command("capture.screenshot", {"view": view, "path": path}) if view else
-                command("capture.glfw_window", {"path": path}))["data"]
+        data = (command("render.screenshot", {"view": view, "path": path}) if view else
+                command("window.screenshot", {"path": path}))["data"]
         result["captures"][tag] = data["output_path"]
         return ROOT / data["output_path"]
 
@@ -76,14 +76,14 @@ def main():
                     height_falloff=0.12, max_distance=120.0, red=0.45, green=0.55, blue=0.65)
 
     def fog(**values):
-        command("render.height_fog_settings", settings | values)
+        command("render.height_fog.configure", settings | values)
         return settle()
 
     def taa(enabled):
-        command("render.temporal_aa_settings", {"enabled": enabled, "history_weight": 0.9})
+        command("render.temporal_aa.configure", {"enabled": enabled, "history_weight": 0.9})
 
     def ao(enabled):
-        command("render.screen_space_ao_settings", {
+        command("render.screen_space_ao.configure", {
             "enabled": enabled, "radius": 0.65, "bias": 0.025, "strength": 1.0, "quality": "medium",
         })
 
@@ -96,7 +96,7 @@ def main():
     try:
         if args.regenerate:
             def preview():
-                return command("terrain.preview_status", {})["data"]
+                return command("terrain.preview.status", {})["data"]
 
             def wait_preview(min_revision):
                 deadline = time.monotonic() + 45
@@ -111,11 +111,11 @@ def main():
 
             previous = wait_preview(0)
             recipe = dict(seed=7426, lattice_size=8, octaves=5, persistence=0.5, lacunarity=2.0)
-            command("terrain.regenerate", recipe)
+            command("terrain.preview.regenerate", recipe)
             generated = wait_preview(previous["revision"] + 1)
             result["terrain_generation"] = {"before": previous, "after": generated, "recipe": recipe}
             checks["terrain_regenerated"] = generated["revision"] > previous["revision"]
-        command("render.path_trace_settings", path_settings)
+        command("render.path_tracing.configure", path_settings)
         taa(False)
         if args.fixture == "terrain":
             settings.update(density=0.007, reference_height=60.0, height_falloff=0.008,
@@ -216,7 +216,7 @@ def main():
                 sample["ray_query_shadows_active"] == path_settings["hybrid_ray_query_shadows"]
                 for sample in result["performance"])
         if on["graphics_api"] == "vulkan" and args.fixture == "sponza":
-            command("render.path_trace_settings", path_settings | {"enabled": True})
+            command("render.path_tracing.configure", path_settings | {"enabled": True})
             pt = settle()
             checks["pt_bypasses_fog"] = pt["path_trace_active"] and not pt["height_fog_effective"]
             if args.matrix:
@@ -233,7 +233,7 @@ def main():
                 checks["pt_accumulation_continues"] = (
                     pt["path_trace_samples"] > 0 and pt_after["path_trace_samples"] > pt["path_trace_samples"])
                 capture("pt")
-            command("render.path_trace_settings", path_settings)
+            command("render.path_tracing.configure", path_settings)
             if args.matrix:
                 restored = settle()
                 result["stats"]["restored"] = restored
@@ -252,14 +252,14 @@ def main():
                 "local_position_x": 0.0, "local_position_y": 1000.0, "local_position_z": 0.0,
                 "local_pitch": 0.0, "local_yaw": -90.0, "local_roll": 0.0,
             }
-            command("actor.control", pose)
+            command("actor.transform.set", pose)
             fog(affect_sky=False)
             with Image.open(capture("sky-bypass", "fog_transmittance")) as img:
                 checks["sky_bypass"] = img.convert("RGB").getpixel((img.width // 2, img.height // 2)) == (255,) * 3
             for tag, falloff, distance, pitch in (("homogeneous", 0.0, 10.0, 0.0),
                     ("horizontal", 0.25, 10.0, 0.0), ("farther", 0.25, 20.0, 0.0),
                     ("uphill", 0.25, 10.0, 45.0), ("downhill", 0.25, 10.0, -45.0)):
-                command("actor.control", pose | {"local_pitch": pitch})
+                command("actor.transform.set", pose | {"local_pitch": pitch})
                 fog(affect_sky=True, density=0.07, reference_height=1000.0,
                     height_falloff=falloff, max_distance=distance)
                 with Image.open(capture(tag, "fog_transmittance")) as img:

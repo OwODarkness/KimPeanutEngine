@@ -100,20 +100,20 @@ The panel's own offscreen-and-capture mode remains what it is.
 ## Open question left by L2D8
 
 [L2D8 speech bubble](../live2d/.plan/L2D8-speech-bubble.md) found that the panel cannot be captured on demand
-in a viewer: `capture.screenshot` belongs to the Scene3D command path, so a
+in a viewer: `render.screenshot` belongs to the Scene3D command path, so a
 standalone viewer captures only at startup. That is why `--panel-text`,
 `--panel-dot-color`, `--panel-accent-color`, and `--panel-gradient` exist — a
 capture run has no other way to set what the image should show. Registering a
-host-resolved `capture.screenshot` for viewer modes, the way `window.resize`
+host-resolved `render.screenshot` for viewer modes, the way `window.resize`
 already resolves its window through the host, would remove the need for all four.
 
 ## Open decisions
 
-- **No on-demand capture in viewer mode.** `capture.screenshot` belongs to the
+- **No on-demand capture in viewer mode.** `render.screenshot` belongs to the
   Scene3D command path, so a standalone viewer can only capture at startup. That
   is why `--panel-text` and `--panel-dot-color` exist: without them a capture run
   cannot show anything but the defaults. Registering a host-resolved
-  `capture.screenshot` for viewer modes — the way `window.resize` already resolves
+  `render.screenshot` for viewer modes — the way `window.resize` already resolves
   its window through the host — would remove the need for those options and let a
   run export an image after changing something at run time.
 - **The viewer window shows nothing.** The panel draws to its own offscreen

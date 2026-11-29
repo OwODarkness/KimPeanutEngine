@@ -15,7 +15,7 @@ For agent use, execute a structured call and poll a `Pending` request ID. The
 Editor `~` console is only a text frontend over that same registry.
 
 ```json
-{"op":"execute","command":"capture.screenshot","arguments":{"path":"save/screenshots/validation/agent-debug.png","view":"scene_color"}}
+{"op":"execute","command":"render.screenshot","arguments":{"path":"save/screenshots/validation/agent-debug.png","view":"scene_color"}}
 {"op":"poll","request_id":42}
 ```
 
@@ -47,19 +47,19 @@ Once the live Engine is running, query performance from the same command
 transport:
 
 ```json
-{"op":"execute","command":"gpu-stats","arguments":{"json":true}}
-{"op":"execute","command":"cpu-stats","arguments":{"json":true}}
+{"op":"execute","command":"stats.gpu","arguments":{"json":true}}
+{"op":"execute","command":"stats.cpu","arguments":{"json":true}}
 {"op":"execute","command":"stats","arguments":{"json":true}}
 ```
 
 From the Editor `~` console, the equivalent explicit text form is
-`gpu-stats --json`, `cpu-stats --json`, or `stats --json`. The returned `data`
+`stats.gpu --json`, `stats.cpu --json`, or `stats --json`. The returned `data`
 object uses the `kimpeanut.profiler.v1` schema.
 
 Lua uses the same registry and result protocol on the Game/Lua thread:
 
 ```lua
-local submitted = engine.command.execute("capture.screenshot", {
+local submitted = engine.command.execute("render.screenshot", {
   path = "save/screenshots/validation/lua-debug.png",
   view = "scene_color",
 })

@@ -4,22 +4,22 @@
 #include "command/command_declaration.h"
 #include "engine/module/signal/tools/signal_lab_commands.commands.generated.h"
 
-KP_COMMAND(SignalRun, Name("signal.run"), Provider("SignalLab"),
+KP_COMMAND(SignalRun, Name("signal.acquisition.run"), Provider("SignalLab"),
     Description("Start simulated acquisition"), Category(Engine), Thread(Game),
     Flags(AgentAllowed, MutatesState), Modes("signal-lab"), Registration(ProviderAttached), Arguments())
-KP_COMMAND(SignalPause, Name("signal.pause"), Provider("SignalLab"),
+KP_COMMAND(SignalPause, Name("signal.acquisition.pause"), Provider("SignalLab"),
     Description("Pause without clearing acquisition state"), Category(Engine), Thread(Game),
     Flags(AgentAllowed, MutatesState), Modes("signal-lab"), Registration(ProviderAttached), Arguments())
-KP_COMMAND(SignalReset, Name("signal.reset"), Provider("SignalLab"),
+KP_COMMAND(SignalReset, Name("signal.acquisition.reset"), Provider("SignalLab"),
     Description("Clear sample history and reset source phase"), Category(Engine), Thread(Game),
     Flags(AgentAllowed, MutatesState), Modes("signal-lab"), Registration(ProviderAttached), Arguments())
-KP_COMMAND(SignalStep, Name("signal.step"), Provider("SignalLab"),
+KP_COMMAND(SignalStep, Name("signal.acquisition.step"), Provider("SignalLab"),
     Description("Generate one 256-sample block while paused"), Category(Engine), Thread(Game),
     Flags(AgentAllowed, MutatesState), Modes("signal-lab"), Registration(ProviderAttached), Arguments())
-KP_COMMAND(SignalArm, Name("signal.arm"), Provider("SignalLab"),
+KP_COMMAND(SignalArm, Name("signal.trigger.arm"), Provider("SignalLab"),
     Description("Re-arm a Single trigger capture"), Category(Engine), Thread(Game),
     Flags(AgentAllowed, MutatesState), Modes("signal-lab"), Registration(ProviderAttached), Arguments())
-KP_COMMAND(SignalConfigure, Name("signal.configure"), Provider("SignalLab"),
+KP_COMMAND(SignalConfigure, Name("signal.source.configure"), Provider("SignalLab"),
     Description("Set simulated waveform, harmonic level and noise RMS"), Category(Engine), Thread(Game),
     Flags(AgentAllowed, MutatesState), Modes("signal-lab"), Registration(ProviderAttached),
     Arguments(Arg(waveform, Enum, Required, Values("sine", "cosine", "square", "constant")),

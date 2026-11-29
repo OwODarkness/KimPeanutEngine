@@ -111,9 +111,25 @@ indexes offline static metadata shards in the same directory, while
 - Screenshot paths are restricted to `save/screenshots/validation/` and PNG.
 - Engine command permissions and thread dispatch remain owned by C++ Runtime.
 
+## Native commands
+
+Native command discovery uses `search_engine_commands` and
+`describe_catalog_command` without launching the engine. The generated catalog
+covers all 74 current native definitions and reports source owners and attachment
+conditions; it is not a promise that every provider is attached in one mode.
+
+Canonical names follow `domain.feature.operation`. The typed stats tools invoke
+`stats.cpu`, `stats.gpu` and `stats`. `capture_screenshot` sends rendered/diagnostic
+views to `render.screenshot`; `view="engine_window"` sends `window.screenshot`
+without a view argument. Old native names are removed; see the
+[complete migration map](../docs/command/.plan/C9-naming.md).
+
 ## Local checks
 
+Use the repository-local interpreter for checks so the installed MCP SDK is
+available:
+
 ```powershell
-python -m unittest discover -s mcp -p "test_*.py"
-python -m py_compile mcp/engine_bridge.py mcp/server.py
+.venv\Scripts\python.exe -m unittest discover -s mcp -p "test_*.py"
+.venv\Scripts\python.exe -m py_compile mcp/engine_bridge.py mcp/server.py mcp/command_catalog.py
 ```

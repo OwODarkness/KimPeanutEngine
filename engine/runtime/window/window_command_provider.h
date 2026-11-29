@@ -17,6 +17,9 @@ namespace kpengine::runtime
     // the command should act on, or nullptr when the current mode has none. It
     // is resolved per call rather than captured because a host may create its
     // window on the render thread after this registration runs.
+    command::CommandRegistrationResult RegisterWindowScreenshotCommand(
+        command::CommandRegistry &registry, command::CommandHandler submit);
+
     command::CommandRegistrationResult RegisterWindowCommands(
         command::CommandRegistry &registry,
         std::function<WindowSystem *()> window_resolver);

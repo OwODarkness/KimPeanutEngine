@@ -1,14 +1,16 @@
 # Project Status
 
-- **Command C9 offline catalog (2026-11-28; implementation in progress)** — A
-  restricted macro parser generates native bindings and the persistent MCP
-  module index/shards; 54 definitions are migrated across Runtime, Editor UI sessions,
-  Audio Player, Signal Lab, TTS and Live2D. Offline MCP search/describe and a
-  compiled identity query are implemented. The audit still finds Editor Panel,
-  Editor Workspace, Panel and Terrain providers, so coverage remains incomplete. →
+- **Command C9 / domain naming (2026-11-29; scoped verification passed)** — All
+  74 native definitions use module-owned macros and generated MCP shards; the
+  source-shape audit has zero unresolved native sites. Applied 48 canonical
+  renames, extracted Render/Level providers, and split rendered/window capture.
+  Debug builds, 80 scoped native tests, 20 scoped Python tests and fresh MCP sessions
+  against visible Vulkan Sponza and Audio Player passed. Audio's standalone
+  startup-phase reporting remains a separate limitation. →
   [plan](command/.plan/C9.md),
   [roadmap](command/TODO.md#c9--macro-declared-commands-and-offline-catalog),
-  [evidence](../.spec/journal/2026-11-28-command-static-catalog.md)
+  [migration map](command/.plan/C9-naming.md),
+  [evidence](../.spec/journal/2026-11-29-command-naming-ownership.md)
 
 - **Render graph RG1 (2026-11-28; implemented, scoped correctness verified)** —
   Dependencies/storage ordering, stage intent, checked recording, submitted cache
@@ -77,7 +79,7 @@
   frame/UI timing and opaque image registration; Debug Viewer demand follows
   effective panel visibility. The unused extension registry that exposed the
   ImGui renderer has been removed; no in-tree registration callers existed.
-  Audio Player now pilots agent-readable `ui.sessions` and `ui.snapshot` over
+  Audio Player now pilots agent-readable `editor.ui.session.list` and `editor.ui.session.snapshot` over
   immutable submitted-frame observations, workspace layout and declared themes;
   the semantic interface pins one completed frame across tree/detail/style
   queries, and backend geometry includes active clip intersections and visible
@@ -618,7 +620,7 @@
   · [general scene RT design](render/.plan/R4.6-general-scene.md)
 
 - **Runtime Gameplay Actor commands (2026-09-26)** — Runtime now exposes
-  `actor.list`, `actor.query`, and `actor.control` through its generic command
+  `actor.list`, `actor.query`, and `actor.transform.set` through its generic command
   transport. Gameplay owns Actor names, bounded filtered value summaries,
   transform query, and root-transform mutation; Runtime only adapts the
   commands. All 987 CTest cases pass; live list/query/control and post-control
@@ -710,7 +712,7 @@
   the render target is now sized to the **panel** rather than to the window,
   because at the original two pixels per dot even a correct bezel is sub-pixel.
   Five adjacent dots went from one fused slab to five distinct cubes. The panel's
-  look is now settable rather than compiled in: `panel.set_appearance` changes the
+  look is now settable rather than compiled in: `panel.appearance.configure` changes the
   dot gap and both colours, applying only the fields a caller sets and rejecting a
   value the shader would clamp, so a success never means something other than what
   was asked. Colours turned out to need a colour space — the target is sRGB and
@@ -719,7 +721,7 @@
   conversion, which is why callers speak the display space a person picks in, and
   a capture taken with `#FFB000` decodes to exactly `(255, 176, 0)`. Two gaps were
   found while proving it and are recorded rather than fixed: **the viewer has no
-  on-demand capture** — `capture.screenshot` belongs to the Scene3D command path,
+  on-demand capture** — `render.screenshot` belongs to the Scene3D command path,
   so a standalone viewer can only capture at startup, which is the whole reason
   `--panel-text` and `--panel-dot-color` exist — and **the viewer window shows
   nothing**, because the panel draws to its own offscreen target and nothing
@@ -733,7 +735,7 @@
   of its test suites**: the appearance commands assigned render-thread state from
   the game thread — a data race, now queued and applied by the frame loop the way
   `window.resize` already worked — and `RefreshDotMask` was only called at
-  startup, so `panel.set_text` changed the panel and **never re-uploaded it**.
+  startup, so `panel.text.set` changed the panel and **never re-uploaded it**.
   Both lived in the host, which had no test; that is the gap worth remembering.
   Full suite 878/879, the one failure the pre-existing `LevelLoaderTest` fixture. →
   [P2 plan](panel/.plan/P2.md) · [PLANS](panel/PLANS.md) · [journal](../.spec/journal/2026-09-15-panel-p2.md)
@@ -990,7 +992,7 @@
 - **Live2D L2D5.3 fixture, blend coverage, and reference disposition
   (2026-09-12)** — closed V1 acceptance item 9 from fixture data: the SDK's
   Mao (262 drawables, 239 normal / 15 additive / 8 multiplicative) is asserted
-  through a new read-only `live2d.model_report` Runtime command contributed by
+  through a new read-only `live2d.model.report` Runtime command contributed by
   the viewer host, identical on OpenGL and Vulkan, with a Hiyori negative
   control proving the report discriminates rather than always answering true.
   L2D4's fixture exercises no additive or multiplicative drawable at all, so
@@ -2064,7 +2066,7 @@
   shutdown completes queued requests as `Shutdown`. → [command system plan](command/command_system.md)
 
 - **Command system C4 (2026-08-29)** — Runtime registers
-  `capture.screenshot` through a separate screenshot command provider. The
+  `render.screenshot` through a separate screenshot command provider. The
   provider runs through the Runtime game-thread queue, keeps path validation and
   PNG export in `RuntimeScreenshotService`, and translates final capture/export
   state into structured command data. Agent/test callers can use the registry
@@ -2073,7 +2075,7 @@
   → [command system plan](command/command_system.md)
 
 - **Performance stats command provider (2026-09-08)** — Runtime now registers
-  `gpu-stats`, `cpu-stats`, and combined `stats` after scene startup. Each reads
+  `stats.gpu`, `stats.cpu`, and combined `stats` after scene startup. Each reads
   a Render-published completed-frame snapshot, accepts an explicit `--json`
   text flag (or structured `json: true`), and returns the stable
   `kimpeanut.profiler.v1` fields through the existing JSON-lines transport.
@@ -2108,7 +2110,7 @@
   dedicated worker transfers bounded requests/responses only; `Engine::GameTick`
   executes commands through the existing Agent endpoint and registry. Startup,
   local-user limits, and teardown are documented, with an automated live-socket
-  GameTick-handoff test. A live `capture.screenshot` smoke run returned and
+  GameTick-handoff test. A live `render.screenshot` smoke run returned and
   visually verified the active-frame PNG. → [command transport](command/agent_transport.md)
 
 - **Runtime startup-level selector (2026-09-02)** — the executable now has a
@@ -2116,7 +2118,7 @@
   validation, duplicate/unknown/missing-option rejection, CLI-over-Bootstrap
   precedence, and no Bootstrap-file mutation. The selector composes with
   `--graphics-api` and `--agent-port`, so agents can launch a chosen fixture and
-  use the existing `capture.screenshot` transport workflow. → [startup-level
+  use the existing `render.screenshot` transport workflow. → [startup-level
   override plan](gameplay/.plan/STARTUP_LEVEL_OVERRIDE.md), [agent transport](command/agent_transport.md)
 
 - **Command system C7 (2026-08-29)** — `Script` now owns
@@ -2126,8 +2128,8 @@
   leaves `RuntimeCommand` Lua-free. Lua unit tests cover pending screenshot
   completion and shutdown cancellation. → [command usage](command/usage.md)
 
-- **Final engine-window capture (2026-09-04)** — `capture.screenshot` now
-  accepts `view=engine_window` and completes at the final presentation
+- **Final engine-window capture (2026-09-04)** — Full-window capture now uses
+  `window.screenshot` (formerly `capture.screenshot view=engine_window`) and completes at the final presentation
   boundary (before OpenGL swap, after Vulkan present) on the
   render thread. Window owns the Win32 client-area capture, including the
   Editor/ImGui composite, while diagnostic views retain the existing GPU
@@ -2258,7 +2260,7 @@
 - **Build-time `glslc` step removed (TODO 2.3 of the decoupling, 2026-08-16)** — `Graphics/CMakeLists.txt` no longer finds `glslc` or precompiles `.vert/.frag` → `.spv`; the `Shaders` custom target is gone, so `glslc` is no longer a configure-time build requirement. The `rhi_example` demo now bakes its shaders at runtime through the resource pipeline (`asset.LoadSync(simple_triangle.shader)` → `ProcessShader` → `ShaderData`), the flow the asset example proves — giving `ResourcePipeline::ProcessShader` its first **graphics-end** caller and unifying the demo across Vulkan + OpenGL (the pipeline fills `byte_code` or `source` per API). The dead `GetSPVShaderDirectory()`/`binary_root`/`PROJECT_BINARY_DIR` path helpers went with it. Build green, 37/37 tests. Demo window not re-run (headless) — verify the triangle still draws. → [vulkanbackend.md](graphics/vulkanbackend.md)
 - **Audio + TTS modules** — miniaudio system, buffer player, GPT-SoVITS client. Streaming playback (`StreamAudioPlayer`) fixed for startup stutter: first chunk decodes immediately, ring buffer refills via a low-water `FillBuffer`/`Refill`, temporary underruns output silence instead of stopping, and the FIFO dry-read no longer tears the player down. → [audio_module.md](audio/audio_module.md) (includes the stutter bug history), [tts_module.md](tts/tts_module.md)
 - **Audio A1 complete; A2 in progress (2026-10-01)** — A1 provides stable callback voice slots, bounded callback work and command mailboxes, adjustable `AudioSystemSettings`, channel-safe block copies, explicit stream overflow/drain/cancel, independent Speech/Music buses, played-frame telemetry, and idempotent device lifecycle. Twenty-one audio contracts pass; visible 48 kHz audible device smoke drained all frames cleanly. A2 now has turn/job IDs, per-job HTTP cancellation, copied lifecycle and network-finished events, drain-based completion, provider injection, and two passing fake-provider contracts. Malformed/error responses, stream stress, and visible TTS service playback remain open. → [A1 plan](audio/.plan/A1.md), [A2 plan](audio/.plan/A2.md), [A1 review](audio/.review/A1.md), [A2 review](audio/.review/A2.md), [journal](../.spec/journal/conversational-audio.md)
-- **Music asset M1 (2026-10-02; M1.1–M1.3 complete, M1.4 visible playback verified)** — AssetImport cooks WAV/MP3/FLAC and optional UTF-8 SRT/WebVTT/LRC into versioned `.audio` products with compressed source bytes, 384 waveform peaks, and frame-timed cues. Schema v2 records subtitle association and import options without changing the existing model source field; v1 archives remain read-only compatible and migrate on a write open. Import/reimport hashes source and subtitle dependencies, returns a verified no-op, atomically publishes products before the SQLite source transaction, and preserves the previous Ready association on failure. The native runtime loader verifies product integrity and retains the payload on disk; a seek worker supplies a fixed two-second PCM cache, while callback mixing stays copy-only. A 60-second offline fixture covers playback, seek, pause, loop, rate, played-frame cursor, subtitle cues, and product lifetime pinning. The full Debug build passes; focused audio/asset CTest passes 40/40. Full CTest passes 1,109/1,114; four existing `AssetCatalogProviderTest` failures and one existing `TerrainMeshTest` index-count failure remain. The current miniaudio build rejects Vorbis, so OGG remains unsupported until a decoder fixture passes. M1.4 now routes standalone library imports through the same Asset-owned importer into per-source session archives, plays native products through the bounded seek worker, supports explicit subtitle selection and selected-track reimport, and renders larger borderless lyrics below the waveform. The M1 review follow-up adds a separate Project Music list backed by stable Audio Content metadata, off-frame catalog refresh, and queueing from published products without session recooking; import-tool/player integration builds, while asset-backed runtime acceptance remains open. The editor reads live signal samples through a nonblocking snapshot of the seek cache. Debug builds succeeded; AudioUnitTest (27), AssetAudioImportTest (7), and NativeAudioRuntimeTest (1) pass. A standalone Vulkan runtime smoke imported and played `Aimer - 春はゆく.flac` with its LRC on the default 48 kHz stereo device; `audio.status` showed advancing playback and attached cues, and the full-window capture shows the six docks and subtitle panel. A follow-up Debug Vulkan launch on the user-visible `Default` desktop played an MP3 without subtitles and the FLAC with LRC; active FLAC reimport retained playback, attached cues, and an empty error. `capture.glfw_window` shows no red import error. Device shutdown/restart lifecycle and perceived speaker quality remain open. OGG remains unsupported until a decoder fixture passes. → [M1 plan](audio/.plan/M1.md), [roadmap](audio/TODO.md), [M1.1 journal](../.spec/journal/2026-10-02-audio-M1.1.md), [M1.2 journal](../.spec/journal/2026-10-02-audio-M1.2.md), [M1.3 journal](../.spec/journal/2026-10-02-audio-M1.3.md), [M1.4 journal](../.spec/journal/2026-10-02-audio-M1.4.md)
+- **Music asset M1 (2026-10-02; M1.1–M1.3 complete, M1.4 visible playback verified)** — AssetImport cooks WAV/MP3/FLAC and optional UTF-8 SRT/WebVTT/LRC into versioned `.audio` products with compressed source bytes, 384 waveform peaks, and frame-timed cues. Schema v2 records subtitle association and import options without changing the existing model source field; v1 archives remain read-only compatible and migrate on a write open. Import/reimport hashes source and subtitle dependencies, returns a verified no-op, atomically publishes products before the SQLite source transaction, and preserves the previous Ready association on failure. The native runtime loader verifies product integrity and retains the payload on disk; a seek worker supplies a fixed two-second PCM cache, while callback mixing stays copy-only. A 60-second offline fixture covers playback, seek, pause, loop, rate, played-frame cursor, subtitle cues, and product lifetime pinning. The full Debug build passes; focused audio/asset CTest passes 40/40. Full CTest passes 1,109/1,114; four existing `AssetCatalogProviderTest` failures and one existing `TerrainMeshTest` index-count failure remain. The current miniaudio build rejects Vorbis, so OGG remains unsupported until a decoder fixture passes. M1.4 now routes standalone library imports through the same Asset-owned importer into per-source session archives, plays native products through the bounded seek worker, supports explicit subtitle selection and selected-track reimport, and renders larger borderless lyrics below the waveform. The M1 review follow-up adds a separate Project Music list backed by stable Audio Content metadata, off-frame catalog refresh, and queueing from published products without session recooking; import-tool/player integration builds, while asset-backed runtime acceptance remains open. The editor reads live signal samples through a nonblocking snapshot of the seek cache. Debug builds succeeded; AudioUnitTest (27), AssetAudioImportTest (7), and NativeAudioRuntimeTest (1) pass. A standalone Vulkan runtime smoke imported and played `Aimer - 春はゆく.flac` with its LRC on the default 48 kHz stereo device; `audio.status` showed advancing playback and attached cues, and the full-window capture shows the six docks and subtitle panel. A follow-up Debug Vulkan launch on the user-visible `Default` desktop played an MP3 without subtitles and the FLAC with LRC; active FLAC reimport retained playback, attached cues, and an empty error. `window.screenshot` shows no red import error. Device shutdown/restart lifecycle and perceived speaker quality remain open. OGG remains unsupported until a decoder fixture passes. → [M1 plan](audio/.plan/M1.md), [roadmap](audio/TODO.md), [M1.1 journal](../.spec/journal/2026-10-02-audio-M1.1.md), [M1.2 journal](../.spec/journal/2026-10-02-audio-M1.2.md), [M1.3 journal](../.spec/journal/2026-10-02-audio-M1.3.md), [M1.4 journal](../.spec/journal/2026-10-02-audio-M1.4.md)
 - **Window icon** — `GLFW_WindowSystem::Initialize` sets the taskbar/window icon from `config/icon.png` (via `GetIconPath()` + `glfwSetWindowIcon`, decoded with stb_image). Non-fatal if the file is missing. `stb_image` became a compiled static lib (was header-only INTERFACE with `STB_IMAGE_IMPLEMENTATION` in a shared header — that caused duplicate-symbol link errors once a second TU included it); the implementation now lives once in `third_party/stb_image/stb_image_impl.cpp`.
 - **Unit tests** — audio decode + bootstrap parser/request builder + Lua VM + profile.
 - **Module design docs** — asset, graphics, render, resource, audio, tts, script, editor written. → [resource_module.md](resource/resource_module.md) (CPU-side processing layer: compiles/bakes, does not load or touch GPU), [editor_module.md](editor/editor_module.md) (editor as core center; WSI/renderer seams keep ImGui decoupled from GLFW/graphics API; composable `EditorUIComponent` tree).
@@ -2446,7 +2448,7 @@
   two history targets released and zero remaining, plus zero RT-owner AS,
   pipeline/SBT, binding-set, and temporary-buffer resources. The history key now
   includes material/light/output/integrator/RNG revisions and ray/tone-map shader
-  byte hashes. `capture.screenshot max_dimension=512` exports a 512×290 preview
+  byte hashes. `render.screenshot max_dimension=512` exports a 512×290 preview
   without changing the live render. The full Debug suite passes 979/979; a fresh
   Vulkan run retained the accepted view and shut down with all tracked RT owner
   counts at zero. The injected validation failure does not emulate a GPU/driver

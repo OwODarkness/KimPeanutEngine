@@ -17,6 +17,55 @@
         "registration": [
           "ProviderAttached"
         ],
+        "requires": [
+          "RenderDevice"
+        ]
+      },
+      "description": "Return combined CPU and GPU statistics",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed"
+      ],
+      "id": "engine/runtime/stats/performance_stats_commands.commands.h::CombinedStats",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "json": {
+            "default": false,
+            "type": "boolean",
+            "x-command-type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "stats",
+      "name": "stats",
+      "provider": "RuntimePerformanceStats",
+      "source": {
+        "line": 21,
+        "path": "engine/runtime/stats/performance_stats_commands.commands.h"
+      },
+      "usage": "stats [json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": false,
+          "enum_values": [],
+          "name": "json",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
         "requires": []
       },
       "description": "Return CPU performance statistics",
@@ -39,13 +88,13 @@
         "type": "object"
       },
       "module": "stats",
-      "name": "cpu-stats",
+      "name": "stats.cpu",
       "provider": "RuntimePerformanceStats",
       "source": {
         "line": 14,
         "path": "engine/runtime/stats/performance_stats_commands.commands.h"
       },
-      "usage": "cpu-stats [json]"
+      "usage": "stats.cpu [json]"
     },
     {
       "arguments": [
@@ -88,65 +137,16 @@
         "type": "object"
       },
       "module": "stats",
-      "name": "gpu-stats",
+      "name": "stats.gpu",
       "provider": "RuntimePerformanceStats",
       "source": {
         "line": 7,
         "path": "engine/runtime/stats/performance_stats_commands.commands.h"
       },
-      "usage": "gpu-stats [json]"
-    },
-    {
-      "arguments": [
-        {
-          "default": false,
-          "enum_values": [],
-          "name": "json",
-          "required": false,
-          "type": "boolean"
-        }
-      ],
-      "category": "Render",
-      "conditions": {
-        "build": [],
-        "modes": [],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": [
-          "RenderDevice"
-        ]
-      },
-      "description": "Return combined CPU and GPU statistics",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "LuaAllowed"
-      ],
-      "id": "engine/runtime/stats/performance_stats_commands.commands.h::CombinedStats",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "json": {
-            "default": false,
-            "type": "boolean",
-            "x-command-type": "boolean"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "module": "stats",
-      "name": "stats",
-      "provider": "RuntimePerformanceStats",
-      "source": {
-        "line": 21,
-        "path": "engine/runtime/stats/performance_stats_commands.commands.h"
-      },
-      "usage": "stats [json]"
+      "usage": "stats.gpu [json]"
     }
   ],
-  "definition_hash": "648fbf47b44809a1252627cc6c898dcb65ee4529dda38d83b591619bdb73c31e",
+  "definition_hash": "7b23364e3ed2def7994d7c5274d8e5865bf104d186f401f2f149c3efca1309a7",
   "module": "stats",
   "schema_version": "2"
 }

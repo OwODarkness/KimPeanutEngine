@@ -1,5 +1,4 @@
 #include "screenshot/screenshot_command_provider.h"
-#include "screenshot_commands.commands.h"
 
 #include <string>
 #include <utility>
@@ -8,7 +7,6 @@
 
 namespace kpengine::runtime
 {
-    namespace command_specs = command::generated::engine_runtime_screenshot_screenshot_commands_commands;
 
     namespace
     {
@@ -64,160 +62,68 @@ namespace kpengine::runtime
             return command_result;
         }
 
-        render::CaptureView ToCaptureView(const std::string &view)
+        command::CommandResult SubmitScreenshot(
+            render::CaptureView view, const command::CommandCall &call,
+            const command::CommandContext &context, const ScreenshotServiceResolver &resolve)
         {
-            if (view == "linear_depth") return render::CaptureView::LinearDepth;
-            if (view == "world_normal") return render::CaptureView::WorldNormal;
-            if (view == "base_color") return render::CaptureView::BaseColor;
-            if (view == "material_params") return render::CaptureView::MaterialParams;
-            if (view == "shadow_visibility") return render::CaptureView::ShadowVisibility;
-            if (view == "spot_shadow_depth") return render::CaptureView::SpotShadowDepth;
-            if (view == "spot_shadow_visibility") return render::CaptureView::SpotShadowVisibility;
-            if (view == "point_shadow_depth") return render::CaptureView::PointShadowDepth;
-            if (view == "point_shadow_visibility") return render::CaptureView::PointShadowVisibility;
-            if (view == "selection_mask") return render::CaptureView::SelectionMask;
-            if (view == "screen_space_ao_raw") return render::CaptureView::ScreenSpaceAoRaw;
-            if (view == "screen_space_ao_filtered") return render::CaptureView::ScreenSpaceAoFiltered;
-            if (view == "fog_transmittance") return render::CaptureView::FogTransmittance;
-            if (view == "motion_vectors") return render::CaptureView::MotionVectors;
-            // "live2d" stays the launch-time spelling recorded in the Live2D
-            // validation workflow; the capture value itself names the role.
-            if (view == "host_output") return render::CaptureView::HostOutput;
-            if (view == "live2d") return render::CaptureView::HostOutput;
-            if (view == "engine_window") return render::CaptureView::EngineWindow;
-            return render::CaptureView::SceneColor;
-        }
-
-        auto MakeCaptureHandler(ScreenshotServiceResolver service_resolver,
-                                const bool glfw_window_only)
-        {
-            return [service_resolver = std::move(service_resolver), glfw_window_only](
-                       const command::CommandCall &call,
-                       const command::CommandContext &context)
+            if (!context.complete)
+                return {command::CommandStatus::Failed,
+                        "Screenshot command requires deferred completion", context.request_id, {}};
+            ScreenshotRequest request{};
+            request.capture.view = view;
+            if (const auto path = call.arguments.find("path"); path != call.arguments.end())
+                request.output_path = std::get<std::string>(path->second);
+            if (const auto size = call.arguments.find("max_dimension"); size != call.arguments.end())
             {
-                if (!context.complete)
+                const uint64_t value = std::get<uint64_t>(size->second);
+                if (value == 0 || value > 8192)
+                    return {command::CommandStatus::InvalidArguments,
+                            "max_dimension must be between 1 and 8192", context.request_id, {}};
+                request.max_dimension = static_cast<uint32_t>(value);
+            }
+            RuntimeScreenshotService *service = resolve();
+            if (service == nullptr)
+                return {command::CommandStatus::Failed,
+                        "Screenshot service is not initialized", context.request_id, {}};
+            const bool accepted = service->RequestScreenshot(
+                std::move(request),
+                [complete = context.complete, request_id = context.request_id](ScreenshotResult result)
                 {
-                    return command::CommandResult{
-                        command::CommandStatus::Failed,
-                        "Screenshot command requires a deferred Runtime command request",
-                        context.request_id,
-                        {}};
-                }
-
-                ScreenshotRequest request{};
-                const auto path = call.arguments.find("path");
-                if (path != call.arguments.end())
-                {
-                    request.output_path = std::get<std::string>(path->second);
-                }
-                if (glfw_window_only)
-                {
-                    request.capture.view = render::CaptureView::EngineWindow;
-                }
-                else
-                {
-                    const auto view = call.arguments.find("view");
-                    if (view != call.arguments.end())
-                    {
-                        request.capture.view =
-                            ToCaptureView(std::get<std::string>(view->second));
-                    }
-                }
-                const auto max_dimension = call.arguments.find("max_dimension");
-                if (max_dimension != call.arguments.end())
-                {
-                    const uint64_t value = std::get<uint64_t>(max_dimension->second);
-                    if (value == 0 || value > 8192)
-                    {
-                        return command::CommandResult{
-                            command::CommandStatus::InvalidArguments,
-                            "max_dimension must be between 1 and 8192",
-                            context.request_id,
-                            {}};
-                    }
-                    request.max_dimension = static_cast<uint32_t>(value);
-                }
-
-                const command::CommandCompletionSink complete = context.complete;
-                const uint64_t request_id = context.request_id;
-                RuntimeScreenshotService *const screenshot_service = service_resolver();
-                if (screenshot_service == nullptr)
-                {
-                    return command::CommandResult{
-                        command::CommandStatus::Failed,
-                        "Screenshot service is not initialized",
-                        request_id,
-                        {}};
-                }
-                const bool accepted = screenshot_service->RequestScreenshot(
-                    std::move(request),
-                    [complete, request_id](ScreenshotResult result) mutable
-                    {
-                        complete(MakeResult(std::move(result), request_id));
-                    });
-                if (!accepted)
-                {
-                    return command::CommandResult{
-                        command::CommandStatus::Failed,
-                        "Screenshot service rejected the request callback",
-                        request_id,
-                        {}};
-                }
-
-                return command::CommandResult{
-                    command::CommandStatus::Pending,
-                    "Screenshot capture submitted",
-                    request_id,
-                    {{"status", std::string{"pending"}}, {"success", false}}};
-            };
+                    complete(MakeResult(std::move(result), request_id));
+                });
+            if (!accepted)
+                return {command::CommandStatus::Failed,
+                        "Screenshot service rejected the request callback", context.request_id, {}};
+            return {command::CommandStatus::Pending, "Screenshot capture submitted",
+                    context.request_id, {{"status", std::string{"pending"}}, {"success", false}}};
         }
     }
 
-    command::CommandRegistrationResult RegisterScreenshotCommands(
-        command::CommandRegistry &registry,
-        std::shared_ptr<RuntimeScreenshotService> screenshot_service)
+    render::RenderScreenshotSubmit MakeRenderScreenshotSubmit(
+        ScreenshotServiceResolver resolve)
     {
-        if (!screenshot_service)
+        if (!resolve) return {};
+        return [resolve = std::move(resolve)](render::CaptureView view,
+            const command::CommandCall &call, const command::CommandContext &context)
         {
-            return {{}, command::CommandRegistrationStatus::InvalidDescriptor,
-                    "Screenshot command provider requires a screenshot service"};
-        }
-        return RegisterScreenshotCommands(
-            registry,
-            [screenshot_service = std::move(screenshot_service)]()
-            {
-                return screenshot_service.get();
-            });
+            return SubmitScreenshot(view, call, context, resolve);
+        };
     }
 
-    command::CommandRegistrationResult RegisterScreenshotCommands(
-        command::CommandRegistry &registry,
-        ScreenshotServiceResolver screenshot_service_resolver)
+    render::RenderScreenshotSubmit MakeRenderScreenshotSubmit(
+        std::shared_ptr<RuntimeScreenshotService> service)
     {
-        if (!screenshot_service_resolver)
-        {
-            return {{}, command::CommandRegistrationStatus::InvalidDescriptor,
-                    "Screenshot command provider requires a service resolver"};
-        }
-
-        command::CommandDesc descriptor = command_specs::Bind_CaptureScreenshot(
-            MakeCaptureHandler(std::move(screenshot_service_resolver), false));
-
-        return registry.Register(std::move(descriptor));
+        if (!service) return {};
+        return MakeRenderScreenshotSubmit([service = std::move(service)] { return service.get(); });
     }
 
-    command::CommandRegistrationResult RegisterGLFWWindowCaptureCommand(
-        command::CommandRegistry &registry,
-        ScreenshotServiceResolver screenshot_service_resolver)
+    command::CommandHandler MakeWindowScreenshotSubmit(ScreenshotServiceResolver resolve)
     {
-        if (!screenshot_service_resolver)
+        if (!resolve) return {};
+        return [resolve = std::move(resolve)](const command::CommandCall &call,
+                                             const command::CommandContext &context)
         {
-            return {{}, command::CommandRegistrationStatus::InvalidDescriptor,
-                    "GLFW window capture requires a screenshot service resolver"};
-        }
-
-        command::CommandDesc descriptor = command_specs::Bind_CaptureGlfwWindow(
-            MakeCaptureHandler(std::move(screenshot_service_resolver), true));
-        return registry.Register(std::move(descriptor));
+            return SubmitScreenshot(render::CaptureView::EngineWindow, call, context, resolve);
+        };
     }
 }

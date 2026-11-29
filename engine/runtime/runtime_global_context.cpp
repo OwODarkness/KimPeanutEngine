@@ -17,8 +17,8 @@
 #include "render_asset_preparer.h"
 #include "settings/settings_store.h"
 #include "settings/runtime_settings_editor_access.h"
-#include "render_settings_command_provider.h"
-#include "runtime_global_commands.commands.h"
+#include "render/command/render_command_provider.h"
+#include "level/level_command_provider.h"
 #include "gameplay/factory/directional_light_actor_factory.h"
 #include "gameplay/factory/point_light_actor_factory.h"
 #include "gameplay/factory/spot_light_actor_factory.h"
@@ -47,7 +47,6 @@ namespace kpengine
 {
     namespace runtime
     {
-        namespace command_specs = command::generated::engine_runtime_runtime_global_commands_commands;
 
         RuntimeContext global_runtime_context;
 
@@ -393,370 +392,27 @@ namespace kpengine
                 render_system_->GetEnvironmentSourceSink());
             if (command_registry_ != nullptr)
             {
-                command::CommandRegistrationResult registration = command_registry_->Register(
-                    command_specs::Bind_LevelReload(
-                    [this](const command::CommandCall &, const command::CommandContext &context)
-                     {
-                         const StartupResult result = ReloadStartupLevel();
-                         return command::CommandResult{
-                             result.success ? command::CommandStatus::Success
-                                            : command::CommandStatus::Failed,
-                             result.success ? "Startup level reloaded" : result.diagnostic,
-                             context.request_id,
-                             {}};
-                     }));
-                if (registration.IsSuccess())
+                auto level_commands = RegisterLevelCommands(*command_registry_, [this]
                 {
-                    level_reload_command_registration_ =
-                        std::move(registration.registration);
-                }
-                else
-                {
-                    KP_LOG("RuntimeLog", LOG_LEVEL_ERROR,
-                           "Could not register level.reload: %s",
-                           registration.diagnostic.c_str());
-                }
+                    const StartupResult result = ReloadStartupLevel();
+                    return LevelReloadResult{result.success, result.diagnostic};
+                });
+                if (!level_commands.IsSuccess())
+                    throw std::runtime_error("Could not register Level commands: " + level_commands.diagnostic);
+                level_reload_command_registration_ = std::move(level_commands.registration);
 
-                command::CommandRegistrationResult probe_registration =
-                    command_registry_->Register(
-                        command_specs::Bind_PathTraceProbe(
-                         [this](const command::CommandCall &call,
-                                const command::CommandContext &context)
-                         {
-                             const std::string &mode =
-                                 std::get<std::string>(call.arguments.at("mode"));
-                             render::PathTraceProbeMode probe_mode =
-                                 render::PathTraceProbeMode::Beauty;
-                             if (mode == "primary_visibility")
-                                 probe_mode = render::PathTraceProbeMode::PrimaryVisibility;
-                             else if (mode == "primary_normal")
-                                 probe_mode = render::PathTraceProbeMode::PrimaryNormal;
-                             else if (mode == "primary_albedo")
-                                 probe_mode = render::PathTraceProbeMode::PrimaryAlbedo;
-                             else if (mode == "direct_only")
-                                 probe_mode = render::PathTraceProbeMode::DirectOnly;
-                             else if (mode == "surface_parameters")
-                                 probe_mode = render::PathTraceProbeMode::SurfaceParameters;
-                             else if (mode == "ray_query_visibility")
-                                 probe_mode = render::PathTraceProbeMode::RayQueryVisibility;
-                             else if (mode == "ray_cone_filtering")
-                                 probe_mode = render::PathTraceProbeMode::RayConeFiltering;
-                             else if (mode == "low_spp_preview")
-                                 probe_mode = render::PathTraceProbeMode::LowSppPreview;
-                             else if (mode == "beauty_denoise")
-                                 probe_mode = render::PathTraceProbeMode::BeautyDenoise;
-                             else if (mode == "single_light_preview")
-                                 probe_mode = render::PathTraceProbeMode::SingleLightPreview;
-                             if (!render_system_)
-                             {
-                                 return command::CommandResult{
-                                     command::CommandStatus::Failed,
-                                     "RenderSystem is unavailable",
-                                     context.request_id,
-                                     {}};
-                             }
-                             if (!context.complete ||
-                                 !render_system_->RequestPathTraceProbeMode(
-                                     probe_mode,
-                                     [complete = context.complete,
-                                      request_id = context.request_id,
-                                      mode](render::PathTraceSettingsApplyResult result)
-                                     {
-                                         const bool applied = result.outcome ==
-                                             render::PathTraceSettingsApplyOutcome::Applied;
-                                         complete({applied ? command::CommandStatus::Success
-                                                           : command::CommandStatus::Cancelled,
-                                                   applied ? "Path-trace probe applied"
-                                                           : "Path-trace probe was superseded or cancelled",
-                                                   request_id,
-                                                   {{"mode", mode}}});
-                                     }))
-                             {
-                                 return command::CommandResult{
-                                     command::CommandStatus::Failed,
-                                     "Render rejected the path-trace probe request",
-                                     context.request_id,
-                                     {}};
-                             }
-                             return command::CommandResult{
-                                 command::CommandStatus::Pending,
-                                 "Path-trace probe is pending safe-frame application",
-                                 context.request_id,
-                                 {}};
-                         }));
-                if (probe_registration.IsSuccess())
-                {
-                    path_trace_probe_command_registration_ =
-                        std::move(probe_registration.registration);
-                }
-                else
-                {
-                    KP_LOG("RuntimeLog", LOG_LEVEL_ERROR,
-                           "Could not register render.path_trace_probe: %s",
-                           probe_registration.diagnostic.c_str());
-                }
-
-                command::CommandRegistrationResult settings_registration =
-                    command_registry_->Register(
-                        command_specs::Bind_PathTraceSettings(
-                         [this](const command::CommandCall &call,
-                                const command::CommandContext &context)
-                         {
-                             if (!render_system_)
-                             {
-                                 return command::CommandResult{
-                                     command::CommandStatus::Failed,
-                                     "RenderSystem is unavailable",
-                                     context.request_id,
-                                     {}};
-                             }
-
-                             const auto visibility = render::ParsePathTraceVisibilityMethod(
-                                 std::get<std::string>(call.arguments.at("visibility_method")));
-                             const auto reconstruction = render::ParsePathTraceReconstruction(
-                                 std::get<std::string>(call.arguments.at("reconstruction")));
-                             const auto adaptive_moving_reconstruction =
-                                 render::ParsePathTraceReconstruction(std::get<std::string>(
-                                     call.arguments.at("adaptive_moving_reconstruction")));
-                             const auto light_sampling =
-                                 render::ParsePathTraceDirectLightSampling(
-                                     std::get<std::string>(
-                                         call.arguments.at("direct_light_sampling")));
-                             const auto sampling_policy = render::ParsePathTraceSamplingPolicy(
-                                 std::get<std::string>(call.arguments.at("sampling_policy")));
-                             const auto output_probe = render::ParsePathTraceOutputProbe(
-                                 std::get<std::string>(call.arguments.at("output_probe")));
-                             const uint64_t samples = std::get<uint64_t>(
-                                 call.arguments.at("samples_per_dispatch"));
-                             const uint64_t bounces = std::get<uint64_t>(
-                                 call.arguments.at("maximum_continuation_bounces"));
-                             const uint64_t moving_samples = std::get<uint64_t>(
-                                 call.arguments.at("moving_samples_per_dispatch"));
-                             const uint64_t settled_samples = std::get<uint64_t>(
-                                 call.arguments.at("settled_samples_per_dispatch"));
-                             const uint64_t maintenance_samples = std::get<uint64_t>(
-                                 call.arguments.at("quality_maintenance_samples_per_dispatch"));
-                             const uint64_t quality_2spp_samples = std::get<uint64_t>(
-                                 call.arguments.at("quality_2spp_samples_per_dispatch"));
-                             const uint64_t quality_2spp_threshold = std::get<uint64_t>(
-                                 call.arguments.at("quality_2spp_sample_threshold"));
-                             const uint64_t quality_1spp_threshold = std::get<uint64_t>(
-                                 call.arguments.at("quality_1spp_sample_threshold"));
-                             const uint64_t settle_frames = std::get<uint64_t>(
-                                 call.arguments.at("settle_frame_threshold"));
-                             if (!visibility || !reconstruction ||
-                                 !adaptive_moving_reconstruction || !light_sampling ||
-                                 !sampling_policy || !output_probe ||
-                                 samples > std::numeric_limits<uint32_t>::max() ||
-                                 bounces > std::numeric_limits<uint32_t>::max() ||
-                                 moving_samples > std::numeric_limits<uint32_t>::max() ||
-                                 settled_samples > std::numeric_limits<uint32_t>::max() ||
-                                 maintenance_samples > std::numeric_limits<uint32_t>::max() ||
-                                 quality_2spp_samples > std::numeric_limits<uint32_t>::max() ||
-                                 quality_2spp_threshold > std::numeric_limits<uint32_t>::max() ||
-                                 quality_1spp_threshold > std::numeric_limits<uint32_t>::max() ||
-                                 settle_frames > std::numeric_limits<uint32_t>::max())
-                             {
-                                 return command::CommandResult{
-                                     command::CommandStatus::InvalidArguments,
-                                     "Path-tracing settings are invalid",
-                                     context.request_id,
-                                     {}};
-                             }
-
-                             render::PathTraceSettings settings{};
-                             settings.path_tracing_enabled = std::get<bool>(
-                                 call.arguments.at("enabled"));
-                             settings.hybrid_ray_query_shadows_enabled = std::get<bool>(
-                                 call.arguments.at("hybrid_ray_query_shadows"));
-                             settings.visibility_method = *visibility;
-                             settings.samples_per_dispatch = static_cast<uint32_t>(samples);
-                             settings.maximum_continuation_bounces =
-                                 static_cast<uint32_t>(bounces);
-                             settings.reconstruction = *reconstruction;
-                             settings.adaptive_moving_reconstruction =
-                                 *adaptive_moving_reconstruction;
-                             settings.direct_light_sampling = *light_sampling;
-                             settings.sampling_policy = *sampling_policy;
-                             settings.moving_samples_per_dispatch =
-                                 static_cast<uint32_t>(moving_samples);
-                             settings.settled_samples_per_dispatch =
-                                 static_cast<uint32_t>(settled_samples);
-                             settings.quality_maintenance_samples_per_dispatch =
-                                 static_cast<uint32_t>(maintenance_samples);
-                             settings.quality_2spp_samples_per_dispatch =
-                                 static_cast<uint32_t>(quality_2spp_samples);
-                             settings.quality_2spp_sample_threshold =
-                                 static_cast<uint32_t>(quality_2spp_threshold);
-                             settings.quality_1spp_sample_threshold =
-                                 static_cast<uint32_t>(quality_1spp_threshold);
-                             settings.settle_frame_threshold =
-                                 static_cast<uint32_t>(settle_frames);
-                             settings.camera_translation_threshold = static_cast<float>(
-                                 std::get<double>(
-                                     call.arguments.at("camera_translation_threshold")));
-                             settings.camera_rotation_threshold_degrees = static_cast<float>(
-                                 std::get<double>(call.arguments.at(
-                                     "camera_rotation_threshold_degrees")));
-                             return SubmitRenderSettingsCommandEdit(
-                                 "render.path_tracing",
-                                 render::MakePathTraceSettingValues(settings), context,
-                                 *output_probe);
-                         }));
-                if (settings_registration.IsSuccess())
-                {
-                    path_trace_settings_command_registration_ =
-                        std::move(settings_registration.registration);
-                }
-                else
-                {
-                    KP_LOG("RuntimeLog", LOG_LEVEL_ERROR,
-                           "Could not register render.path_trace_settings: %s",
-                           settings_registration.diagnostic.c_str());
-                }
-
-                command::CommandRegistrationResult screen_space_ao_registration =
-                    command_registry_->Register(
-                        command_specs::Bind_ScreenSpaceAoSettings(
-                         [this](const command::CommandCall &call,
-                                const command::CommandContext &context)
-                         {
-                             if (!render_system_)
-                             {
-                                 return command::CommandResult{
-                                     command::CommandStatus::Failed,
-                                     "RenderSystem is unavailable",
-                                     context.request_id,
-                                     {}};
-                             }
-                             const std::string &quality =
-                                 std::get<std::string>(call.arguments.at("quality"));
-                             render::ScreenSpaceAoQuality parsed_quality{};
-                             if (quality == "low")
-                                 parsed_quality = render::ScreenSpaceAoQuality::Low;
-                             else if (quality == "medium")
-                                 parsed_quality = render::ScreenSpaceAoQuality::Medium;
-                             else if (quality == "high")
-                                 parsed_quality = render::ScreenSpaceAoQuality::High;
-                             else
-                             {
-                                 return command::CommandResult{
-                                     command::CommandStatus::InvalidArguments,
-                                     "SSAO quality must be low, medium, or high",
-                                     context.request_id,
-                                     {}};
-                             }
-                             const render::ScreenSpaceAoSettings settings{
-                                 std::get<bool>(call.arguments.at("enabled")),
-                                 static_cast<float>(std::get<double>(
-                                     call.arguments.at("radius"))),
-                                 static_cast<float>(std::get<double>(
-                                     call.arguments.at("bias"))),
-                                 static_cast<float>(std::get<double>(
-                                     call.arguments.at("strength"))),
-                                 parsed_quality};
-                             render::ScreenSpaceAoSettings normalized = settings;
-                             normalized.radius = std::clamp(normalized.radius, 0.05f, 2.0f);
-                             normalized.bias = std::clamp(
-                                 normalized.bias, 0.0f, normalized.radius * 0.5f);
-                             normalized.strength = std::clamp(normalized.strength, 0.0f, 4.0f);
-                             return SubmitRenderSettingsCommandEdit(
-                                 "render.screen_space_ao",
-                                 render::MakeScreenSpaceAoSettingValues(normalized), context);
-                         }));
-                if (screen_space_ao_registration.IsSuccess())
-                {
-                    screen_space_ao_settings_command_registration_ =
-                        std::move(screen_space_ao_registration.registration);
-                }
-                else
-                {
-                    KP_LOG("RuntimeLog", LOG_LEVEL_ERROR,
-                           "Could not register render.screen_space_ao_settings: %s",
-                           screen_space_ao_registration.diagnostic.c_str());
-                }
-
-                auto fog_registration = RegisterHeightFogSettingsCommand(
-                    *command_registry_,
-                    [this](std::string_view section_key,
-                           settings::SettingValues values,
-                           const command::CommandContext &context)
+                auto render_commands = render::RegisterRenderCommands(
+                    *command_registry_, [this] { return render_system_.get(); },
+                    [this](std::string_view section, settings::SettingValues values,
+                           const command::CommandContext &context,
+                           std::optional<render::PathTraceOutputProbe> output_probe)
                     {
                         return SubmitRenderSettingsCommandEdit(
-                            section_key, std::move(values), context);
+                            section, std::move(values), context, output_probe);
                     });
-                if (fog_registration.IsSuccess())
-                    height_fog_settings_command_registration_ = std::move(fog_registration.registration);
-                else
-                    KP_LOG("RuntimeLog", LOG_LEVEL_ERROR, "Could not register height fog settings: %s",
-                           fog_registration.diagnostic.c_str());
-
-                command::CommandRegistrationResult temporal_aa_registration =
-                    command_registry_->Register(
-                        command_specs::Bind_TemporalAaSettings(
-                         [this](const command::CommandCall &call,
-                                const command::CommandContext &context)
-                         {
-                             if (!render_system_)
-                             {
-                                 return command::CommandResult{
-                                     command::CommandStatus::Failed,
-                                     "RenderSystem is unavailable",
-                                     context.request_id,
-                                     {}};
-                             }
-                             const render::TemporalAaSettings settings{
-                                 std::get<bool>(call.arguments.at("enabled")),
-                                 static_cast<float>(std::get<double>(
-                                     call.arguments.at("history_weight")))};
-                             return SubmitRenderSettingsCommandEdit(
-                                 "render.temporal_aa",
-                                 render::MakeTemporalAaSettingValues(settings), context);
-                         }));
-                if (temporal_aa_registration.IsSuccess())
-                {
-                    temporal_aa_settings_command_registration_ =
-                        std::move(temporal_aa_registration.registration);
-                }
-                else
-                {
-                    KP_LOG("RuntimeLog", LOG_LEVEL_ERROR,
-                           "Could not register render.temporal_aa_settings: %s",
-                           temporal_aa_registration.diagnostic.c_str());
-                }
-
-                command::CommandRegistrationResult failure_registration =
-                    command_registry_->Register(
-                        command_specs::Bind_PathTraceFailNext(
-                         [this](const command::CommandCall &,
-                                const command::CommandContext &context)
-                         {
-                             if (!render_system_)
-                             {
-                                 return command::CommandResult{
-                                     command::CommandStatus::Failed,
-                                     "RenderSystem is unavailable",
-                                     context.request_id,
-                                     {}};
-                             }
-                             render_system_->RequestPathTraceDispatchFailureInjection();
-                             return command::CommandResult{
-                                 command::CommandStatus::Success,
-                                 "One path-trace pass rejection scheduled",
-                                 context.request_id,
-                                 {}};
-                         }));
-                if (failure_registration.IsSuccess())
-                {
-                    path_trace_failure_command_registration_ =
-                        std::move(failure_registration.registration);
-                }
-                else
-                {
-                    KP_LOG("RuntimeLog", LOG_LEVEL_ERROR,
-                           "Could not register render.path_trace_fail_next: %s",
-                           failure_registration.diagnostic.c_str());
-                }
+                if (!render_commands.IsSuccess())
+                    throw std::runtime_error("Could not register Render commands: " + render_commands.diagnostic);
+                render_command_registrations_ = std::move(render_commands.registrations);
             }
             // The Asset-owned catalog boundary the Editor's browser reads through. Its
             // config is left empty on purpose: the provider already resolves an empty
@@ -1011,11 +667,11 @@ namespace kpengine
                     return render_system_ ? render_system_->GetRenderCaptureService() : nullptr;
                 });
                 command::CommandRegistrationResult registration =
-                    RegisterScreenshotCommands(*command_registry_, screenshot_service_);
+                    kpengine::render::RegisterRenderScreenshotCommand(*command_registry_, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service_));
                 if (!registration.IsSuccess())
                 {
                     KP_LOG("RuntimeLog", LOG_LEVEL_ERROR,
-                           "Could not register capture.screenshot: %s",
+                           "Could not register render.screenshot: %s",
                            registration.diagnostic.c_str());
                 }
                 else
@@ -1024,13 +680,13 @@ namespace kpengine
                         std::move(registration.registration);
                 }
                 command::CommandRegistrationResult glfw_capture_registration =
-                    RegisterGLFWWindowCaptureCommand(*command_registry_, [this] {
+                    kpengine::runtime::RegisterWindowScreenshotCommand(*command_registry_, kpengine::runtime::MakeWindowScreenshotSubmit([this] {
                         return screenshot_service_.get();
-                    });
+                    }));
                 if (!glfw_capture_registration.IsSuccess())
                 {
                     KP_LOG("RuntimeLog", LOG_LEVEL_ERROR,
-                           "Could not register capture.glfw_window: %s",
+                           "Could not register window.screenshot: %s",
                            glfw_capture_registration.diagnostic.c_str());
                 }
                 else
@@ -1431,12 +1087,7 @@ namespace kpengine
             screenshot_command_registration_ = {};
             glfw_window_capture_command_registration_ = {};
             level_reload_command_registration_ = {};
-            path_trace_probe_command_registration_ = {};
-            path_trace_settings_command_registration_ = {};
-            screen_space_ao_settings_command_registration_ = {};
-            temporal_aa_settings_command_registration_ = {};
-            height_fog_settings_command_registration_ = {};
-            path_trace_failure_command_registration_ = {};
+            render_command_registrations_ = {};
             render_settings_registrations_.clear();
             render_settings_provider_.reset();
             editor_presentation_settings_registration_ = {};

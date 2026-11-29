@@ -124,7 +124,7 @@ TEST(LuaCommandBridgeTest, CompletesPendingScreenshotAndSurvivesVmShutdown)
     FakeCaptureService capture_service;
     auto screenshot_service = std::make_shared<kpengine::runtime::RuntimeScreenshotService>(capture_service);
     CommandRegistry registry;
-    const auto registration = kpengine::runtime::RegisterScreenshotCommands(registry, screenshot_service);
+    const auto registration = kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
     ASSERT_TRUE(registration.IsSuccess());
 
     LuaVM vm;
@@ -134,7 +134,7 @@ TEST(LuaCommandBridgeTest, CompletesPendingScreenshotAndSurvivesVmShutdown)
     const std::string output_path = "save/screenshots/validation/lua-command-bridge-test.png";
     RemoveFile(output_path);
     ASSERT_TRUE(vm.ExecuteString(
-        "lua_capture = engine.command.execute('capture.screenshot', {"
+        "lua_capture = engine.command.execute('render.screenshot', {"
         "path = 'save/screenshots/validation/lua-command-bridge-test.png', view = 'scene_color' })\n"
         "lua_capture_id = lua_capture.request_id\n"
         "lua_capture_status = lua_capture.status\n")) << vm.LastError();
@@ -151,7 +151,7 @@ TEST(LuaCommandBridgeTest, CompletesPendingScreenshotAndSurvivesVmShutdown)
     RemoveFile(output_path);
 
     ASSERT_TRUE(vm.ExecuteString(
-        "lua_shutdown_capture = engine.command.execute('capture.screenshot', {"
+        "lua_shutdown_capture = engine.command.execute('render.screenshot', {"
         "path = 'save/screenshots/validation/lua-command-bridge-shutdown-test.png' })\n"
         "lua_shutdown_capture_id = lua_shutdown_capture.request_id\n")) << vm.LastError();
     const uint64_t shutdown_request_id = vm.GetGlobal<uint64_t>("lua_shutdown_capture_id").value_or(0);

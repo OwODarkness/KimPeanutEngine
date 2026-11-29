@@ -5,6 +5,7 @@
 
 #include "command/command_registry.h"
 #include "command/command_registry.commands.h"
+#include "command/command_name.h"
 
 namespace
 {
@@ -15,6 +16,24 @@ namespace
     using kpengine::runtime::command::CommandRegistry;
     using kpengine::runtime::command::CommandResult;
     using kpengine::runtime::command::CommandStatus;
+}
+
+TEST(CommandRegistryTest, RejectsMalformedNamesAndUnreservedRootCommands)
+{
+    using namespace kpengine::runtime::command;
+    CommandRegistry registry;
+    for (const char *name : {"render..capture", "Render.capture", "cpu-stats",
+                             "render._capture", "render.capture_", "render.capture__view",
+                             "render.2d", ".capture", "render.", "play", ""})
+    {
+        auto registration = registry.Register({name, "TestProvider", "",
+            CommandCategory::Test, {}, {},
+            [](const CommandCall &, const CommandContext &) { return CommandResult{}; }});
+        EXPECT_FALSE(registration.IsSuccess()) << name;
+        EXPECT_EQ(registration.status, CommandRegistrationStatus::InvalidDescriptor) << name;
+    }
+    for (const char *name : {"help", "stats", "shutdown", "version", "render.path_tracing.configure"})
+        EXPECT_TRUE(IsCanonicalCommandName(name)) << name;
 }
 
 TEST(CommandRegistryTest, RegistersFindsExecutesAndUnregisters)

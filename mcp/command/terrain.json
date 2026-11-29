@@ -1,0 +1,303 @@
+{
+  "commands": [
+    {
+      "arguments": [],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "terrain-viewer"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Bake the last committed Terrain preview to native model and material assets",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/terrain/tools/terrain_commands.commands.h::TerrainBake",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "terrain",
+      "name": "terrain.bake",
+      "provider": "TerrainViewer",
+      "source": {
+        "line": 36,
+        "path": "engine/module/terrain/tools/terrain_commands.commands.h"
+      },
+      "usage": "terrain.bake"
+    },
+    {
+      "arguments": [],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "terrain-viewer"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Run the CPU hydraulic erosion node on the current terrain preview",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/terrain/tools/terrain_commands.commands.h::TerrainHydraulicCompare",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "terrain",
+      "name": "terrain.erosion.hydraulic.compare",
+      "provider": "TerrainViewer",
+      "source": {
+        "line": 24,
+        "path": "engine/module/terrain/tools/terrain_commands.commands.h"
+      },
+      "usage": "terrain.erosion.hydraulic.compare"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [
+            "pause",
+            "step",
+            "resume"
+          ],
+          "name": "action",
+          "required": true,
+          "type": "enum"
+        }
+      ],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "terrain-viewer"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Pause, step, or resume Terrain DAG evaluation at node boundaries",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/terrain/tools/terrain_commands.commands.h::TerrainExecution",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "pause",
+              "step",
+              "resume"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "module": "terrain",
+      "name": "terrain.execution.control",
+      "provider": "TerrainViewer",
+      "source": {
+        "line": 18,
+        "path": "engine/module/terrain/tools/terrain_commands.commands.h"
+      },
+      "usage": "terrain.execution.control <action>"
+    },
+    {
+      "arguments": [],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "terrain-viewer"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Cancel in-flight Terrain generation while retaining the last committed preview",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/terrain/tools/terrain_commands.commands.h::TerrainCancel",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "terrain",
+      "name": "terrain.generation.cancel",
+      "provider": "TerrainViewer",
+      "source": {
+        "line": 12,
+        "path": "engine/module/terrain/tools/terrain_commands.commands.h"
+      },
+      "usage": "terrain.generation.cancel"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "seed",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "lattice_size",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "octaves",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "persistence",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "lacunarity",
+          "required": true,
+          "type": "float"
+        }
+      ],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "terrain-viewer"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Generate and publish a seeded 256x256 terrain preview",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/terrain/tools/terrain_commands.commands.h::TerrainRegenerate",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "lacunarity": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "lattice_size": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "octaves": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "persistence": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "seed": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          }
+        },
+        "required": [
+          "seed",
+          "lattice_size",
+          "octaves",
+          "persistence",
+          "lacunarity"
+        ],
+        "type": "object"
+      },
+      "module": "terrain",
+      "name": "terrain.preview.regenerate",
+      "provider": "TerrainViewer",
+      "source": {
+        "line": 6,
+        "path": "engine/module/terrain/tools/terrain_commands.commands.h"
+      },
+      "usage": "terrain.preview.regenerate <seed> <lattice_size> <octaves> <persistence> <lacunarity>"
+    },
+    {
+      "arguments": [],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "terrain-viewer"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Read the current terrain generation and preview status",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/module/terrain/tools/terrain_commands.commands.h::TerrainPreviewStatus",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "terrain",
+      "name": "terrain.preview.status",
+      "provider": "TerrainViewer",
+      "source": {
+        "line": 30,
+        "path": "engine/module/terrain/tools/terrain_commands.commands.h"
+      },
+      "usage": "terrain.preview.status"
+    }
+  ],
+  "definition_hash": "b1027af3a6a4ac31bf41d1188d1eb46688d79f0db5912ac38c5294a6a41685bd",
+  "module": "terrain",
+  "schema_version": "2"
+}

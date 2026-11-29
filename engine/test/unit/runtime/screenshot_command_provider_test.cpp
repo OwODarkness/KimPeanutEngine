@@ -57,7 +57,7 @@ namespace kpengine::runtime
         auto screenshot_service = std::make_shared<RuntimeScreenshotService>(capture_service);
         command::CommandRegistry registry;
         command::CommandRegistrationResult registration =
-            RegisterScreenshotCommands(registry, screenshot_service);
+            kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
         ASSERT_TRUE(registration.IsSuccess());
 
         const std::string output_path =
@@ -65,7 +65,7 @@ namespace kpengine::runtime
         RemoveFile(output_path);
         std::optional<command::CommandResult> callback_result;
         const command::CommandResult pending = registry.Execute(
-            {"capture.screenshot", {{"path", std::string{output_path}},
+            {"render.screenshot", {{"path", std::string{output_path}},
                                     {"view", std::string{"scene_color"}},
                                     {"max_dimension", uint64_t{1}}}},
             {command::CommandOrigin::Agent, command::CommandThread::Immediate},
@@ -116,11 +116,11 @@ namespace kpengine::runtime
         auto screenshot_service = std::make_shared<RuntimeScreenshotService>(capture_service);
         command::CommandRegistry registry;
         const command::CommandRegistrationResult registration =
-            RegisterScreenshotCommands(registry, screenshot_service);
+            kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
         ASSERT_TRUE(registration.IsSuccess());
 
         const command::CommandResult pending = registry.Execute(
-            {"capture.screenshot", {{"view", std::string{"shadow_visibility"}}}},
+            {"render.screenshot", {{"view", std::string{"shadow_visibility"}}}},
             {command::CommandOrigin::Test, command::CommandThread::Immediate},
             [](const command::CommandResult &) {});
         ASSERT_EQ(pending.status, command::CommandStatus::Pending);
@@ -135,10 +135,10 @@ namespace kpengine::runtime
         auto screenshot_service = std::make_shared<RuntimeScreenshotService>(capture_service);
         command::CommandRegistry registry;
         const command::CommandRegistrationResult registration =
-            RegisterScreenshotCommands(registry, screenshot_service);
+            kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
         ASSERT_TRUE(registration.IsSuccess());
         const auto pending = registry.Execute(
-            {"capture.screenshot", {{"view", std::string{"spot_shadow_visibility"}}}},
+            {"render.screenshot", {{"view", std::string{"spot_shadow_visibility"}}}},
             {command::CommandOrigin::Test, command::CommandThread::Immediate},
             [](const command::CommandResult &) {});
         ASSERT_EQ(pending.status, command::CommandStatus::Pending);
@@ -152,10 +152,10 @@ namespace kpengine::runtime
         auto screenshot_service = std::make_shared<RuntimeScreenshotService>(capture_service);
         command::CommandRegistry registry;
         const command::CommandRegistrationResult registration =
-            RegisterScreenshotCommands(registry, screenshot_service);
+            kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
         ASSERT_TRUE(registration.IsSuccess());
         const auto pending = registry.Execute(
-            {"capture.screenshot", {{"view", std::string{"spot_shadow_depth"}}}},
+            {"render.screenshot", {{"view", std::string{"spot_shadow_depth"}}}},
             {command::CommandOrigin::Test, command::CommandThread::Immediate},
             [](const command::CommandResult &) {});
         ASSERT_EQ(registry.PumpGameThread(), 1U);
@@ -169,10 +169,10 @@ namespace kpengine::runtime
         auto screenshot_service = std::make_shared<RuntimeScreenshotService>(capture_service);
         command::CommandRegistry registry;
         const command::CommandRegistrationResult registration =
-            RegisterScreenshotCommands(registry, screenshot_service);
+            kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
         ASSERT_TRUE(registration.IsSuccess());
         const auto pending = registry.Execute(
-            {"capture.screenshot", {{"view", std::string{"point_shadow_visibility"}}}},
+            {"render.screenshot", {{"view", std::string{"point_shadow_visibility"}}}},
             {command::CommandOrigin::Test, command::CommandThread::Immediate},
             [](const command::CommandResult &) {});
         ASSERT_EQ(registry.PumpGameThread(), 1U);
@@ -186,11 +186,11 @@ namespace kpengine::runtime
         auto screenshot_service = std::make_shared<RuntimeScreenshotService>(capture_service);
         command::CommandRegistry registry;
         const command::CommandRegistrationResult registration =
-            RegisterScreenshotCommands(registry, screenshot_service);
+            kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
         ASSERT_TRUE(registration.IsSuccess());
 
         const auto pending = registry.Execute(
-            {"capture.screenshot", {{"view", std::string{"selection_mask"}}}},
+            {"render.screenshot", {{"view", std::string{"selection_mask"}}}},
             {command::CommandOrigin::Test, command::CommandThread::Immediate},
             [](const command::CommandResult &) {});
         ASSERT_EQ(pending.status, command::CommandStatus::Pending);
@@ -198,22 +198,37 @@ namespace kpengine::runtime
         EXPECT_EQ(capture_service.last_request.view, render::CaptureView::SelectionMask);
     }
 
-    TEST(ScreenshotCommandProviderTest, MapsEngineWindowViewName)
+    TEST(ScreenshotCommandProviderTest, WindowProviderSelectsPresentedWindow)
     {
         FakeCaptureService capture_service;
         auto screenshot_service = std::make_shared<RuntimeScreenshotService>(capture_service);
         command::CommandRegistry registry;
-        const command::CommandRegistrationResult registration =
-            RegisterScreenshotCommands(registry, screenshot_service);
+        const auto registration = RegisterWindowScreenshotCommand(
+            registry, MakeWindowScreenshotSubmit([screenshot_service] { return screenshot_service.get(); }));
         ASSERT_TRUE(registration.IsSuccess());
 
         const auto pending = registry.Execute(
-            {"capture.screenshot", {{"view", std::string{"engine_window"}}}},
+            {"window.screenshot", {}},
             {command::CommandOrigin::Test, command::CommandThread::Immediate},
             [](const command::CommandResult &) {});
         ASSERT_EQ(pending.status, command::CommandStatus::Pending) << pending.message;
         ASSERT_EQ(registry.PumpGameThread(), 1U);
         EXPECT_EQ(capture_service.last_request.view, render::CaptureView::EngineWindow);
+    }
+
+    TEST(ScreenshotCommandProviderTest, RenderCaptureRejectsWindowViewsAndLegacyCommandName)
+    {
+        FakeCaptureService capture_service;
+        auto service = std::make_shared<RuntimeScreenshotService>(capture_service);
+        command::CommandRegistry registry;
+        const auto registration = render::RegisterRenderScreenshotCommand(
+            registry, MakeRenderScreenshotSubmit(service));
+        ASSERT_TRUE(registration.IsSuccess());
+        EXPECT_EQ(registry.Execute({"render.screenshot", {{"view", std::string{"engine_window"}}}},
+            {command::CommandOrigin::Test, command::CommandThread::Game}).status,
+            command::CommandStatus::InvalidArguments);
+        EXPECT_EQ(registry.Execute({"capture.screenshot", {}}, {}).status, command::CommandStatus::NotFound);
+        EXPECT_FALSE(capture_service.pending_callback);
     }
 
     // "live2d" is the launch-time spelling recorded in the Live2D validation
@@ -228,11 +243,11 @@ namespace kpengine::runtime
                 std::make_shared<RuntimeScreenshotService>(capture_service);
             command::CommandRegistry registry;
             const command::CommandRegistrationResult registration =
-                RegisterScreenshotCommands(registry, screenshot_service);
+                kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
             ASSERT_TRUE(registration.IsSuccess());
 
             const auto pending = registry.Execute(
-                {"capture.screenshot", {{"view", std::string{view}}}},
+                {"render.screenshot", {{"view", std::string{view}}}},
                 {command::CommandOrigin::Test, command::CommandThread::Immediate},
                 [](const command::CommandResult &) {});
             ASSERT_EQ(pending.status, command::CommandStatus::Pending)
@@ -250,12 +265,12 @@ namespace kpengine::runtime
         auto screenshot_service = std::make_shared<RuntimeScreenshotService>(capture_service);
         command::CommandRegistry registry;
         command::CommandRegistrationResult registration =
-            RegisterScreenshotCommands(registry, screenshot_service);
+            kpengine::render::RegisterRenderScreenshotCommand(registry, kpengine::runtime::MakeRenderScreenshotSubmit(screenshot_service));
         ASSERT_TRUE(registration.IsSuccess());
 
         std::optional<command::CommandResult> callback_result;
         const command::CommandResult pending = registry.Execute(
-            {"capture.screenshot",
+            {"render.screenshot",
              {{"path", std::string{"save/screenshots/not-validation.png"}}}},
             {command::CommandOrigin::Test, command::CommandThread::Immediate},
             [&callback_result](const command::CommandResult &result)

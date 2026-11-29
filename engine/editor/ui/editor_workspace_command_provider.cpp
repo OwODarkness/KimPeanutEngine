@@ -1,14 +1,14 @@
+#include "editor/ui/editor_workspace_commands.commands.h"
 #include "editor/ui/editor_workspace_command_provider.h"
 
 #include <utility>
-#include <tuple>
 #include <variant>
 
 namespace kpengine::editor
 {
+    namespace command_specs = runtime::command::generated::engine_editor_ui_editor_workspace_commands_commands;
     namespace
     {
-        constexpr const char *kOwner = "EditorWorkspace";
 
         runtime::command::CommandResult Queue(
             const runtime::command::CommandContext &context,
@@ -46,8 +46,6 @@ namespace kpengine::editor
         }
 
         using namespace runtime::command;
-        const CommandFlags read = CommandFlags::AgentAllowed | CommandFlags::LuaAllowed;
-        const CommandFlags write = CommandFlags::AgentAllowed | CommandFlags::MutatesState;
         const auto register_one = [&](CommandDesc descriptor)
         {
             CommandRegistrationResult added = Add(registry, std::move(descriptor));
@@ -60,32 +58,21 @@ namespace kpengine::editor
             return true;
         };
 
-        if (!register_one({"editor.workspace.query", kOwner,
-                "Return current workspace splits, panels, and persistence file",
-                CommandCategory::Debug, read, {},
-                [enqueue](const CommandCall &, const CommandContext &context)
+        if (!register_one(command_specs::Bind_WorkspaceQuery([enqueue](const CommandCall &, const CommandContext &context)
                 {
                     return Queue(context, enqueue,
                                  {.kind = EditorWorkspaceCommandKind::Query});
-                }, CommandThread::Game}))
+                })))
             goto fail;
 
-        if (!register_one({"editor.workspace.open_settings", kOwner,
-                "Open the Workspace Settings panel",
-                CommandCategory::Debug, write, {},
-                [enqueue](const CommandCall &, const CommandContext &context)
+        if (!register_one(command_specs::Bind_WorkspaceSettings([enqueue](const CommandCall &, const CommandContext &context)
                 {
                     return Queue(context, enqueue,
                                  {.kind = EditorWorkspaceCommandKind::OpenSettings});
-                }, CommandThread::Game}))
+                })))
             goto fail;
 
-        if (!register_one({"editor.workspace.set_split", kOwner,
-                "Set a workspace split ratio between 0 and 1",
-                CommandCategory::Debug, write,
-                {{{"id", CommandValueType::String, true, {}, {}},
-                  {"fraction", CommandValueType::Float, true, {}, {}}}},
-                [enqueue](const CommandCall &call, const CommandContext &context)
+        if (!register_one(command_specs::Bind_WorkspaceSplit([enqueue](const CommandCall &call, const CommandContext &context)
                 {
                     const auto id = call.arguments.find("id");
                     const auto amount = call.arguments.find("fraction");
@@ -99,15 +86,10 @@ namespace kpengine::editor
                             "split id and fraction in [0,1] are required", context.request_id, {}};
                     return Queue(context, enqueue, {.kind = EditorWorkspaceCommandKind::SetSplit,
                         .id = *split, .fraction = *fraction});
-                }, CommandThread::Game}))
+                })))
             goto fail;
 
-        if (!register_one({"editor.workspace.set_panel", kOwner,
-                "Set a workspace panel's visibility",
-                CommandCategory::Debug, write,
-                {{{"id", CommandValueType::String, true, {}, {}},
-                  {"open", CommandValueType::Boolean, true, {}, {}}}},
-                [enqueue](const CommandCall &call, const CommandContext &context)
+        if (!register_one(command_specs::Bind_WorkspacePanel([enqueue](const CommandCall &call, const CommandContext &context)
                 {
                     const auto id = call.arguments.find("id");
                     const auto open = call.arguments.find("open");
@@ -120,15 +102,10 @@ namespace kpengine::editor
                             "panel id and boolean open are required", context.request_id, {}};
                     return Queue(context, enqueue, {.kind = EditorWorkspaceCommandKind::SetPanel,
                         .id = *panel, .open = *visible});
-                }, CommandThread::Game}))
+                })))
             goto fail;
 
-        if (!register_one({"editor.workspace.set_lock", kOwner,
-                "Set a dock lock by region ID or a floating-panel lock by panel ID",
-                CommandCategory::Debug, write,
-                {{{"id", CommandValueType::String, true, {}, {}},
-                  {"locked", CommandValueType::Boolean, true, {}, {}}}},
-                [enqueue](const CommandCall &call, const CommandContext &context)
+        if (!register_one(command_specs::Bind_WorkspaceLock([enqueue](const CommandCall &call, const CommandContext &context)
                 {
                     const auto id = call.arguments.find("id");
                     const auto locked = call.arguments.find("locked");
@@ -142,15 +119,10 @@ namespace kpengine::editor
                             context.request_id, {}};
                     return Queue(context, enqueue, {.kind = EditorWorkspaceCommandKind::SetLock,
                         .id = *target, .locked = *value});
-                }, CommandThread::Game}))
+                })))
             goto fail;
 
-        if (!register_one({"editor.workspace.move_panel", kOwner,
-                "Move a workspace panel to a dock or float it",
-                CommandCategory::Debug, write,
-                {{{"id", CommandValueType::String, true, {}, {}},
-                  {"location", CommandValueType::String, true, {}, {}}}},
-                [enqueue](const CommandCall &call, const CommandContext &context)
+        if (!register_one(command_specs::Bind_WorkspaceMove([enqueue](const CommandCall &call, const CommandContext &context)
                 {
                     const auto id = call.arguments.find("id");
                     const auto location = call.arguments.find("location");
@@ -163,22 +135,22 @@ namespace kpengine::editor
                             "panel id and destination location are required", context.request_id, {}};
                     return Queue(context, enqueue, {.kind = EditorWorkspaceCommandKind::MovePanel,
                         .id = *panel, .location = *target});
-                }, CommandThread::Game}))
+                })))
             goto fail;
 
-        for (const auto &[name, kind, help] : {
-                 std::tuple{"editor.workspace.save", EditorWorkspaceCommandKind::Save,
-                            "Persist the current workspace layout"},
-                 std::tuple{"editor.workspace.reset", EditorWorkspaceCommandKind::Reset,
-                            "Restore default splits, panel placements, and visibility"}})
-        {
-            if (!register_one({name, kOwner, help, CommandCategory::Debug, write, {},
-                    [enqueue, kind](const CommandCall &, const CommandContext &context)
-                    {
-                        return Queue(context, enqueue, {.kind = kind});
-                    }, CommandThread::Game}))
-                goto fail;
-        }
+        if (!register_one(command_specs::Bind_WorkspaceSave(
+                [enqueue](const CommandCall &, const CommandContext &context)
+                {
+                    return Queue(context, enqueue, {.kind = EditorWorkspaceCommandKind::Save});
+                })))
+            goto fail;
+
+        if (!register_one(command_specs::Bind_WorkspaceReset(
+                [enqueue](const CommandCall &, const CommandContext &context)
+                {
+                    return Queue(context, enqueue, {.kind = EditorWorkspaceCommandKind::Reset});
+                })))
+            goto fail;
 
         result.succeeded = true;
         return result;

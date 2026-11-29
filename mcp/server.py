@@ -268,8 +268,8 @@ def execute_engine_command(
     """Execute a live command using scalar JSON arguments.
 
     Prefer the typed tools for performance stats and screenshot capture. This
-    escape hatch is for commands discovered with list_engine_commands or
-    describe_engine_command. Engine arguments must be boolean, integer, float,
+    escape hatch is for commands discovered offline with search_engine_commands
+    or describe_catalog_command. Engine arguments must be boolean, integer, float,
     or string values; arrays, objects, and null are rejected by the engine.
     """
 
@@ -321,6 +321,7 @@ def capture_screenshot(
     Use world_normal for the normal diagnostic and linear_depth for the depth
     diagnostic. The engine returns a pending request first; this tool polls it
     until the final result.
+    engine_window selects window.screenshot; rendered views select render.screenshot.
     """
 
     return bridge.capture_screenshot(view=view, path=path)

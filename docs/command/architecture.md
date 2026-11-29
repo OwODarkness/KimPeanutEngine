@@ -1,7 +1,9 @@
 # Command Architecture
 
-Current registry behavior is described below. The separate
-[C9 design](.plan/C9.md) proposes offline metadata generation; it is not implemented.
+The [C9 design](.plan/C9.md) generates offline metadata for all 74 current
+native definitions, with zero unresolved native registration sites in its
+source-shape audit. The [migration map](.plan/C9-naming.md) records 48 applied
+renames and their domain owners. Dynamic registration remains outside the audit.
 
 `RuntimeCommand` owns API-neutral descriptors, schema validation, capability
 checks, dispatch, Game-lane queuing, and terminal results. Subsystems register
@@ -19,9 +21,26 @@ work queues to `Engine::GameTick`; `Pending` requires a registry completion sink
 Origin flags and explicit capabilities protect Agent, Lua, mutating, destructive,
 development, and editor-only commands.
 
-`capture.screenshot` belongs to the screenshot provider. It delegates path
-policy and PNG export to `RuntimeScreenshotService`, while Render produces the
-CPU image.
+`render.screenshot` is declared and registered by `RuntimeRenderCommand` under
+`render/command/`. It maps rendered/diagnostic view names to capture roles and
+uses an injected export callback. `window.screenshot` is declared and registered
+by `RuntimeWindowCommand`; its injected callback captures the full presented
+client area. `RuntimeScreenshotCommand` supplies export adapters without
+registering commands. Path policy, PNG export and terminal results stay with
+Runtime Screenshot; GPU readback and retirement stay with Render/Graphics.
+
+Render settings and diagnostic handlers live in the Render command adapter,
+and Level owns its reload adapter. Runtime composition supplies render resolvers,
+settings submission and application reload operations and retains attachment
+tokens. Feature providers and Editor bridges keep their own declarations and
+registration. No Render-to-Runtime-global, Editor or MCP dependency was added.
+
+Canonical names use lowercase snake_case segments separated by dots. Bare root
+names are reserved for global operations. Generation checks the declaration's
+source module against its namespace; native registration checks the grammar.
+Checks run at generation/registration, not per frame. Names changed directly,
+without native aliases; update old callers using the migration map. The MCP
+capture tool routes its engine_window option to window.screenshot.
 
 The `Script` target owns the optional Lua adapter in
 `script/command/LuaCommandBridge`. It depends downward on `RuntimeCommand` and
@@ -31,7 +50,7 @@ Lua primitives/tables into `CommandCall` values and converts structured results
 back to Lua tables. Lua may execute only descriptors marked `LuaAllowed` and
 still passes capability checks.
 
-## Planned offline command metadata (C9)
+## Offline command metadata (C9)
 
 Provider-owned macro declarations feed a restricted offline parser and one
 canonical metadata model. It generates existing CommandDesc construction helpers
@@ -39,7 +58,7 @@ per owner and a persistent index plus module JSON shards for agents/MCP. Native 
 lifetime, provider attachment, scheduling and permissions stay with their current
 owners. Macro parsing never bootstraps the registry or invokes a handler.
 
-The proposed catalog describes commands that can register and their explicit
+The catalog describes commands that can register and their explicit
 conditions, not the live installed set. Build inclusion, provider attachment and
 execution readiness are distinct. Generated hashes distinguish source metadata
 from the executable that is actually connected. Ordinary offline discovery needs

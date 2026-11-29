@@ -74,7 +74,7 @@
         "AgentAllowed",
         "MutatesState"
       ],
-      "id": "engine/runtime/render_settings_commands.commands.h::HeightFogSettings",
+      "id": "engine/runtime/render/command/render_commands.commands.h::HeightFogSettings",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -129,16 +129,716 @@
         "type": "object"
       },
       "module": "render",
-      "name": "render.height_fog_settings",
+      "name": "render.height_fog.configure",
       "provider": "RenderSettings",
       "source": {
-        "line": 7,
-        "path": "engine/runtime/render_settings_commands.commands.h"
+        "line": 60,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
       },
-      "usage": "render.height_fog_settings <enabled> <affect_sky> <density> <reference_height> <height_falloff> <max_distance> <red> <green> <blue>"
+      "usage": "render.height_fog.configure <enabled> <affect_sky> <density> <reference_height> <height_falloff> <max_distance> <red> <green> <blue>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [],
+          "name": "hybrid_ray_query_shadows",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [
+            "ray_pipeline",
+            "ray_query"
+          ],
+          "name": "visibility_method",
+          "required": true,
+          "type": "enum"
+        },
+        {
+          "enum_values": [],
+          "name": "samples_per_dispatch",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "maximum_continuation_bounces",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [
+            "raw",
+            "guided_preview",
+            "variance_denoise"
+          ],
+          "name": "reconstruction",
+          "required": true,
+          "type": "enum"
+        },
+        {
+          "enum_values": [
+            "raw",
+            "guided_preview",
+            "variance_denoise"
+          ],
+          "name": "adaptive_moving_reconstruction",
+          "required": true,
+          "type": "enum"
+        },
+        {
+          "enum_values": [
+            "all_lights",
+            "uniform_one_light"
+          ],
+          "name": "direct_light_sampling",
+          "required": true,
+          "type": "enum"
+        },
+        {
+          "enum_values": [
+            "fixed",
+            "adaptive_camera_motion"
+          ],
+          "name": "sampling_policy",
+          "required": true,
+          "type": "enum"
+        },
+        {
+          "enum_values": [],
+          "name": "moving_samples_per_dispatch",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "settled_samples_per_dispatch",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "quality_2spp_samples_per_dispatch",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "quality_2spp_sample_threshold",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "quality_1spp_sample_threshold",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "quality_maintenance_samples_per_dispatch",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "settle_frame_threshold",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "camera_translation_threshold",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "camera_rotation_threshold_degrees",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [
+            "beauty",
+            "primary_visibility",
+            "primary_normal",
+            "primary_albedo",
+            "direct_only",
+            "surface_parameters",
+            "ray_cone_filtering"
+          ],
+          "name": "output_probe",
+          "required": true,
+          "type": "enum"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Set independent path-tracing work, visibility, reconstruction and lighting settings",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::PathTraceSettings",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "adaptive_moving_reconstruction": {
+            "enum": [
+              "raw",
+              "guided_preview",
+              "variance_denoise"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "camera_rotation_threshold_degrees": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "camera_translation_threshold": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "direct_light_sampling": {
+            "enum": [
+              "all_lights",
+              "uniform_one_light"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "hybrid_ray_query_shadows": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "maximum_continuation_bounces": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "moving_samples_per_dispatch": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "output_probe": {
+            "enum": [
+              "beauty",
+              "primary_visibility",
+              "primary_normal",
+              "primary_albedo",
+              "direct_only",
+              "surface_parameters",
+              "ray_cone_filtering"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "quality_1spp_sample_threshold": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "quality_2spp_sample_threshold": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "quality_2spp_samples_per_dispatch": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "quality_maintenance_samples_per_dispatch": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "reconstruction": {
+            "enum": [
+              "raw",
+              "guided_preview",
+              "variance_denoise"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "samples_per_dispatch": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "sampling_policy": {
+            "enum": [
+              "fixed",
+              "adaptive_camera_motion"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "settle_frame_threshold": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "settled_samples_per_dispatch": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "visibility_method": {
+            "enum": [
+              "ray_pipeline",
+              "ray_query"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [
+          "enabled",
+          "hybrid_ray_query_shadows",
+          "visibility_method",
+          "samples_per_dispatch",
+          "maximum_continuation_bounces",
+          "reconstruction",
+          "adaptive_moving_reconstruction",
+          "direct_light_sampling",
+          "sampling_policy",
+          "moving_samples_per_dispatch",
+          "settled_samples_per_dispatch",
+          "quality_2spp_samples_per_dispatch",
+          "quality_2spp_sample_threshold",
+          "quality_1spp_sample_threshold",
+          "quality_maintenance_samples_per_dispatch",
+          "settle_frame_threshold",
+          "camera_translation_threshold",
+          "camera_rotation_threshold_degrees",
+          "output_probe"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.path_tracing.configure",
+      "provider": "RenderSettings",
+      "source": {
+        "line": 13,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.path_tracing.configure <enabled> <hybrid_ray_query_shadows> <visibility_method> <samples_per_dispatch> <maximum_continuation_bounces> <reconstruction> <adaptive_moving_reconstruction> <direct_light_sampling> <sampling_policy> <moving_samples_per_dispatch> <settled_samples_per_dispatch> <quality_2spp_samples_per_dispatch> <quality_2spp_sample_threshold> <quality_1spp_sample_threshold> <quality_maintenance_samples_per_dispatch> <settle_frame_threshold> <camera_translation_threshold> <camera_rotation_threshold_degrees> <output_probe>"
+    },
+    {
+      "arguments": [],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Reject one path-trace pass before backend dispatch for recovery validation",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::PathTraceFailNext",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.path_tracing.debug.fail_next_dispatch",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 54,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.path_tracing.debug.fail_next_dispatch"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [
+            "beauty",
+            "primary_visibility",
+            "primary_normal",
+            "primary_albedo",
+            "direct_only",
+            "surface_parameters",
+            "ray_query_visibility",
+            "ray_cone_filtering",
+            "low_spp_preview",
+            "beauty_denoise",
+            "single_light_preview"
+          ],
+          "name": "mode",
+          "required": true,
+          "type": "enum"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Select the RT path-tracing diagnostic output",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::PathTraceProbe",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "beauty",
+              "primary_visibility",
+              "primary_normal",
+              "primary_albedo",
+              "direct_only",
+              "surface_parameters",
+              "ray_query_visibility",
+              "ray_cone_filtering",
+              "low_spp_preview",
+              "beauty_denoise",
+              "single_light_preview"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.path_tracing.probe",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 6,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.path_tracing.probe <mode>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [],
+          "name": "radius",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "bias",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "strength",
+          "required": true,
+          "type": "float"
+        },
+        {
+          "enum_values": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "name": "quality",
+          "required": true,
+          "type": "enum"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Set screen-space ambient-occlusion enable, radius, bias, strength, and quality",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::ScreenSpaceAoSettings",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "bias": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "quality": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "radius": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "strength": {
+            "type": "number",
+            "x-command-type": "float"
+          }
+        },
+        "required": [
+          "enabled",
+          "radius",
+          "bias",
+          "strength",
+          "quality"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.screen_space_ao.configure",
+      "provider": "RenderSettings",
+      "source": {
+        "line": 38,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.screen_space_ao.configure <enabled> <radius> <bias> <strength> <quality>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "path",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": "scene_color",
+          "enum_values": [
+            "scene_color",
+            "linear_depth",
+            "world_normal",
+            "base_color",
+            "material_params",
+            "shadow_visibility",
+            "spot_shadow_depth",
+            "spot_shadow_visibility",
+            "point_shadow_depth",
+            "point_shadow_visibility",
+            "selection_mask",
+            "screen_space_ao_raw",
+            "screen_space_ao_filtered",
+            "motion_vectors",
+            "fog_transmittance",
+            "host_output",
+            "live2d"
+          ],
+          "name": "view",
+          "required": false,
+          "type": "enum"
+        },
+        {
+          "enum_values": [],
+          "name": "max_dimension",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderCapture"
+        ]
+      },
+      "description": "Capture a rendered final, host output, or diagnostic view and export it as a PNG",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::CaptureScreenshot",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "max_dimension": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "path": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "view": {
+            "default": "scene_color",
+            "enum": [
+              "scene_color",
+              "linear_depth",
+              "world_normal",
+              "base_color",
+              "material_params",
+              "shadow_visibility",
+              "spot_shadow_depth",
+              "spot_shadow_visibility",
+              "point_shadow_depth",
+              "point_shadow_visibility",
+              "selection_mask",
+              "screen_space_ao_raw",
+              "screen_space_ao_filtered",
+              "motion_vectors",
+              "fog_transmittance",
+              "host_output",
+              "live2d"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.screenshot",
+      "provider": "RenderCapture",
+      "source": {
+        "line": 71,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.screenshot [path] [view] [max_dimension]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [],
+          "name": "history_weight",
+          "required": true,
+          "type": "float"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Set raster temporal anti-aliasing enable and history weight",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::TemporalAaSettings",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "history_weight": {
+            "type": "number",
+            "x-command-type": "float"
+          }
+        },
+        "required": [
+          "enabled",
+          "history_weight"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.temporal_aa.configure",
+      "provider": "RenderSettings",
+      "source": {
+        "line": 47,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.temporal_aa.configure <enabled> <history_weight>"
     }
   ],
-  "definition_hash": "1eef03538eeaf54cf4bec71c6d40cd1580228e96b5b0c9ed02c8111a4e0e826b",
+  "definition_hash": "ea2a600d06ca10fca0f2ea006fc59e9f31a7b8be921da28e33fed957fbcff81a",
   "module": "render",
   "schema_version": "2"
 }

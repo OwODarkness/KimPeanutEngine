@@ -13,41 +13,6 @@
         ],
         "requires": []
       },
-      "description": "Cancel the selected speech job",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsCancel",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "module": "tts",
-      "name": "tts.cancel",
-      "provider": "TtsEditor",
-      "source": {
-        "line": 17,
-        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
-      },
-      "usage": "tts.cancel"
-    },
-    {
-      "arguments": [],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "tts"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
       "description": "Delete the selected saved dialog",
       "execution_thread": "Game",
       "flags": [
@@ -62,13 +27,13 @@
         "type": "object"
       },
       "module": "tts",
-      "name": "tts.delete",
+      "name": "tts.dialog.delete",
       "provider": "TtsEditor",
       "source": {
         "line": 27,
         "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
       },
-      "usage": "tts.delete"
+      "usage": "tts.dialog.delete"
     },
     {
       "arguments": [],
@@ -97,13 +62,13 @@
         "type": "object"
       },
       "module": "tts",
-      "name": "tts.duplicate",
+      "name": "tts.dialog.duplicate",
       "provider": "TtsEditor",
       "source": {
         "line": 24,
         "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
       },
-      "usage": "tts.duplicate"
+      "usage": "tts.dialog.duplicate"
     },
     {
       "arguments": [
@@ -146,13 +111,62 @@
         "type": "object"
       },
       "module": "tts",
-      "name": "tts.export",
+      "name": "tts.dialog.export",
       "provider": "TtsEditor",
       "source": {
         "line": 30,
         "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
       },
-      "usage": "tts.export <basename>"
+      "usage": "tts.dialog.export <basename>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "tts"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Import and own a local PCM16 WAV",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsImport",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "module": "tts",
+      "name": "tts.dialog.import",
+      "provider": "TtsEditor",
+      "source": {
+        "line": 20,
+        "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
+      },
+      "usage": "tts.dialog.import <path>"
     },
     {
       "arguments": [
@@ -204,14 +218,7 @@
       "usage": "tts.generate <text>"
     },
     {
-      "arguments": [
-        {
-          "enum_values": [],
-          "name": "path",
-          "required": true,
-          "type": "string"
-        }
-      ],
+      "arguments": [],
       "category": "Engine",
       "conditions": {
         "build": [],
@@ -223,34 +230,27 @@
         ],
         "requires": []
       },
-      "description": "Import and own a local PCM16 WAV",
+      "description": "Cancel the selected speech job",
       "execution_thread": "Game",
       "flags": [
         "AgentAllowed",
         "MutatesState"
       ],
-      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsImport",
+      "id": "engine/module/tts/editor/tts_editor_commands.commands.h::TtsCancel",
       "inputSchema": {
         "additionalProperties": false,
-        "properties": {
-          "path": {
-            "type": "string",
-            "x-command-type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
+        "properties": {},
+        "required": [],
         "type": "object"
       },
       "module": "tts",
-      "name": "tts.import",
+      "name": "tts.job.cancel",
       "provider": "TtsEditor",
       "source": {
-        "line": 20,
+        "line": 17,
         "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
       },
-      "usage": "tts.import <path>"
+      "usage": "tts.job.cancel"
     },
     {
       "arguments": [],
@@ -278,13 +278,13 @@
         "type": "object"
       },
       "module": "tts",
-      "name": "tts.settings",
+      "name": "tts.settings.query",
       "provider": "TtsEditor",
       "source": {
         "line": 14,
         "path": "engine/module/tts/editor/tts_editor_commands.commands.h"
       },
-      "usage": "tts.settings"
+      "usage": "tts.settings.query"
     },
     {
       "arguments": [],
@@ -321,7 +321,7 @@
       "usage": "tts.status"
     }
   ],
-  "definition_hash": "d84b19b412cf43f98f0b8d33e1f2830ac16794ca63da43a558552b4f46c40db2",
+  "definition_hash": "b03e19315732b034301b1c2631c2870e1f3b3c1c5a19929d83e84a1bf34cc86b",
   "module": "tts",
   "schema_version": "2"
 }

@@ -74,9 +74,9 @@
     {"name": "execute_engine_command", "purpose": "execute a discovered scalar-argument command"},
     {"name": "poll_engine_request", "purpose": "poll a manually-managed async request"},
     {"name": "cancel_engine_request", "purpose": "cancel a registry request when cancellation is still possible"},
-    {"name": "gpu_stats", "purpose": "read latest completed-frame GPU metrics"},
-    {"name": "cpu_stats", "purpose": "read latest completed-frame CPU metrics"},
-    {"name": "stats", "purpose": "read combined latest completed-frame metrics"},
-    {"name": "capture_screenshot", "purpose": "export scene or diagnostic PNG using a view accepted by the active runtime"}
+    {"name": "gpu_stats", "native_command": "stats.gpu", "purpose": "read latest completed-frame GPU metrics"},
+    {"name": "cpu_stats", "native_command": "stats.cpu", "purpose": "read latest completed-frame CPU metrics"},
+    {"name": "stats", "native_command": "stats", "purpose": "read combined latest completed-frame metrics"},
+    {"name": "capture_screenshot", "native_commands": {"rendered_view": "render.screenshot", "engine_window": "window.screenshot"}, "purpose": "export rendered or full-window PNG; engine_window omits the native view argument"}
   ]
 }

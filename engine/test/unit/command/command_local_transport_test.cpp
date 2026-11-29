@@ -101,7 +101,8 @@ TEST(CommandLocalTransportTest, DispatchesAgentRequestsOnlyWhenPumpedByGameThrea
     }
 
     ASSERT_EQ(response.wait_for(std::chrono::seconds{1}), std::future_status::ready);
-    EXPECT_NE(response.get().find("\"status\":\"pending\""), std::string::npos);
+    const std::string reply = response.get();
+    EXPECT_NE(reply.find("\"status\":\"pending\""), std::string::npos) << reply;
     EXPECT_EQ(execution_count.load(), 1);
     transport.Stop();
 }

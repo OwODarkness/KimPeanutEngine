@@ -4,10 +4,10 @@
 #include "command/command_declaration.h"
 #include "engine/editor/ui/editor_ui_session_commands.commands.generated.h"
 
-KP_COMMAND(UiSessions, Name("ui.sessions"), Provider("Editor"),
+KP_COMMAND(UiSessions, Name("editor.ui.session.list"), Provider("Editor"),
     Description("List GUI sessions registered by Editor instances"), Category(Engine),
     Thread(Immediate), Flags(AgentAllowed), Registration(ProviderAttached), Arguments())
-KP_COMMAND(UiSnapshot, Name("ui.snapshot"), Provider("Editor"),
+KP_COMMAND(UiSnapshot, Name("editor.ui.session.snapshot"), Provider("Editor"),
     Description("Query a completed Editor UI session frame"), Category(Engine),
     Thread(Immediate), Flags(AgentAllowed), Registration(ProviderAttached),
     Arguments(Arg(session_id, String, Optional),

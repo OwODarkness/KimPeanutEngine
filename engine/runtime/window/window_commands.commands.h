@@ -16,4 +16,11 @@ KP_COMMAND(WindowResize,
         Arg(width, UnsignedInteger, Required),
         Arg(height, UnsignedInteger, Required)))
 
+KP_COMMAND(WindowScreenshot,
+    Name("window.screenshot"), Provider("RuntimeWindow"),
+    Description("Capture the full composited application window client area and export a PNG"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, LuaAllowed),
+    Registration(ProviderAttached), Requires(Window),
+    Arguments(Arg(path, String, Optional), Arg(max_dimension, UnsignedInteger, Optional)))
+
 #endif

@@ -103,3 +103,47 @@ Regenerated 54 static definitions across 12 module shards;
 `eea2e3375d3a4eb9d5a052da633f8c7e01cc44d27847d850090bce68d57f2dfa`.
 Python syntax compilation and `git diff --check` pass. Tests were not run. The
 four previously reported unresolved native provider sites remain unresolved.
+
+## 2026-11-29 — Naming and domain registration inventory
+
+Operation and acceptance: enumerate the currently identified native command
+definitions, recommend hierarchical canonical names, and identify the owning
+registration domains. This is documentation only; C9's name-preserving metadata
+migration remains separate from applying the naming recommendations.
+
+Inspected the offline catalog (54 definitions), all four unresolved provider
+files, Runtime global Render/Level registration, Screenshot/Window capture,
+Stats, Gameplay, Audio Player, TTS, Live2D and Editor providers. The four legacy
+sites contain 20 commands: Editor Panel 3, Editor Workspace 8, Panel 3 and Terrain
+Viewer 6. The resulting [inventory](../../docs/command/.plan/C9-naming.md) covers
+74 native definitions, recommends 48 renames and retains 26 names. Dynamic
+plugin/Lua registration and C++ reachability remain outside this source-shape
+inventory; these counts do not describe one live runtime's installed set.
+
+Placement decision: reuse subsystem providers and their service controllers.
+Render should own rendering declarations, schemas, handlers and provider
+registration; Window should own full-window capture. Runtime can retain PNG/path
+policy and export services through injected neutral seams. Keep Stats and
+Gameplay's existing focused bridges, Editor-owned UI/workspace adapters and
+feature-module providers. Runtime composition attaches providers and supplies
+host operations rather than parsing Render arguments. No generic replacement
+provider or new shared state owner was introduced. No native dependency, token
+lifetime or GPU resource ownership changed.
+
+Documentation changes: added the complete inventory and migration constraints;
+linked C9, the roadmap, architecture and module entry page. Corrected stale C9
+"not implemented"/"proposed" summaries to match the existing partial implementation.
+The screenshot split records compatibility for engine-window capture and the
+existing Live2D host-output spelling. Root `shutdown`/`version` are examples of
+future global commands, not counted as current definitions.
+
+Validation (Level 0): a source comparison confirmed all 54 macro names and 20
+legacy provider names appear exactly once, with 74 unique proposed canonical
+names and 48 changes. Placement checks passed before and after editing using
+`tools/agent/placement.ps1 -Paths engine/runtime/command,engine/runtime/screenshot,engine/runtime/window,engine/runtime/render_settings_command_provider.h,engine/runtime/runtime_global_context.cpp,engine/editor/ui/editor_workspace_command_provider.cpp -Pattern 'RegisterScreenshotCommands|RegisterHeightFogSettingsCommand|Bind_PathTraceSettings|RegisterEditorWorkspaceCommands'`.
+`git diff --check` passed. The initial local-link checker mistook a C++ lambda
+in a fenced example for a Markdown link; the corrected checker excluded fenced
+code and all 34 local links resolved.
+No builds, CTest, runtime listing or engine launches were needed. Native renames,
+provider extraction, alias support and their runtime acceptance remain follow-up
+work. Pre-existing MCP/startup working-tree changes were preserved.

@@ -5,14 +5,14 @@
 #include "engine/runtime/stats/performance_stats_commands.commands.generated.h"
 
 KP_COMMAND(GpuStats,
-    Name("gpu-stats"), Provider("RuntimePerformanceStats"),
+    Name("stats.gpu"), Provider("RuntimePerformanceStats"),
     Description("Return GPU performance statistics"),
     Category(Render), Thread(Game), Flags(AgentAllowed, LuaAllowed),
     Registration(ProviderAttached), Requires(RenderDevice),
     Arguments(Arg(json, Boolean, Optional, Default(false))))
 
 KP_COMMAND(CpuStats,
-    Name("cpu-stats"), Provider("RuntimePerformanceStats"),
+    Name("stats.cpu"), Provider("RuntimePerformanceStats"),
     Description("Return CPU performance statistics"),
     Category(Render), Thread(Game), Flags(AgentAllowed, LuaAllowed),
     Registration(ProviderAttached),

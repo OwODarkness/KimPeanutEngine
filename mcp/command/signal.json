@@ -13,13 +13,13 @@
         ],
         "requires": []
       },
-      "description": "Re-arm a Single trigger capture",
+      "description": "Pause without clearing acquisition state",
       "execution_thread": "Game",
       "flags": [
         "AgentAllowed",
         "MutatesState"
       ],
-      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalArm",
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalPause",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},
@@ -27,13 +27,118 @@
         "type": "object"
       },
       "module": "signal",
-      "name": "signal.arm",
+      "name": "signal.acquisition.pause",
       "provider": "SignalLab",
       "source": {
-        "line": 19,
+        "line": 10,
         "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
       },
-      "usage": "signal.arm"
+      "usage": "signal.acquisition.pause"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Clear sample history and reset source phase",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalReset",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.acquisition.reset",
+      "provider": "SignalLab",
+      "source": {
+        "line": 13,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.acquisition.reset"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Start simulated acquisition",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalRun",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.acquisition.run",
+      "provider": "SignalLab",
+      "source": {
+        "line": 7,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.acquisition.run"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "signal-lab"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Generate one 256-sample block while paused",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalStep",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "signal",
+      "name": "signal.acquisition.step",
+      "provider": "SignalLab",
+      "source": {
+        "line": 16,
+        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
+      },
+      "usage": "signal.acquisition.step"
     },
     {
       "arguments": [
@@ -174,118 +279,13 @@
         "type": "object"
       },
       "module": "signal",
-      "name": "signal.configure",
+      "name": "signal.source.configure",
       "provider": "SignalLab",
       "source": {
         "line": 22,
         "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
       },
-      "usage": "signal.configure <waveform> <sample_rate_hz> <frequency_hz> <amplitude> <phase_degrees> <offset> [harmonic_distortion] [noise_rms] [seed]"
-    },
-    {
-      "arguments": [],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "signal-lab"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
-      "description": "Pause without clearing acquisition state",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalPause",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "module": "signal",
-      "name": "signal.pause",
-      "provider": "SignalLab",
-      "source": {
-        "line": 10,
-        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
-      },
-      "usage": "signal.pause"
-    },
-    {
-      "arguments": [],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "signal-lab"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
-      "description": "Clear sample history and reset source phase",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalReset",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "module": "signal",
-      "name": "signal.reset",
-      "provider": "SignalLab",
-      "source": {
-        "line": 13,
-        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
-      },
-      "usage": "signal.reset"
-    },
-    {
-      "arguments": [],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "signal-lab"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
-      "description": "Start simulated acquisition",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalRun",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "module": "signal",
-      "name": "signal.run",
-      "provider": "SignalLab",
-      "source": {
-        "line": 7,
-        "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
-      },
-      "usage": "signal.run"
+      "usage": "signal.source.configure <waveform> <sample_rate_hz> <frequency_hz> <amplitude> <phase_degrees> <offset> [harmonic_distortion] [noise_rms] [seed]"
     },
     {
       "arguments": [],
@@ -334,13 +334,13 @@
         ],
         "requires": []
       },
-      "description": "Generate one 256-sample block while paused",
+      "description": "Re-arm a Single trigger capture",
       "execution_thread": "Game",
       "flags": [
         "AgentAllowed",
         "MutatesState"
       ],
-      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalStep",
+      "id": "engine/module/signal/tools/signal_lab_commands.commands.h::SignalArm",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},
@@ -348,16 +348,16 @@
         "type": "object"
       },
       "module": "signal",
-      "name": "signal.step",
+      "name": "signal.trigger.arm",
       "provider": "SignalLab",
       "source": {
-        "line": 16,
+        "line": 19,
         "path": "engine/module/signal/tools/signal_lab_commands.commands.h"
       },
-      "usage": "signal.step"
+      "usage": "signal.trigger.arm"
     }
   ],
-  "definition_hash": "4debb478328f54442507a53fd8965d93978c89a15453a393f139bf4c33dbb7aa",
+  "definition_hash": "c7e5fd9cf3859f23a93e3636c85fd022037b3219d707ce1501738395b738e37d",
   "module": "signal",
   "schema_version": "2"
 }

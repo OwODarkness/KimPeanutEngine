@@ -1,150 +1,6 @@
 {
   "commands": [
     {
-      "arguments": [],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "audio-player"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
-      "description": "Stop playback and clear the session queue",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState",
-        "Destructive"
-      ],
-      "id": "engine/module/audio/audio_player_commands.commands.h::AudioClear",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "module": "audio",
-      "name": "audio.clear",
-      "provider": "AudioPlayer",
-      "source": {
-        "line": 29,
-        "path": "engine/module/audio/audio_player_commands.commands.h"
-      },
-      "usage": "audio.clear"
-    },
-    {
-      "arguments": [
-        {
-          "enum_values": [],
-          "name": "path",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "enum_values": [],
-          "name": "subtitle",
-          "required": false,
-          "type": "string"
-        }
-      ],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "audio-player"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
-      "description": "Import a local WAV, MP3, or FLAC file; optionally attach an SRT, WebVTT, or LRC subtitle",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/module/audio/audio_player_commands.commands.h::AudioImportFile",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "path": {
-            "type": "string",
-            "x-command-type": "string"
-          },
-          "subtitle": {
-            "type": "string",
-            "x-command-type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "type": "object"
-      },
-      "module": "audio",
-      "name": "audio.import_file",
-      "provider": "AudioPlayer",
-      "source": {
-        "line": 7,
-        "path": "engine/module/audio/audio_player_commands.commands.h"
-      },
-      "usage": "audio.import_file <path> [subtitle]"
-    },
-    {
-      "arguments": [
-        {
-          "enum_values": [],
-          "name": "path",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "audio-player"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
-      "description": "Queue supported audio files from one folder",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/module/audio/audio_player_commands.commands.h::AudioImportFolder",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "path": {
-            "type": "string",
-            "x-command-type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "type": "object"
-      },
-      "module": "audio",
-      "name": "audio.import_folder",
-      "provider": "AudioPlayer",
-      "source": {
-        "line": 11,
-        "path": "engine/module/audio/audio_player_commands.commands.h"
-      },
-      "usage": "audio.import_folder <path>"
-    },
-    {
       "arguments": [
         {
           "enum_values": [],
@@ -185,13 +41,13 @@
         "type": "object"
       },
       "module": "audio",
-      "name": "audio.loop",
+      "name": "audio.loop.set",
       "provider": "AudioPlayer",
       "source": {
         "line": 27,
         "path": "engine/module/audio/audio_player_commands.commands.h"
       },
-      "usage": "audio.loop <enabled>"
+      "usage": "audio.loop.set <enabled>"
     },
     {
       "arguments": [
@@ -234,13 +90,13 @@
         "type": "object"
       },
       "module": "audio",
-      "name": "audio.mute",
+      "name": "audio.mute.set",
       "provider": "AudioPlayer",
       "source": {
         "line": 26,
         "path": "engine/module/audio/audio_player_commands.commands.h"
       },
-      "usage": "audio.mute <enabled>"
+      "usage": "audio.mute.set <enabled>"
     },
     {
       "arguments": [],
@@ -395,6 +251,150 @@
         ],
         "requires": []
       },
+      "description": "Stop playback and clear the session queue",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState",
+        "Destructive"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioClear",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.queue.clear",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 29,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.queue.clear"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "path",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "subtitle",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Import a local WAV, MP3, or FLAC file; optionally attach an SRT, WebVTT, or LRC subtitle",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioImportFile",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "subtitle": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.queue.import_file",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 7,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.queue.import_file <path> [subtitle]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Queue supported audio files from one folder",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioImportFolder",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.queue.import_folder",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 11,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.queue.import_folder <path>"
+    },
+    {
+      "arguments": [],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
       "description": "Remove the selected item from the session queue",
       "execution_thread": "Game",
       "flags": [
@@ -409,13 +409,113 @@
         "type": "object"
       },
       "module": "audio",
-      "name": "audio.remove_selected",
+      "name": "audio.queue.remove_selected",
       "provider": "AudioPlayer",
       "source": {
         "line": 21,
         "path": "engine/module/audio/audio_player_commands.commands.h"
       },
-      "usage": "audio.remove_selected"
+      "usage": "audio.queue.remove_selected"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "track_id",
+          "required": true,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Select a queued track by stable queue ID",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioSelect",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "track_id": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          }
+        },
+        "required": [
+          "track_id"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.queue.select",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 22,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.queue.select <track_id>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "category": "Engine",
+      "conditions": {
+        "build": [],
+        "modes": [
+          "audio-player"
+        ],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Enable or disable queue shuffle",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/module/audio/audio_player_commands.commands.h::AudioShuffle",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "module": "audio",
+      "name": "audio.queue.shuffle.set",
+      "provider": "AudioPlayer",
+      "source": {
+        "line": 28,
+        "path": "engine/module/audio/audio_player_commands.commands.h"
+      },
+      "usage": "audio.queue.shuffle.set <enabled>"
     },
     {
       "arguments": [
@@ -470,106 +570,6 @@
       "arguments": [
         {
           "enum_values": [],
-          "name": "track_id",
-          "required": true,
-          "type": "unsigned integer"
-        }
-      ],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "audio-player"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
-      "description": "Select a queued track by stable queue ID",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/module/audio/audio_player_commands.commands.h::AudioSelect",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "track_id": {
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer",
-            "x-command-type": "unsigned integer"
-          }
-        },
-        "required": [
-          "track_id"
-        ],
-        "type": "object"
-      },
-      "module": "audio",
-      "name": "audio.select",
-      "provider": "AudioPlayer",
-      "source": {
-        "line": 22,
-        "path": "engine/module/audio/audio_player_commands.commands.h"
-      },
-      "usage": "audio.select <track_id>"
-    },
-    {
-      "arguments": [
-        {
-          "enum_values": [],
-          "name": "enabled",
-          "required": true,
-          "type": "boolean"
-        }
-      ],
-      "category": "Engine",
-      "conditions": {
-        "build": [],
-        "modes": [
-          "audio-player"
-        ],
-        "registration": [
-          "ProviderAttached"
-        ],
-        "requires": []
-      },
-      "description": "Enable or disable queue shuffle",
-      "execution_thread": "Game",
-      "flags": [
-        "AgentAllowed",
-        "MutatesState"
-      ],
-      "id": "engine/module/audio/audio_player_commands.commands.h::AudioShuffle",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "x-command-type": "boolean"
-          }
-        },
-        "required": [
-          "enabled"
-        ],
-        "type": "object"
-      },
-      "module": "audio",
-      "name": "audio.shuffle",
-      "provider": "AudioPlayer",
-      "source": {
-        "line": 28,
-        "path": "engine/module/audio/audio_player_commands.commands.h"
-      },
-      "usage": "audio.shuffle <enabled>"
-    },
-    {
-      "arguments": [
-        {
-          "enum_values": [],
           "name": "value",
           "required": true,
           "type": "float"
@@ -607,13 +607,13 @@
         "type": "object"
       },
       "module": "audio",
-      "name": "audio.speed",
+      "name": "audio.speed.set",
       "provider": "AudioPlayer",
       "source": {
         "line": 24,
         "path": "engine/module/audio/audio_player_commands.commands.h"
       },
-      "usage": "audio.speed <value>"
+      "usage": "audio.speed.set <value>"
     },
     {
       "arguments": [],
@@ -760,16 +760,16 @@
         "type": "object"
       },
       "module": "audio",
-      "name": "audio.volume",
+      "name": "audio.volume.set",
       "provider": "AudioPlayer",
       "source": {
         "line": 25,
         "path": "engine/module/audio/audio_player_commands.commands.h"
       },
-      "usage": "audio.volume <value>"
+      "usage": "audio.volume.set <value>"
     }
   ],
-  "definition_hash": "404598954d4d073cac5fabb980bd90fb11140e464099a9d4c30171c70857d1a5",
+  "definition_hash": "bf8a64bf59fb1fb777c3daa6c5faa865e751edf053237b8359951d5535401747",
   "module": "audio",
   "schema_version": "2"
 }

@@ -9,6 +9,24 @@ from engine_bridge import EngineBridge, EngineBridgeError, normalize_capture_pat
 
 
 class EngineBridgeContractTest(unittest.TestCase):
+    def test_typed_stats_use_canonical_native_names(self) -> None:
+        bridge = EngineBridge()
+        for kind, name in (("gpu", "stats.gpu"), ("cpu", "stats.cpu"), ("combined", "stats")):
+            with self.subTest(kind=kind), patch.object(bridge, "execute", return_value={}) as execute:
+                bridge.performance_stats(kind)
+                execute.assert_called_once_with(name, {"json": True}, wait_for_completion=True)
+
+    def test_screenshot_tool_routes_window_and_render_capture_separately(self) -> None:
+        bridge = EngineBridge()
+        path = "save/screenshots/validation/mcp-route-test.png"
+        with patch.object(bridge, "execute", return_value={}) as execute:
+            bridge.capture_screenshot(view="engine_window", path=path)
+            execute.assert_called_once_with("window.screenshot", {"path": path}, wait_for_completion=True)
+        for view in ("scene_color", "world_normal", "host_output", "live2d"):
+            with self.subTest(view=view), patch.object(bridge, "execute", return_value={}) as execute:
+                bridge.capture_screenshot(view=view, path=path)
+                execute.assert_called_once_with("render.screenshot", {"path": path, "view": view}, wait_for_completion=True)
+
     def test_catalog_is_valid_json(self) -> None:
         catalog_path = Path(__file__).with_name("command_catalog.json")
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))

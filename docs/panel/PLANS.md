@@ -177,13 +177,13 @@ Two properties of that choice matter:
 ### Appearance is a parameter, and a colour has a space
 
 The dot gap and the two colours are parameters of `PanelRenderPlanOptions`, and
-they are reachable three ways: in code, through the `panel.set_appearance`
+they are reachable three ways: in code, through the `panel.appearance.configure`
 command, and — for a capture run — through `--panel-dot-color`. The launch option
 exists because a standalone viewer has **no on-demand capture command**; its only
 capture is at startup, so anything the image should show has to be set before
 then. That is the same reason `--panel-text` exists.
 
-`panel.set_appearance` applies **only the fields the caller set**, so the gap can
+`panel.appearance.configure` applies **only the fields the caller set**, so the gap can
 change without restating the colours. A value the shader would clamp is rejected
 rather than reported as applied: `dot_gap` is checked against the shader's own
 limit, so success never means something other than what was asked. Colours are
@@ -205,7 +205,7 @@ because the transport types a literal by its value; write `0.0`.
 
 ### The colour ramp spans the content, not the panel
 
-`panel.set_appearance` can also run a colour ramp from `dot_color` to
+`panel.appearance.configure` can also run a colour ramp from `dot_color` to
 `accent_color`, horizontally, vertically, or outward from the middle, optionally
 animating. It needs no new data — a few parameters and some arithmetic in the
 fragment shader. The ramp is a cosine rather than a linear interpolation, so it

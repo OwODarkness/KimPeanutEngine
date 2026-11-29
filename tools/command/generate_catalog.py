@@ -16,10 +16,12 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-GENERATOR_VERSION = "2"
+GENERATOR_VERSION = "3"
 SCHEMA_VERSION = "2"
 COMMAND_SUFFIX = ".commands.h"
 EXCLUDED_PARTS = {"test", "tests", "third_party", "build", "save"}
+GLOBAL_COMMAND_NAMES = {"help", "stats", "shutdown", "version"}
+COMMAND_NAME = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*)*")
 VALUE_TYPES = {
     "Boolean": "boolean",
     "SignedInteger": "integer",
@@ -269,8 +271,8 @@ class Parser:
         description = self._string_field(fields["Description"], marker)
         category = self._identifier_field(fields["Category"], marker)
         thread = self._identifier_field(fields["Thread"], marker)
-        if not name or any(char.isspace() for char in name) or name.startswith(".") or name.endswith("."):
-            self._error(marker, "Name must be a non-empty canonical command name")
+        if not COMMAND_NAME.fullmatch(name) or ("." not in name and name not in GLOBAL_COMMAND_NAMES):
+            self._error(marker, "Name must use lowercase snake_case segments; bare names are reserved for global commands")
         if not provider:
             self._error(marker, "Provider must not be empty")
         if category not in CATEGORIES:
@@ -551,12 +553,7 @@ def _command_module(source: str) -> str:
         if parts[1] == "runtime":
             if len(parts) >= 4:
                 return parts[2]
-            filename = parts[2]
-            if filename.startswith("render_"):
-                return "render"
-            if filename.startswith("runtime_"):
-                return "runtime"
-            return filename.removesuffix(COMMAND_SUFFIX)
+            return "runtime"
     return "editor" if len(parts) >= 2 and parts[:2] == ("engine", "editor") else "engine"
 
 
@@ -572,6 +569,17 @@ def canonical_catalog(commands: list[Command], source_root: Path) -> dict[str, A
                 f"and {prior['source']['path']}:{prior['source']['line']}"
             )
         names[entry["name"]] = entry
+    for command in commands:
+        if not command.source.startswith(("engine/runtime/", "engine/module/", "engine/editor/")):
+            continue
+        domain = command.name.split(".", 1)[0]
+        owner = {"commands": "command", "actor": "gameplay_command", "help": "command",
+                 "shutdown": "runtime", "version": "runtime"}.get(domain, domain)
+        actual_owner = _command_module(command.source)
+        if owner != actual_owner:
+            raise CatalogError(
+                f"{command.source}:{command.line}: command '{command.name}' belongs to module "
+                f"'{owner}', not '{actual_owner}'; move its declaration to its domain provider")
     semantic_entries = [{key: value for key, value in entry.items() if key != "source"}
                         for entry in entries]
     semantic = json.dumps(semantic_entries, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")

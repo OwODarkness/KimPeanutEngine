@@ -99,4 +99,14 @@ namespace kpengine::runtime
 
         return registry.Register(std::move(descriptor));
     }
+
+    command::CommandRegistrationResult RegisterWindowScreenshotCommand(
+        command::CommandRegistry &registry, command::CommandHandler submit)
+    {
+        if (!submit)
+            return {{}, command::CommandRegistrationStatus::InvalidDescriptor,
+                    "Window capture requires an export route"};
+        return registry.Register(command_specs::Bind_WindowScreenshot(std::move(submit)));
+    }
+
 }

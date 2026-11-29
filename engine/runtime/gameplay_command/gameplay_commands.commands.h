@@ -22,7 +22,7 @@ KP_COMMAND(ActorQuery,
     Arguments(Arg(id, UnsignedInteger, Required), Arg(generation, UnsignedInteger, Required)))
 
 KP_COMMAND(ActorControl,
-    Name("actor.control"), Provider("RuntimeGameplay"),
+    Name("actor.transform.set"), Provider("RuntimeGameplay"),
     Description("Set an Actor root component's local position and rotation"),
     Category(Gameplay), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(GameplayWorld),

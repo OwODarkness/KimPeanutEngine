@@ -4,7 +4,7 @@
 - Parent architecture: [Editor plans](../PLANS.md)
 - Acceptance ledger: [Editor TODO](../TODO.md)
 - Related: [ED4](ED4.md), [Graphics contract](../../graphics/graphics_module.md),
-  [capture commands](../../command/built_in_commands.md#capturescreenshot)
+  [capture commands](../../command/built_in_commands.md#renderscreenshot)
 
 ## Outcome and design question
 

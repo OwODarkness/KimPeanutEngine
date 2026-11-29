@@ -1,0 +1,42 @@
+{
+  "commands": [
+    {
+      "arguments": [],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "StartupLevel"
+        ]
+      },
+      "description": "Unload and recreate the active startup level",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/level/level_commands.commands.h::LevelReload",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "level",
+      "name": "level.reload",
+      "provider": "RuntimeLevel",
+      "source": {
+        "line": 6,
+        "path": "engine/runtime/level/level_commands.commands.h"
+      },
+      "usage": "level.reload"
+    }
+  ],
+  "definition_hash": "c5058965cd01896b844701b4561fd84db82400fd72090c7f4ac5ce275278d2a8",
+  "module": "level",
+  "schema_version": "2"
+}

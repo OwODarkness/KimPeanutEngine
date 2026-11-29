@@ -509,7 +509,7 @@ class EngineBridge:
         raise EngineBridgeError(f"engine request {request_id} did not complete before timeout")
 
     def performance_stats(self, kind: str) -> dict[str, Any]:
-        command_by_kind = {"gpu": "gpu-stats", "cpu": "cpu-stats", "combined": "stats"}
+        command_by_kind = {"gpu": "stats.gpu", "cpu": "stats.cpu", "combined": "stats"}
         try:
             command = command_by_kind[kind]
         except KeyError as error:
@@ -517,9 +517,13 @@ class EngineBridge:
         return self.execute(command, {"json": True}, wait_for_completion=True)
 
     def capture_screenshot(self, view: str = "scene_color", path: str | None = None) -> dict[str, Any]:
+        arguments = {"path": normalize_capture_path(path)}
+        command = "window.screenshot" if view == "engine_window" else "render.screenshot"
+        if view != "engine_window":
+            arguments["view"] = view
         return self.execute(
-            "capture.screenshot",
-            {"path": normalize_capture_path(path), "view": view},
+            command,
+            arguments,
             wait_for_completion=True,
         )
 

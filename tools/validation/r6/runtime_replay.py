@@ -121,7 +121,7 @@ def main() -> int:
         start_pose = fixture["camera_path"][0]
         x, y, z = start_pose["position"]
         pitch, yaw, roll = start_pose["rotation_degrees"]
-        initial_control = client.command("actor.control", {
+        initial_control = client.command("actor.transform.set", {
             "id": camera["id"],
             "generation": camera["generation"],
             "local_position_x": x,
@@ -135,7 +135,7 @@ def main() -> int:
         previous = client.command("stats", {"json": True})["data"]
         previous_frame = int(previous.get("frame_number", 0))
         result["settings_command"] = client.command(
-            "render.path_trace_settings", settings
+            "render.path_tracing.configure", settings
         )
         profile = client.command("stats", {"json": True})["data"]
         deadline = time.monotonic() + 30.0
@@ -181,7 +181,7 @@ def main() -> int:
             previous_gpu_frame = int(profile.get("gpu_frame_number") or 0)
             x, y, z = keyframe["position"]
             pitch, yaw, roll = keyframe["rotation_degrees"]
-            applied = client.command("actor.control", {
+            applied = client.command("actor.transform.set", {
                 "id": camera["id"],
                 "generation": camera["generation"],
                 "local_position_x": x,
@@ -232,7 +232,7 @@ def main() -> int:
 
         if args.capture:
             image = f"save/screenshots/validation/r6-{args.preset}-motion-final.png"
-            result["final_capture"] = client.command("capture.screenshot", {
+            result["final_capture"] = client.command("render.screenshot", {
                 "path": image,
                 "view": "scene_color",
             })

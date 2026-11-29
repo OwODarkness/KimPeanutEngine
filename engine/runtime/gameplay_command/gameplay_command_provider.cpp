@@ -248,7 +248,7 @@ namespace kpengine::runtime
                 {
                     return command::CommandResult{
                         command::CommandStatus::InvalidArguments,
-                        "actor.control requires a valid handle and finite float transform values",
+                        "actor.transform.set requires a valid handle and finite float transform values",
                         context.request_id, {}};
                 }
 

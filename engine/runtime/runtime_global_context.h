@@ -213,12 +213,7 @@ namespace kpengine
             command::CommandRegistration glfw_window_capture_command_registration_;
             command::CommandRegistration window_command_registration_;
             command::CommandRegistration level_reload_command_registration_;
-            command::CommandRegistration path_trace_probe_command_registration_;
-            command::CommandRegistration path_trace_settings_command_registration_;
-            command::CommandRegistration screen_space_ao_settings_command_registration_;
-            command::CommandRegistration height_fog_settings_command_registration_;
-            command::CommandRegistration temporal_aa_settings_command_registration_;
-            command::CommandRegistration path_trace_failure_command_registration_;
+            std::array<command::CommandRegistration, 6> render_command_registrations_;
             std::array<command::CommandRegistration, 3> gameplay_command_registrations_;
             std::unique_ptr<reflection::ReflectionSystem> reflection_system_;
             std::unique_ptr<gameplay::GameplayWorld> gameplay_world_;

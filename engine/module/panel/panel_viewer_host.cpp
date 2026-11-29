@@ -109,7 +109,7 @@ namespace kpengine::panel
             if (configuration_.dot_color.has_value())
             {
                 // Parsed with the same function the command uses, so the launch
-                // option and panel.set_appearance accept exactly the spellings
+                // option and panel.appearance.configure accept exactly the spellings
                 // panel.report produces.
                 std::array<float, 4> color{};
                 if (!ParsePanelColor(*configuration_.dot_color, color))

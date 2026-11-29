@@ -1,3 +1,4 @@
+#include "panel_commands.commands.h"
 #include "panel_command_provider.h"
 
 #include <array>
@@ -16,7 +17,6 @@ namespace kpengine::panel
 {
     namespace
     {
-        constexpr const char *kOwner = "PanelRuntime";
         // The shader clamps the gap at 0.45, so accepting more here would report
         // success for a value that renders as something else.
         constexpr double kMaximumDotGap = 0.45;
@@ -117,14 +117,8 @@ namespace kpengine::panel
             return result;
         }
 
-        runtime::command::CommandDesc report_descriptor{
-            "panel.report",
-            kOwner,
-            "Report the loaded panel's glyph product, dot extent, and appearance",
-            runtime::command::CommandCategory::Engine,
-            runtime::command::CommandFlags::AgentAllowed |
-                runtime::command::CommandFlags::LuaAllowed,
-            {},
+        runtime::command::CommandDesc report_descriptor =
+            runtime::command::generated::engine_module_panel_panel_commands_commands::Bind_PanelReport(
             [resolver = resolvers.report](const runtime::command::CommandCall &call,
                                           const runtime::command::CommandContext &context)
             {
@@ -164,8 +158,7 @@ namespace kpengine::panel
                      {"gradient_axis", panel_report.gradient_axis},
                      {"cycles_per_second",
                       static_cast<double>(panel_report.cycles_per_second)}}};
-            },
-            runtime::command::CommandThread::Game};
+            });
 
         runtime::command::CommandRegistrationResult report_registration =
             registry.Register(std::move(report_descriptor));
@@ -176,16 +169,8 @@ namespace kpengine::panel
         }
         result.registrations.push_back(std::move(report_registration.registration));
 
-        runtime::command::CommandDesc set_text_descriptor{
-            "panel.set_text",
-            kOwner,
-            "Replace the panel's first row of text",
-            runtime::command::CommandCategory::Engine,
-            runtime::command::CommandFlags::AgentAllowed |
-                runtime::command::CommandFlags::LuaAllowed |
-                runtime::command::CommandFlags::MutatesState,
-            {{runtime::command::CommandArgumentDesc{
-                "text", runtime::command::CommandValueType::String, true, {}, {}}}},
+        runtime::command::CommandDesc set_text_descriptor =
+            runtime::command::generated::engine_module_panel_panel_commands_commands::Bind_PanelText(
             [resolver = std::move(resolvers.set_text)](
                 const runtime::command::CommandCall &call,
                 const runtime::command::CommandContext &context)
@@ -195,14 +180,14 @@ namespace kpengine::panel
                 {
                     return runtime::command::CommandResult{
                         runtime::command::CommandStatus::InvalidArguments,
-                        "panel.set_text requires a text argument", context.request_id, {}};
+                        "panel.text.set requires a text argument", context.request_id, {}};
                 }
                 const auto *value = std::get_if<std::string>(&iterator->second);
                 if (value == nullptr)
                 {
                     return runtime::command::CommandResult{
                         runtime::command::CommandStatus::InvalidArguments,
-                        "panel.set_text requires text as a string", context.request_id, {}};
+                        "panel.text.set requires text as a string", context.request_id, {}};
                 }
 
                 std::string diagnostic;
@@ -215,8 +200,7 @@ namespace kpengine::panel
                 return runtime::command::CommandResult{
                     runtime::command::CommandStatus::Success, "Panel text replaced",
                     context.request_id, {}};
-            },
-            runtime::command::CommandThread::Game};
+            });
 
         runtime::command::CommandRegistrationResult text_registration =
             registry.Register(std::move(set_text_descriptor));
@@ -228,36 +212,8 @@ namespace kpengine::panel
         }
         result.registrations.push_back(std::move(text_registration.registration));
 
-        runtime::command::CommandDesc set_appearance_descriptor{
-            "panel.set_appearance",
-            kOwner,
-            "Change the panel's dot gap and colours; any omitted field is kept",
-            runtime::command::CommandCategory::Engine,
-            runtime::command::CommandFlags::AgentAllowed |
-                runtime::command::CommandFlags::LuaAllowed |
-                runtime::command::CommandFlags::MutatesState,
-            {{runtime::command::CommandArgumentDesc{
-                 // Float, so a caller must write `0.25` or `0.0` rather than
-                 // `0`: the transport types a literal by its value, and the
-                 // schema's Float check requires a double. That rejection is the
-                 // guard, which is why the handler reads a double directly
-                 // instead of also tolerating an integer that cannot arrive.
-                 "dot_gap", runtime::command::CommandValueType::Float, false, {}, {}},
-              runtime::command::CommandArgumentDesc{
-                  "dot_color", runtime::command::CommandValueType::String, false, {}, {}},
-              runtime::command::CommandArgumentDesc{"background_color",
-                                                    runtime::command::CommandValueType::String,
-                                                    false, {}, {}},
-              runtime::command::CommandArgumentDesc{
-                  "accent_color", runtime::command::CommandValueType::String, false, {}, {}},
-              runtime::command::CommandArgumentDesc{
-                  "gradient", runtime::command::CommandValueType::Float, false, {}, {}},
-              runtime::command::CommandArgumentDesc{
-                  "gradient_axis", runtime::command::CommandValueType::Enum, false, {},
-                  {"horizontal", "vertical", "mirrored"}},
-              runtime::command::CommandArgumentDesc{"cycles_per_second",
-                                                    runtime::command::CommandValueType::Float,
-                                                    false, {}, {}}}},
+        runtime::command::CommandDesc set_appearance_descriptor =
+            runtime::command::generated::engine_module_panel_panel_commands_commands::Bind_PanelAppearance(
             [resolver = std::move(resolvers.set_appearance)](
                 const runtime::command::CommandCall &call,
                 const runtime::command::CommandContext &context)
@@ -272,7 +228,7 @@ namespace kpengine::panel
                     {
                         return InvalidArguments(
                             context,
-                            "panel.set_appearance requires dot_gap between 0.0 and " +
+                            "panel.appearance.configure requires dot_gap between 0.0 and " +
                                 std::to_string(kMaximumDotGap));
                     }
                     update.has_dot_gap = true;
@@ -286,7 +242,7 @@ namespace kpengine::panel
                     if (value == nullptr || !ParsePanelColor(*value, update.dot_color))
                     {
                         return InvalidArguments(
-                            context, "panel.set_appearance requires dot_color as "
+                            context, "panel.appearance.configure requires dot_color as "
                                                 "\"#RRGGBB\"");
                     }
                     update.has_dot_color = true;
@@ -301,7 +257,7 @@ namespace kpengine::panel
                     {
                         return InvalidArguments(
                             context,
-                                       "panel.set_appearance requires background_color as "
+                                       "panel.appearance.configure requires background_color as "
                                        "\"#RRGGBB\"");
                     }
                     update.has_background_color = true;
@@ -315,7 +271,7 @@ namespace kpengine::panel
                     {
                         return InvalidArguments(
                             context,
-                            "panel.set_appearance requires accent_color as \"#RRGGBB\"");
+                            "panel.appearance.configure requires accent_color as \"#RRGGBB\"");
                     }
                     update.has_accent_color = true;
                 }
@@ -328,7 +284,7 @@ namespace kpengine::panel
                     {
                         return InvalidArguments(
                             context,
-                            "panel.set_appearance requires gradient between 0.0 and 1.0");
+                            "panel.appearance.configure requires gradient between 0.0 and 1.0");
                     }
                     update.has_gradient_amount = true;
                     update.gradient_amount = static_cast<float>(*value);
@@ -355,7 +311,7 @@ namespace kpengine::panel
                     if (!matched)
                     {
                         return InvalidArguments(context,
-                                                "panel.set_appearance requires "
+                                                "panel.appearance.configure requires "
                                                 "gradient_axis horizontal, vertical, or "
                                                 "mirrored");
                     }
@@ -370,7 +326,7 @@ namespace kpengine::panel
                     {
                         return InvalidArguments(
                             context,
-                            "panel.set_appearance requires cycles_per_second between 0.0 "
+                            "panel.appearance.configure requires cycles_per_second between 0.0 "
                             "and " +
                                 std::to_string(kMaximumGradientCyclesPerSecond));
                     }
@@ -384,7 +340,7 @@ namespace kpengine::panel
                     !update.has_cycles_per_second)
                 {
                     return InvalidArguments(
-                            context, "panel.set_appearance requires at least one "
+                            context, "panel.appearance.configure requires at least one "
                                             "appearance field");
                 }
 
@@ -398,8 +354,7 @@ namespace kpengine::panel
                 return runtime::command::CommandResult{
                     runtime::command::CommandStatus::Success, "Panel appearance changed",
                     context.request_id, {}};
-            },
-            runtime::command::CommandThread::Game};
+            });
 
         runtime::command::CommandRegistrationResult appearance_registration =
             registry.Register(std::move(set_appearance_descriptor));

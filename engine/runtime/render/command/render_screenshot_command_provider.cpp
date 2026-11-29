@@ -1,0 +1,50 @@
+#include "render_command_provider.h"
+
+#include <utility>
+#include "render_commands.commands.h"
+
+namespace kpengine::render
+{
+    namespace command = runtime::command;
+    namespace
+    {
+        CaptureView ToCaptureView(const std::string &view)
+        {
+            if (view == "linear_depth") return CaptureView::LinearDepth;
+            if (view == "world_normal") return CaptureView::WorldNormal;
+            if (view == "base_color") return CaptureView::BaseColor;
+            if (view == "material_params") return CaptureView::MaterialParams;
+            if (view == "shadow_visibility") return CaptureView::ShadowVisibility;
+            if (view == "spot_shadow_depth") return CaptureView::SpotShadowDepth;
+            if (view == "spot_shadow_visibility") return CaptureView::SpotShadowVisibility;
+            if (view == "point_shadow_depth") return CaptureView::PointShadowDepth;
+            if (view == "point_shadow_visibility") return CaptureView::PointShadowVisibility;
+            if (view == "selection_mask") return CaptureView::SelectionMask;
+            if (view == "screen_space_ao_raw") return CaptureView::ScreenSpaceAoRaw;
+            if (view == "screen_space_ao_filtered") return CaptureView::ScreenSpaceAoFiltered;
+            if (view == "fog_transmittance") return CaptureView::FogTransmittance;
+            if (view == "motion_vectors") return CaptureView::MotionVectors;
+            // Preserve the existing host-output spelling used by Live2D workflows.
+            if (view == "host_output") return CaptureView::HostOutput;
+            if (view == "live2d") return CaptureView::HostOutput;
+            return CaptureView::SceneColor;
+        }
+
+    }
+
+    command::CommandRegistrationResult RegisterRenderScreenshotCommand(
+        command::CommandRegistry &registry, RenderScreenshotSubmit submit)
+    {
+        if (!submit)
+            return {{}, command::CommandRegistrationStatus::InvalidDescriptor,
+                    "Render capture requires an export route"};
+        return registry.Register(
+            command::generated::engine_runtime_render_command_render_commands_commands::Bind_CaptureScreenshot(
+                [submit = std::move(submit)](const command::CommandCall &call,
+                                             const command::CommandContext &context)
+                {
+                    return submit(ToCaptureView(std::get<std::string>(call.arguments.at("view"))),
+                                  call, context);
+                }));
+    }
+}

@@ -1,5 +1,6 @@
 #include "command/command_registry.h"
 #include "command/command_parser.h"
+#include "command/command_name.h"
 #include "command_registry.commands.h"
 #include "containers/trie.h"
 
@@ -237,10 +238,10 @@ namespace kpengine::runtime::command
 
     CommandRegistrationResult CommandRegistry::Register(CommandDesc descriptor)
     {
-        if (descriptor.name.empty() || !descriptor.handler)
+        if (!IsCanonicalCommandName(descriptor.name) || !descriptor.handler)
         {
             return {{}, CommandRegistrationStatus::InvalidDescriptor,
-                    "Command name and handler are required"};
+                    "A canonical lowercase command name and handler are required; bare names are reserved for global commands"};
         }
 
         std::string schema_diagnostic;

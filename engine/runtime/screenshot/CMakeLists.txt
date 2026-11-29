@@ -20,5 +20,5 @@ target_include_directories(RuntimeScreenshotCommand PUBLIC
 )
 
 target_link_libraries(RuntimeScreenshotCommand
-    PUBLIC RuntimeCommand RuntimeScreenshot
+    PUBLIC RuntimeCommand RuntimeScreenshot RuntimeRenderCommand RuntimeWindowCommand
 )

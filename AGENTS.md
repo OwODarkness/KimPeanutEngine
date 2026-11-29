@@ -167,7 +167,7 @@ tools are unavailable or cannot express the operation. The equivalent fallback
 import request is:
 
 ```json
-{"op":"execute","command":"audio.import_file","arguments":{"path":"D:\\music\\example.mp3"}}
+{"op":"execute","command":"audio.queue.import_file","arguments":{"path":"D:\\music\\example.mp3"}}
 ```
 
 Add `"subtitle":"D:\\music\\example.lrc"` to the import arguments only
@@ -185,7 +185,7 @@ return `pending`; poll the returned request ID with
 
 Check `error` is empty, `state` is playing, and `elapsed_seconds` advances.
 Reimport by importing the same source path again or using **Reimport** in the Info dock. Capture the full
-UI with `capture.glfw_window` into `save/screenshots/validation/*.png` and
+UI with `window.screenshot` into `save/screenshots/validation/*.png` and
 poll its request ID. A moving cursor and initialized output device verify the
 playback path, but cannot establish perceived audio quality.
 

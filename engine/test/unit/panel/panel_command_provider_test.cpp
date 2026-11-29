@@ -122,12 +122,12 @@ namespace kpengine::panel
         EXPECT_EQ(spy.report_calls, 1);
 
         EXPECT_TRUE(ExecuteAndPump(registry,
-                                   {"panel.set_text", {{"text", std::string{"x"}}}})
+                                   {"panel.text.set", {{"text", std::string{"x"}}}})
                         .IsSuccess());
         EXPECT_EQ(spy.set_text_calls, 1);
 
         EXPECT_TRUE(ExecuteAndPump(registry,
-                                   {"panel.set_appearance", {{"dot_gap", 0.2}}})
+                                   {"panel.appearance.configure", {{"dot_gap", 0.2}}})
                         .IsSuccess());
         EXPECT_EQ(spy.set_appearance_calls, 1);
     }
@@ -205,7 +205,7 @@ namespace kpengine::panel
         ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
 
         const command::CommandResult result = ExecuteAndPump(
-            registry, {"panel.set_appearance", {{"dot_gap", 0.1}}});
+            registry, {"panel.appearance.configure", {{"dot_gap", 0.1}}});
         ASSERT_TRUE(result.IsSuccess()) << result.message;
         EXPECT_EQ(spy.set_appearance_calls, 1);
         EXPECT_TRUE(spy.last_update.has_dot_gap);
@@ -231,13 +231,13 @@ namespace kpengine::panel
         ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
 
         const command::CommandResult as_double = ExecuteAndPump(
-            registry, {"panel.set_appearance", {{"dot_gap", 0.0}}});
+            registry, {"panel.appearance.configure", {{"dot_gap", 0.0}}});
         ASSERT_TRUE(as_double.IsSuccess()) << as_double.message;
         EXPECT_TRUE(spy.last_update.has_dot_gap);
         EXPECT_FLOAT_EQ(spy.last_update.dot_gap, 0.0f);
 
         const command::CommandResult as_integer = ExecuteAndPump(
-            registry, {"panel.set_appearance", {{"dot_gap", std::uint64_t{0}}}});
+            registry, {"panel.appearance.configure", {{"dot_gap", std::uint64_t{0}}}});
         EXPECT_EQ(as_integer.status, command::CommandStatus::InvalidArguments);
         EXPECT_NE(as_integer.message.find("dot_gap"), std::string::npos);
     }
@@ -254,7 +254,7 @@ namespace kpengine::panel
         ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
 
         const command::CommandResult result = ExecuteAndPump(
-            registry, {"panel.set_appearance",
+            registry, {"panel.appearance.configure",
                        {{"dot_color", std::string{"#FF8000"}},
                         {"background_color", std::string{"#102030"}}}});
         ASSERT_TRUE(result.IsSuccess()) << result.message;
@@ -276,7 +276,7 @@ namespace kpengine::panel
         ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
 
         const command::CommandResult result = ExecuteAndPump(
-            registry, {"panel.set_appearance",
+            registry, {"panel.appearance.configure",
                        {{"gradient", 0.8},
                         {"gradient_axis", std::string{"mirrored"}},
                         {"accent_color", std::string{"#00E5FF"}},
@@ -314,7 +314,7 @@ namespace kpengine::panel
 
             const command::CommandResult result =
                 ExecuteAndPump(registry,
-                               {"panel.set_appearance", {{"gradient_axis", name}}});
+                               {"panel.appearance.configure", {{"gradient_axis", name}}});
             EXPECT_TRUE(result.IsSuccess()) << name << ": " << result.message;
             EXPECT_EQ(spy.last_update.gradient_axis, axis);
         }
@@ -336,7 +336,7 @@ namespace kpengine::panel
         const auto rejected = [&](const command::CommandArguments &arguments)
         {
             const command::CommandResult result =
-                ExecuteAndPump(registry, {"panel.set_appearance", arguments});
+                ExecuteAndPump(registry, {"panel.appearance.configure", arguments});
             EXPECT_EQ(result.status, command::CommandStatus::InvalidArguments);
             EXPECT_EQ(spy.set_appearance_calls, 0) << "an unusable value reached the host";
         };
@@ -376,14 +376,14 @@ namespace kpengine::panel
         ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
 
         const command::CommandResult applied =
-            ExecuteAndPump(registry, {"panel.set_text", {{"text", std::string{"OvO"}}}});
+            ExecuteAndPump(registry, {"panel.text.set", {{"text", std::string{"OvO"}}}});
         ASSERT_TRUE(applied.IsSuccess()) << applied.message;
         EXPECT_EQ(spy.last_text, "OvO");
 
         spy.set_text_succeeds = false;
         spy.set_text_diagnostic = "no glyph product is loaded";
         const command::CommandResult refused =
-            ExecuteAndPump(registry, {"panel.set_text", {{"text", std::string{"OvO"}}}});
+            ExecuteAndPump(registry, {"panel.text.set", {{"text", std::string{"OvO"}}}});
         EXPECT_FALSE(refused.IsSuccess());
         EXPECT_EQ(refused.message, "no glyph product is loaded");
     }
@@ -400,11 +400,11 @@ namespace kpengine::panel
         ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
 
         const command::CommandResult missing =
-            ExecuteAndPump(registry, {"panel.set_text", {}});
+            ExecuteAndPump(registry, {"panel.text.set", {}});
         EXPECT_EQ(missing.status, command::CommandStatus::InvalidArguments);
 
         const command::CommandResult wrong_type =
-            ExecuteAndPump(registry, {"panel.set_text", {{"text", std::uint64_t{7}}}});
+            ExecuteAndPump(registry, {"panel.text.set", {{"text", std::uint64_t{7}}}});
         EXPECT_EQ(wrong_type.status, command::CommandStatus::InvalidArguments);
         EXPECT_EQ(spy.set_text_calls, 0);
     }

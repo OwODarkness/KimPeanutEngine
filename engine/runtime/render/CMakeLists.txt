@@ -58,3 +58,5 @@ target_link_libraries(Render PUBLIC Core Asset PRIVATE Graphics )
 
 add_subdirectory(editor)
 add_subdirectory(settings)
+
+add_subdirectory(command)

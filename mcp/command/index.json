@@ -2,51 +2,26 @@
   "catalog_schema": "module-shards-v1",
   "coverage": {
     "audit_scope": "CommandRegistry/CommandDesc source-shape scan; not C++ reachability analysis",
-    "conditional_definitions": 49,
+    "conditional_definitions": 55,
     "dynamic_exclusions": [
       "Lua-defined commands",
       "runtime-created plugin commands"
     ],
-    "static_definitions": 54,
-    "status": "incomplete",
-    "unresolved_site_count": 4,
-    "unresolved_sites": [
-      {
-        "generated_bindings": 0,
-        "kind": "possible native registration not migrated",
-        "path": "engine/editor/ui/editor_panel_command_provider.cpp",
-        "registration_calls": 4
-      },
-      {
-        "generated_bindings": 0,
-        "kind": "possible native registration not migrated",
-        "path": "engine/editor/ui/editor_workspace_command_provider.cpp",
-        "registration_calls": 1
-      },
-      {
-        "generated_bindings": 0,
-        "kind": "possible native registration not migrated",
-        "path": "engine/module/panel/panel_command_provider.cpp",
-        "registration_calls": 3
-      },
-      {
-        "generated_bindings": 0,
-        "kind": "possible native registration not migrated",
-        "path": "engine/module/terrain/tools/terrain_viewer_host.cpp",
-        "registration_calls": 6
-      }
-    ]
+    "static_definitions": 74,
+    "status": "static-sites-accounted",
+    "unresolved_site_count": 0,
+    "unresolved_sites": []
   },
-  "definition_hash": "eea2e3375d3a4eb9d5a052da633f8c7e01cc44d27847d850090bce68d57f2dfa",
-  "generator_version": "2",
-  "input_fingerprint": "c3c467285fcb3e12cc154bd5ca2f2a06edd6ecf1f409d10c48823c266b44985a",
+  "definition_hash": "7b535fcd315b94a4fd6629031a70f8e28c6c115a03585b335041684b7dcc4a81",
+  "generator_version": "3",
+  "input_fingerprint": "8c7f9ed607bd145d5c7fc97ff32ad11e602fa8e37d7a92fbfb67301d219dadc2",
   "modules": [
     {
       "command_count": 18,
-      "definition_hash": "404598954d4d073cac5fabb980bd90fb11140e464099a9d4c30171c70857d1a5",
+      "definition_hash": "bf8a64bf59fb1fb777c3daa6c5faa865e751edf053237b8359951d5535401747",
       "name": "audio",
       "path": "audio.json",
-      "sha256": "e77008a738193247a81aadc2638ec38c6d9627c70a9c28aa2d579234cfb49868"
+      "sha256": "02ba26a797e9b8e989764926de0c808bce80d927bbfebdc3d498d37eac967ee8"
     },
     {
       "command_count": 2,
@@ -56,74 +31,81 @@
       "sha256": "c9f0a756cb2c05b704c2274953b3016c55f1514e49922755ce20e88d93f2aba5"
     },
     {
-      "command_count": 2,
-      "definition_hash": "016b80d6b4328c0a9f9d644c002dabf4885864805a2d928c158ae1d3a96d33ba",
+      "command_count": 13,
+      "definition_hash": "a6eeccff670fc604f107fdf9c430c6785b974b94e11dfe469663b3aa7f467c02",
       "name": "editor",
       "path": "editor.json",
-      "sha256": "a0098ffadc1825764c2ef9eafdcbcda6253e020f7e5d0aff2ee1db99d5ddf72e"
+      "sha256": "56076064f93d50db055b2fc32da3fc6b25810227666162a9e516d54c6f7eeda2"
     },
     {
       "command_count": 3,
-      "definition_hash": "e3e94c61ca5738124c91ccddf1c8d7655f63549868fb59658f4c3022b637465c",
+      "definition_hash": "ebba494164c236054c0387e13561c6dc25ddb906b671f87fde11393a0f18fa9a",
       "name": "gameplay_command",
       "path": "gameplay_command.json",
-      "sha256": "b085572ea9c34a91aee4afe0e25513184948e177bacbdad8caa00ae042ada8cf"
+      "sha256": "e9640d02f71d4228f8c56561308d0cb7da8e89a5ec1c7eb6180208fd9050962d"
     },
     {
       "command_count": 1,
-      "definition_hash": "dd6baa0fb404d0b413543636cffda8b5bc19a5a4efb1887605736ec016449edb",
+      "definition_hash": "c5058965cd01896b844701b4561fd84db82400fd72090c7f4ac5ce275278d2a8",
+      "name": "level",
+      "path": "level.json",
+      "sha256": "be151cc453ccd6bfcd0c78ba725acbe0e6c6789bc7c1ed7eb9d7339fba987e88"
+    },
+    {
+      "command_count": 1,
+      "definition_hash": "3693dbc04ca11a17eb0aca47535a3a48f1e7659f38a46e192e480ab2b643bef1",
       "name": "live2d",
       "path": "live2d.json",
-      "sha256": "fc5897cf88ac70ad8e62545bbaba93c8f057d7c90e7118d90c7e0f5c439e1ea3"
+      "sha256": "b43341276dd3ebc888122917f884ee0b83a0e91266f3d8ddde2c3e43bdb0c1e8"
     },
     {
-      "command_count": 1,
-      "definition_hash": "1eef03538eeaf54cf4bec71c6d40cd1580228e96b5b0c9ed02c8111a4e0e826b",
-      "name": "render",
-      "path": "render.json",
-      "sha256": "faa15910fc69d2c06ce905d4cbadd6e8262f94324f2b34cf06fcabba95b580bf"
-    },
-    {
-      "command_count": 6,
-      "definition_hash": "57775bb6813096efc9d596f138acf8dc15c07dd5e60d629647a054a80c16acec",
-      "name": "runtime",
-      "path": "runtime.json",
-      "sha256": "98fbba3df5586402f0571ef9d19affeb235451fc3a9330663e7eccde1905730e"
-    },
-    {
-      "command_count": 2,
-      "definition_hash": "977a1cc5a6e74577b547c689dc1df5d3860a0f5a0923914c3a9df9c6bf4e3833",
-      "name": "screenshot",
-      "path": "screenshot.json",
-      "sha256": "0049cf3b0182f6aa27debe22cb3bfe28a3d9f2eb8960e9055265038a41b13b4f"
+      "command_count": 3,
+      "definition_hash": "f05293726201dd70865e50a4ef31618b78dd11548b3d07ba55104a78e5fa8c5f",
+      "name": "panel",
+      "path": "panel.json",
+      "sha256": "40d04888ef4bc573f914d292afcac6f1b789403a991eb0c1e6fc3daa5bf1ad7e"
     },
     {
       "command_count": 7,
-      "definition_hash": "4debb478328f54442507a53fd8965d93978c89a15453a393f139bf4c33dbb7aa",
+      "definition_hash": "ea2a600d06ca10fca0f2ea006fc59e9f31a7b8be921da28e33fed957fbcff81a",
+      "name": "render",
+      "path": "render.json",
+      "sha256": "ff7babff8f8c5321b63580dd9f0072588bd0e0e7e61f0f966d5f4d4c130a00ae"
+    },
+    {
+      "command_count": 7,
+      "definition_hash": "c7e5fd9cf3859f23a93e3636c85fd022037b3219d707ce1501738395b738e37d",
       "name": "signal",
       "path": "signal.json",
-      "sha256": "1a45a4d49dec2534ca9b739421fd00bf2d50c506b96a741ab691db9b4c2a3819"
+      "sha256": "26022366be10daa21430d74571787bd837a01d1271264b5c76e4d5475e8bab2b"
     },
     {
       "command_count": 3,
-      "definition_hash": "648fbf47b44809a1252627cc6c898dcb65ee4529dda38d83b591619bdb73c31e",
+      "definition_hash": "7b23364e3ed2def7994d7c5274d8e5865bf104d186f401f2f149c3efca1309a7",
       "name": "stats",
       "path": "stats.json",
-      "sha256": "4f59aa47c59861318448549990b50877170fb44d9763883e4e77d18b16d098df"
+      "sha256": "94816363d628d1adfc8211faa5fcbf426937168e41f3b6538e121870445591a2"
+    },
+    {
+      "command_count": 6,
+      "definition_hash": "b1027af3a6a4ac31bf41d1188d1eb46688d79f0db5912ac38c5294a6a41685bd",
+      "name": "terrain",
+      "path": "terrain.json",
+      "sha256": "341e77f7dc1b0375d037315aee2faeeabbaadc5758ab6b7862b31b7a4d4ce149"
     },
     {
       "command_count": 8,
-      "definition_hash": "d84b19b412cf43f98f0b8d33e1f2830ac16794ca63da43a558552b4f46c40db2",
+      "definition_hash": "b03e19315732b034301b1c2631c2870e1f3b3c1c5a19929d83e84a1bf34cc86b",
       "name": "tts",
       "path": "tts.json",
-      "sha256": "79a0ceb53eeb6cd9b0b8e199142a34f9777733e303bfd2d1b8b455a21ca3c885"
+      "sha256": "157160a5531afbdbf1c936496a26d66e51d09fc99969de57a406a015d265e979"
     },
     {
-      "command_count": 1,
-      "definition_hash": "31447b531b9f86b27a330cf887d1455f6c2c943ef8297739ad71e0d7b483043a",
+      "command_count": 2,
+      "definition_hash": "3b1fe5e9031057b268ebba94c66071bd382b2dfc11c84bc55fc5958471e1f931",
       "name": "window",
       "path": "window.json",
-      "sha256": "24e05be5020d85cd8cd8c7fc9a6dd059df2df97286fc486bb09fecca4c4f7150"
+      "sha256": "84238593587a669d542706eef64f6b543bbd1a3ca314fbcd0456a97fb0955833"
     }
   ],
   "schema_version": "2"

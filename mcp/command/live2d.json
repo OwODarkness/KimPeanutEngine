@@ -27,16 +27,16 @@
         "type": "object"
       },
       "module": "live2d",
-      "name": "live2d.model_report",
+      "name": "live2d.model.report",
       "provider": "Live2DRuntime",
       "source": {
         "line": 7,
         "path": "engine/module/live2d/live2d_commands.commands.h"
       },
-      "usage": "live2d.model_report"
+      "usage": "live2d.model.report"
     }
   ],
-  "definition_hash": "dd6baa0fb404d0b413543636cffda8b5bc19a5a4efb1887605736ec016449edb",
+  "definition_hash": "3693dbc04ca11a17eb0aca47535a3a48f1e7659f38a46e192e480ab2b643bef1",
   "module": "live2d",
   "schema_version": "2"
 }

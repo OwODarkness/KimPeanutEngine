@@ -15,7 +15,7 @@ the composited RGBA, so no per-pixel function of the image can recover which
 drawable wrote a pixel or under which blend it was written. The regions above
 are all derived from alpha topology, which is why they can be derived at all.
 Blend-mode coverage is asserted instead from the engine's own model data with
-the `live2d.model_report` Runtime command, which reports the loaded product's
+the `live2d.model.report` Runtime command, which reports the loaded product's
 normal/additive/multiplicative drawable counts on both backends; comparing
 captures can confirm that both backends agree, but it can never establish which
 blend modes the fixture exercises.

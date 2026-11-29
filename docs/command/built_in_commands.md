@@ -8,19 +8,19 @@ below are stable built-ins today.
 |---|---|---|
 | `commands.list` | List registered command names. | [`commands.list`](#commandslist) |
 | `help` | Show help for one command or list names. | [`help`](#help) |
-| `capture.screenshot` | Capture a live final or diagnostic render view and export a PNG. | [`capture.screenshot`](#capturescreenshot) |
-| `capture.glfw_window` | Capture the full composited GLFW client area and export a PNG. | [`capture.glfw_window`](#captureglfw_window) |
+| `render.screenshot` | Capture a live final or diagnostic render view and export a PNG. | [`render.screenshot`](#renderscreenshot) |
+| `window.screenshot` | Capture the full composited GLFW client area and export a PNG. | [`window.screenshot`](#windowscreenshot) |
 | `window.resize` | Resize the active window's client area. | [`window.resize`](#windowresize) |
-| `render.screen_space_ao_settings` | Set raster screen-space AO enable, radius, bias, strength, and quality. | [`render.screen_space_ao_settings`](#renderscreen_space_ao_settings) |
-| `render.temporal_aa_settings` | Set raster temporal anti-aliasing and history weight. | [`render.temporal_aa_settings`](#rendertemporal_aa_settings) |
-| `render.height_fog_settings` | Set opaque raster exponential height fog. | [`render.height_fog_settings`](#renderheight_fog_settings) |
+| `render.screen_space_ao.configure` | Set raster screen-space AO enable, radius, bias, strength, and quality. | [`render.screen_space_ao.configure`](#renderscreen_space_aoconfigure) |
+| `render.temporal_aa.configure` | Set raster temporal anti-aliasing and history weight. | [`render.temporal_aa.configure`](#rendertemporal_aaconfigure) |
+| `render.height_fog.configure` | Set opaque raster exponential height fog. | [`render.height_fog.configure`](#renderheight_fogconfigure) |
 | `actor.list` | List and filter live Gameplay Actors by authored name and generational handle. | [`actor.list`](#actorlist) |
 | `actor.query` | Read one Actor's state and root transform by handle. | [`actor.query`](#actorquery) |
-| `actor.control` | Set an Actor root's local position and rotation. | [`actor.control`](#actorcontrol) |
-| `gpu-stats` | Return the latest completed-frame GPU statistics. | [`gpu-stats`](#gpu-stats-cpu-stats-and-stats) |
-| `cpu-stats` | Return the latest completed-frame CPU and frame-loop statistics. | [`cpu-stats`](#gpu-stats-cpu-stats-and-stats) |
-| `stats` | Return the latest completed-frame CPU and GPU statistics. | [`stats`](#gpu-stats-cpu-stats-and-stats) |
-| `live2d.model_report` | Report the loaded Live2D product and its blend distribution. Present only in Live2D viewer mode. | [`live2d.model_report`](#live2dmodel_report) |
+| `actor.transform.set` | Set an Actor root's local position and rotation. | [`actor.transform.set`](#actortransformset) |
+| `stats.gpu` | Return the latest completed-frame GPU statistics. | [`stats.gpu`](#statsgpu-statscpu-and-stats) |
+| `stats.cpu` | Return the latest completed-frame CPU and frame-loop statistics. | [`stats.cpu`](#statsgpu-statscpu-and-stats) |
+| `stats` | Return the latest completed-frame CPU and GPU statistics. | [`stats`](#statsgpu-statscpu-and-stats) |
+| `live2d.model.report` | Report the loaded Live2D product and its blend distribution. Present only in Live2D viewer mode. | [`live2d.model.report`](#live2dmodelreport) |
 | `editor.panel.list` | List editor panels and their current placement. | [`editor.panel.list`](#editorpanellist) |
 | `editor.panel.show` | Open and activate an editor panel. | [`editor.panel.show`](#editorpanelshow) |
 | `editor.panel.focus` | Activate an already-open editor panel. | [`editor.panel.focus`](#editorpanelfocus) |
@@ -78,7 +78,7 @@ Available in Scene3D mode when the local agent transport is enabled.
 | `generation` | Required unsigned Actor handle generation. |
 | Result | Name, handle, state, root presence, and `root.local.*` / `root.world.*` transform channels when a root exists. |
 
-## `actor.control`
+## `actor.transform.set`
 
 Sets the local position and rotation of an Actor's root SceneComponent and
 preserves its scale. When that root is the possessed camera, Gameplay
@@ -99,7 +99,7 @@ Example JSON-lines requests after starting the Engine with `--agent-port 37373`:
 ```json
 {"op":"execute","command":"actor.list","arguments":{"name_contains":"bunny","limit":32}}
 {"op":"execute","command":"actor.query","arguments":{"id":0,"generation":0}}
-{"op":"execute","command":"actor.control","arguments":{"id":0,"generation":0,"local_position_x":0.0,"local_position_y":0.0,"local_position_z":300.0,"local_pitch":0.0,"local_yaw":-90.0,"local_roll":0.0}}
+{"op":"execute","command":"actor.transform.set","arguments":{"id":0,"generation":0,"local_position_x":0.0,"local_position_y":0.0,"local_position_z":300.0,"local_pitch":0.0,"local_yaw":-90.0,"local_roll":0.0}}
 ```
 
 ## `help`
@@ -118,22 +118,22 @@ Examples:
 
 ```text
 help
-help capture.screenshot
+help render.screenshot
 ```
 
-## `capture.screenshot`
+## `render.screenshot`
 
 Requests capture of the current final or diagnostic render view, then exports it as a PNG.
-It is a native Runtime screenshot command; Editor UI, Lua, and agents all call
-this same provider.
+The Render-owned command delegates export to Runtime Screenshot; Editor UI, Lua
+and agents use the same registry entry.
 
 | Property | Value |
 |---|---|
-| Provider | `RuntimeScreenshot` |
+| Provider | `RenderCapture` |
 | Execution lane | Game; the provider then waits for Render capture/export completion. |
 | Allowed callers | Editor console, Agent, Lua, tests, C++ callers |
 | `path` | Optional string. Explicit paths must end in `.png` and remain below `save/screenshots/validation/`. |
-| `view` | Optional enum: `engine_window`, `scene_color`, `linear_depth`, `world_normal`, `base_color`, `material_params`, `shadow_visibility`, `spot_shadow_depth`, `spot_shadow_visibility`, `point_shadow_depth`, `point_shadow_visibility`, or `motion_vectors`. Defaults to `scene_color`. `engine_window` includes the final Editor/ImGui composite. |
+| `view` | Optional enum: `scene_color`, `linear_depth`, `world_normal`, `base_color`, `material_params`, `shadow_visibility`, `spot_shadow_depth`, `spot_shadow_visibility`, `point_shadow_depth`, `point_shadow_visibility`, `selection_mask`, `screen_space_ao_raw`, `screen_space_ao_filtered`, `motion_vectors`, `fog_transmittance`, `host_output`, or `live2d`. Defaults to `scene_color`. |
 | `max_dimension` | Optional unsigned integer from 1 to 8192. Downsamples the exported PNG to fit within this maximum width/height while preserving aspect ratio; the live render and capture source resolution are unchanged. Omit it to keep native capture size. |
 | Initial result | Normally `pending` with a request ID. |
 | Terminal result | `success` with `data.output_path`, `data.status`, `data.success`, and `data.diagnostic`; otherwise an error status and diagnostic. |
@@ -141,24 +141,24 @@ this same provider.
 Example text command:
 
 ```text
-capture.screenshot path="save/screenshots/validation/frame.png" view=scene_color
+render.screenshot path="save/screenshots/validation/frame.png" view=scene_color
 ```
 
-Use `view=engine_window` to capture the final presented engine client area,
-including the Editor/ImGui composite.
+Use `window.screenshot` to capture the final presented client area, including
+the Editor/ImGui composite. It has no `view` argument.
 
 For a small agent-review preview, set `max_dimension=512`. The image is
 area-downsampled in linear-light color after readback, without resizing the
 viewport or resetting path-trace accumulation:
 
 ```text
-capture.screenshot path="save/screenshots/validation/preview.png" view=scene_color max_dimension=512
+render.screenshot path="save/screenshots/validation/preview.png" view=scene_color max_dimension=512
 ```
 
 Example agent request:
 
 ```json
-{"op":"execute","command":"capture.screenshot","arguments":{"path":"save/screenshots/validation/frame.png","view":"scene_color"}}
+{"op":"execute","command":"render.screenshot","arguments":{"path":"save/screenshots/validation/frame.png","view":"scene_color"}}
 ```
 
 Poll the returned request ID until the terminal result. See [API reference](api.md)
@@ -172,7 +172,7 @@ white for visible and black for occluded, and `spot_shadow_depth` visualizes
 the sampled D32 spotlight map; `point_shadow_depth` visualizes the fixed
 3×2 point-shadow depth atlas.
 
-## `render.screen_space_ao_settings`
+## `render.screen_space_ao.configure`
 
 Schedules SSAO settings on the Game lane. Disabling the effect removes the AO
 estimate/filter passes and transients from the raster frame graph. During
@@ -190,10 +190,10 @@ path-tracing frames, SSAO remains ineffective regardless of this setting.
 | Result | `success` when settings are scheduled; `stats` reports effective state and sample count. |
 
 ```json
-{"op":"execute","command":"render.screen_space_ao_settings","arguments":{"enabled":true,"radius":0.65,"bias":0.025,"strength":1.0,"quality":"medium"}}
+{"op":"execute","command":"render.screen_space_ao.configure","arguments":{"enabled":true,"radius":0.65,"bias":0.025,"strength":1.0,"quality":"medium"}}
 ```
 
-## `render.temporal_aa_settings`
+## `render.temporal_aa.configure`
 
 Set raster temporal anti-aliasing. The default history weight is 0.9; lower it
 to favor the current frame and recover faster from motion/disocclusion. Path
@@ -209,27 +209,27 @@ Active raster guides and AO remain accounted when TAA is disabled; inactive
 history targets are excluded from these active-feature totals.
 
 ```json
-{"op":"execute","command":"render.temporal_aa_settings","arguments":{"enabled":true,"history_weight":0.9}}
+{"op":"execute","command":"render.temporal_aa.configure","arguments":{"enabled":true,"history_weight":0.9}}
 ```
 
-## `render.height_fog_settings`
+## `render.height_fog.configure`
 
 Schedule copied fog settings at the next frame boundary. Height is world +Y.
 Density and falloff are inverse world units. `affect_sky` opts into integrating
 sky rays to `max_distance`; by default sky is unchanged. Color is scene linear.
 Disabled fog or zero density bypasses the graph pass. Full path tracing ignores
 fog. `stats` reports requested/effective state and `pass.height_fog` metrics;
-`capture.screenshot` accepts `fog_transmittance` (white means no attenuation).
+`render.screenshot` accepts `fog_transmittance` (white means no attenuation).
 
 All fields are required and finite. Density and falloff are in `[0, 100]`,
 reference height in `[-1000000, 1000000]`, max distance in `[0.001, 1000000]`,
 and color components in `[0, 65504]`.
 
 ```json
-{"op":"execute","command":"render.height_fog_settings","arguments":{"enabled":true,"affect_sky":false,"density":0.04,"reference_height":1.5,"height_falloff":0.12,"max_distance":120,"red":0.45,"green":0.55,"blue":0.65}}
+{"op":"execute","command":"render.height_fog.configure","arguments":{"enabled":true,"affect_sky":false,"density":0.04,"reference_height":1.5,"height_falloff":0.12,"max_distance":120,"red":0.45,"green":0.55,"blue":0.65}}
 ```
 
-## `capture.glfw_window`
+## `window.screenshot`
 
 Captures the complete client area of the active GLFW window, including the
 rendered frame and ImGui overlay, then exports it as a PNG. This is useful for
@@ -238,7 +238,7 @@ render target.
 
 | Property | Value |
 |---|---|
-| Provider | `RuntimeScreenshot` |
+| Provider | `RuntimeWindow` |
 | Execution lane | Game; capture completes at the presentation boundary. |
 | Allowed callers | Editor console, Agent, Lua, C++ callers |
 | `path` | Optional string. Explicit paths must end in `.png` and remain below `save/screenshots/validation/`. |
@@ -246,7 +246,7 @@ render target.
 | Result | `success` with `data.output_path` after the full GLFW client area is captured. |
 
 ```text
-capture.glfw_window path="save/screenshots/validation/audio-player.png"
+window.screenshot path="save/screenshots/validation/audio-player.png"
 ```
 
 ## `window.resize`
@@ -281,7 +281,7 @@ engine was launched with `--agent-port`; see
 {"op":"execute","command":"window.resize","arguments":{"width":1024,"height":768}}
 ```
 
-## `live2d.model_report`
+## `live2d.model.report`
 
 Reports the Live2D product the active host has loaded and the blend-mode
 distribution authored inside it. Registered by the Live2D viewer host through
@@ -322,7 +322,7 @@ so a run that silently fell back to the configured fixture cannot read as
 evidence about a different one.
 
 ```json
-{"op":"execute","command":"live2d.model_report"}
+{"op":"execute","command":"live2d.model.report"}
 ```
 
 ## `editor.panel.list`
@@ -392,7 +392,7 @@ also addressable by `asset_reference_viewer`.
 {"op":"execute","command":"editor.panel.focus","arguments":{"id":"asset_browser"}}
 ```
 
-## `gpu-stats`, `cpu-stats`, and `stats`
+## `stats.gpu`, `stats.cpu`, and `stats`
 
 These Runtime commands read the last fully completed render frame. They are
 available from the Editor console, Agent transport, Lua, and in-process C++
@@ -402,8 +402,8 @@ lines, and the command-specific values are in `data` under the stable
 `kimpeanut.profiler.v1` schema.
 
 ```text
-gpu-stats --json
-cpu-stats --json
+stats.gpu --json
+stats.cpu --json
 stats --json
 ```
 
@@ -421,14 +421,14 @@ command never reads a partially updated render profile.
 All three commands report the profile window itself under `summary_complete`,
 `summary_warmup_frames_completed`, and `summary_samples_collected`. Until the
 window completes, the percentile fields are a partial sample — that state is the
-signal, because the profiler writes no completion line to the log. `gpu-stats`
+signal, because the profiler writes no completion line to the log. `stats.gpu`
 carries the texture cost in bytes (`textures_source_bytes`,
-`textures_decoded_bytes`, `textures_resident_bytes`), and `cpu-stats` carries
+`textures_decoded_bytes`, `textures_resident_bytes`), and `stats.cpu` carries
 `graph_compile_ms`, which is a per-variant cost rather than a per-frame one, so
 neither belongs in a per-frame counter.
 
 ## Planned, not registered
 
-`engine.stats`, `render.reload_shaders`, and render debug-view commands are not
+`shutdown`, `version`, `render.reload_shaders`, and render debug-view commands are not
 predefined yet. They remain deliberately absent until their underlying services
 have stable ownership and safe execution boundaries.

@@ -1,6 +1,133 @@
 {
   "commands": [
     {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Activate an open editor panel",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_panel_commands.commands.h::EditorPanelFocus",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.panel.focus",
+      "provider": "EditorPanel",
+      "source": {
+        "line": 16,
+        "path": "engine/editor/ui/editor_panel_commands.commands.h"
+      },
+      "usage": "editor.panel.focus <id>"
+    },
+    {
+      "arguments": [],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "List editor panels and their current placement",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed"
+      ],
+      "id": "engine/editor/ui/editor_panel_commands.commands.h::EditorPanelList",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.panel.list",
+      "provider": "EditorPanel",
+      "source": {
+        "line": 6,
+        "path": "engine/editor/ui/editor_panel_commands.commands.h"
+      },
+      "usage": "editor.panel.list"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Open and activate an editor panel",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_panel_commands.commands.h::EditorPanelShow",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.panel.show",
+      "provider": "EditorPanel",
+      "source": {
+        "line": 11,
+        "path": "engine/editor/ui/editor_panel_commands.commands.h"
+      },
+      "usage": "editor.panel.show <id>"
+    },
+    {
       "arguments": [],
       "category": "Engine",
       "conditions": {
@@ -24,13 +151,13 @@
         "type": "object"
       },
       "module": "editor",
-      "name": "ui.sessions",
+      "name": "editor.ui.session.list",
       "provider": "Editor",
       "source": {
         "line": 7,
         "path": "engine/editor/ui/editor_ui_session_commands.commands.h"
       },
-      "usage": "ui.sessions"
+      "usage": "editor.ui.session.list"
     },
     {
       "arguments": [
@@ -89,16 +216,380 @@
         "type": "object"
       },
       "module": "editor",
-      "name": "ui.snapshot",
+      "name": "editor.ui.session.snapshot",
       "provider": "Editor",
       "source": {
         "line": 10,
         "path": "engine/editor/ui/editor_ui_session_commands.commands.h"
       },
-      "usage": "ui.snapshot [session_id] [view]"
+      "usage": "editor.ui.session.snapshot [session_id] [view]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "locked",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Set a dock lock by region ID or a floating-panel lock by panel ID",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::WorkspaceLock",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "locked": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "locked"
+        ],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.workspace.lock.set",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 26,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.workspace.lock.set <id> <locked>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "location",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Move a workspace panel to a dock or float it",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::WorkspaceMove",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "location": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "location"
+        ],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.workspace.panel.move",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 31,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.workspace.panel.move <id> <location>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "open",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Set a workspace panel's visibility",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::WorkspacePanel",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "open": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "open"
+        ],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.workspace.panel.set_visibility",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 21,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.workspace.panel.set_visibility <id> <open>"
+    },
+    {
+      "arguments": [],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Return current workspace splits, panels, and persistence file",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "LuaAllowed"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::WorkspaceQuery",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.workspace.query",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 6,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.workspace.query"
+    },
+    {
+      "arguments": [],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Restore default splits, panel placements, and visibility",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::WorkspaceReset",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.workspace.reset",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 41,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.workspace.reset"
+    },
+    {
+      "arguments": [],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Persist the current workspace layout",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::WorkspaceSave",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.workspace.save",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 36,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.workspace.save"
+    },
+    {
+      "arguments": [],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Open the Workspace Settings panel",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::WorkspaceSettings",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.workspace.settings.open",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 11,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.workspace.settings.open"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "fraction",
+          "required": true,
+          "type": "float"
+        }
+      ],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Set a workspace split ratio between 0 and 1",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::WorkspaceSplit",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "fraction": {
+            "type": "number",
+            "x-command-type": "float"
+          },
+          "id": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fraction"
+        ],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.workspace.split.set",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 16,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.workspace.split.set <id> <fraction>"
     }
   ],
-  "definition_hash": "016b80d6b4328c0a9f9d644c002dabf4885864805a2d928c158ae1d3a96d33ba",
+  "definition_hash": "a6eeccff670fc604f107fdf9c430c6785b974b94e11dfe469663b3aa7f467c02",
   "module": "editor",
   "schema_version": "2"
 }

@@ -130,7 +130,7 @@ def main() -> None:
             time.sleep(0.01)
 
     def capture(tag, view="scene_color"):
-        request = command("capture.screenshot", {
+        request = command("render.screenshot", {
             "view": view,
             "path": f"save/screenshots/validation/{args.prefix}-{tag}.png",
         })
@@ -151,7 +151,7 @@ def main() -> None:
     def pose(position, rotation=None, target=None):
         target = target or camera
         rotation = rotation or fixture["camera_rotation"]
-        command("actor.control", {
+        command("actor.transform.set", {
             "id": target["id"], "generation": target["generation"],
             **dict(zip(("local_position_x", "local_position_y", "local_position_z"), position)),
             **dict(zip(("local_pitch", "local_yaw", "local_roll"), rotation)),
@@ -161,11 +161,11 @@ def main() -> None:
     path_settings.update(enabled=False, hybrid_ray_query_shadows=True, sampling_policy="adaptive_camera_motion")
 
     def taa(enabled):
-        command("render.temporal_aa_settings", {
+        command("render.temporal_aa.configure", {
             "enabled": enabled, "history_weight": fixture["history_weight"]})
 
     def ao(enabled):
-        command("render.screen_space_ao_settings", {
+        command("render.screen_space_ao.configure", {
             "enabled": enabled, "radius": 0.65, "bias": 0.025,
             "strength": 1.0, "quality": "medium",
         })
@@ -190,7 +190,7 @@ def main() -> None:
         raise RuntimeError(f"Could not reach reference extent {width}x{height}: {viewport_size(stats())}")
 
     try:
-        command("render.path_trace_settings", path_settings)
+        command("render.path_tracing.configure", path_settings)
         taa(True)
         ao(True)
         pose(fixture["camera_position"])
@@ -240,7 +240,7 @@ def main() -> None:
             restored["temporal_aa_history_valid"])
         if ready["graphics_api"] == "vulkan":
             path_settings["enabled"] = True
-            command("render.path_trace_settings", path_settings)
+            command("render.path_tracing.configure", path_settings)
             pt = wait_frames(32)
             result["checks"]["pt_excludes_taa"] = pt["path_trace_active"] and not pt["temporal_aa_effective"] and pt["temporal_aa_jitter_uv_x"] == 0 and pt["temporal_aa_jitter_uv_y"] == 0
             before_samples = pt["path_trace_samples"]
@@ -251,7 +251,7 @@ def main() -> None:
             result["checks"]["taa_toggle_preserves_pt"] = pt_after["path_trace_samples"] >= before_samples
             result["stats"]["pt"] = pt_after
             path_settings["enabled"] = False
-            command("render.path_trace_settings", path_settings)
+            command("render.path_tracing.configure", path_settings)
         command("level.reload", {})
         reloaded = wait_frames(32)
         camera = actor(fixture["camera_actor"])
@@ -262,7 +262,7 @@ def main() -> None:
             from PIL import Image
             ao(False)
             path_settings["hybrid_ray_query_shadows"] = False
-            command("render.path_trace_settings", path_settings)
+            command("render.path_tracing.configure", path_settings)
             pose(fixture["camera_position"])
             native_extent = (fixture["viewport"]["width"], fixture["viewport"]["height"])
             resize_viewport(*native_extent)
@@ -306,7 +306,7 @@ def main() -> None:
             resize_viewport(*native_extent)
             pose(fixture["camera_position"])
             path_settings["hybrid_ray_query_shadows"] = True
-            command("render.path_trace_settings", path_settings)
+            command("render.path_tracing.configure", path_settings)
             ao(True)
         taa(True)
         result["stats"]["final"] = wait_frames(32)

@@ -1,6 +1,6 @@
 # C9 — Offline Command Catalog Contract
 
-- Status: implementation in progress; authorized by the user on 2026-11-28.
+- Status: implemented; scoped verification passed 2026-11-29; originally authorized 2026-11-28.
 - Owner: Runtime Command metadata; providers own handlers; MCP owns adaptation.
 - Parent: [command roadmap](../../docs/command/TODO.md#c9--macro-declared-commands-and-offline-catalog).
 - Design authority: [C9 plan](../../docs/command/.plan/C9.md).
@@ -22,7 +22,9 @@ The same declaration model supplies Runtime descriptors and MCP discovery/schema
 - No Runtime dependency on MCP, Editor, feature handlers, Clang or GPU APIs.
 - Distinguish static definitions, build inclusion, conditional registration and
   live readiness; record dynamic/unresolved coverage explicitly.
-- Migration does not rename commands or silently change schemas, policy or lanes.
+- Initial metadata migration preserves names, schemas, policy and lanes. The
+  later [authorized naming/ownership migration](command-naming-ownership.md)
+  supersedes the name-preservation constraint and documents the capture split.
 - Offline discovery works without an executable, socket or registry construction.
 - No full reflection system, dynamic script inference, hot native-code reload or
   implementation of the earlier C8 Lua-registration proposal.
@@ -33,10 +35,10 @@ The C9.1--C9.7 stages live in the plan. Do not duplicate their execution ledger.
 
 - [x] Restricted grammar, deterministic parser/exporters and unsupported-input diagnostics implemented.
 - [x] Generated bindings compile for Runtime, Signal Lab, TTS and Live2D providers.
-- [ ] Current native registrations migrated with accounted coverage; audit still finds legacy providers.
+- [x] Current native registrations migrated with accounted coverage; audit has no unresolved native sites.
 - [x] MCP offline resource/search/describe use generated metadata; live commands remain live.
 - [x] Incremental CMake generation, checked-in JSON freshness and compiled identity query implemented.
-- [ ] Focused native metadata contract tests and remaining provider migration/validation complete.
+- [x] Focused native metadata contract tests and remaining provider migration/validation complete.
 
 ## Validation and risks
 

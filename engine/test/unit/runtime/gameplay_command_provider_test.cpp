@@ -98,7 +98,7 @@ namespace kpengine::runtime
         ASSERT_EQ(commands.status, command::CommandStatus::Success);
         EXPECT_NE(commands.message.find("actor.list"), std::string::npos);
         EXPECT_NE(commands.message.find("actor.query"), std::string::npos);
-        EXPECT_NE(commands.message.find("actor.control"), std::string::npos);
+        EXPECT_NE(commands.message.find("actor.transform.set"), std::string::npos);
 
         const command::CommandResult help = registry.Execute(
             {"help", {{"name", std::string{"actor.list"}}}},
@@ -171,7 +171,7 @@ namespace kpengine::runtime
         EXPECT_DOUBLE_EQ(*GetFloat(result.data, "root.local.position.x"), 1.0);
 
         const command::CommandResult unauthorized = registry.Execute(
-            {"actor.control", {{"id", static_cast<uint64_t>(handle.id)},
+            {"actor.transform.set", {{"id", static_cast<uint64_t>(handle.id)},
                                 {"generation", static_cast<uint64_t>(handle.generation)},
                                 {"local_position_x", 10.0}, {"local_position_y", 20.0},
                                 {"local_position_z", 30.0}, {"local_pitch", 11.0},
@@ -182,7 +182,7 @@ namespace kpengine::runtime
 
         const command::CommandResult invalid = ExecuteAndPump(
             registry,
-            {"actor.control", {{"id", static_cast<uint64_t>(handle.id)},
+            {"actor.transform.set", {{"id", static_cast<uint64_t>(handle.id)},
                                {"generation", static_cast<uint64_t>(handle.generation)},
                                {"local_position_x", std::numeric_limits<double>::max()},
                                {"local_position_y", 20.0}, {"local_position_z", 30.0},
@@ -194,7 +194,7 @@ namespace kpengine::runtime
 
         result = ExecuteAndPump(
             registry,
-            {"actor.control", {{"id", static_cast<uint64_t>(handle.id)},
+            {"actor.transform.set", {{"id", static_cast<uint64_t>(handle.id)},
                                {"generation", static_cast<uint64_t>(handle.generation)},
                                {"local_position_x", 10.0}, {"local_position_y", 20.0},
                                {"local_position_z", 30.0}, {"local_pitch", 11.0},
@@ -238,7 +238,7 @@ namespace kpengine::runtime
 
         const command::CommandResult result = ExecuteAndPump(
             registry,
-            {"actor.control", {{"id", static_cast<uint64_t>(handle.id)},
+            {"actor.transform.set", {{"id", static_cast<uint64_t>(handle.id)},
                                {"generation", static_cast<uint64_t>(handle.generation)},
                                {"local_position_x", 12.0}, {"local_position_y", 24.0},
                                {"local_position_z", 36.0}, {"local_pitch", 20.0},

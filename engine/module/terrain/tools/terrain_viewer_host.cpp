@@ -1,3 +1,4 @@
+#include "terrain_commands.commands.h"
 #include "tools/terrain_viewer_host.h"
 
 #include <algorithm>
@@ -660,16 +661,8 @@ namespace kpengine::terrain
         runtime::command::CommandRegistry &registry, std::string &diagnostic)
     {
         using namespace runtime::command;
-        CommandDesc regenerate{
-            "terrain.regenerate", "TerrainViewer",
-            "Generate and publish a seeded 256x256 terrain preview",
-            CommandCategory::Gameplay,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState,
-            {{CommandArgumentDesc{"seed", CommandValueType::UnsignedInteger, true, {}, {}},
-              CommandArgumentDesc{"lattice_size", CommandValueType::UnsignedInteger, true, {}, {}},
-              CommandArgumentDesc{"octaves", CommandValueType::UnsignedInteger, true, {}, {}},
-              CommandArgumentDesc{"persistence", CommandValueType::Float, true, {}, {}},
-              CommandArgumentDesc{"lacunarity", CommandValueType::Float, true, {}, {}}}},
+        CommandDesc regenerate =
+            runtime::command::generated::engine_module_terrain_tools_terrain_commands_commands::Bind_TerrainRegenerate(
             [this](const CommandCall &call, const CommandContext &context)
             {
                 const auto seed = std::get<std::uint64_t>(call.arguments.at("seed"));
@@ -685,7 +678,7 @@ namespace kpengine::terrain
                     {{"seed", seed}, {"lattice_size", lattice_size},
                      {"octaves", octaves}, {"persistence", persistence},
                      {"lacunarity", lacunarity}}};
-            }, CommandThread::Game};
+            });
         auto regenerate_registration = registry.Register(std::move(regenerate));
         if (!regenerate_registration.IsSuccess())
         {
@@ -694,18 +687,14 @@ namespace kpengine::terrain
         }
         command_registrations_.push_back(std::move(regenerate_registration.registration));
 
-        CommandDesc cancel{
-            "terrain.cancel", "TerrainViewer",
-            "Cancel in-flight Terrain generation while retaining the last committed preview",
-            CommandCategory::Gameplay,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState,
-            {},
+        CommandDesc cancel =
+            runtime::command::generated::engine_module_terrain_tools_terrain_commands_commands::Bind_TerrainCancel(
             [this](const CommandCall &, const CommandContext &context)
             {
                 RequestCancel();
                 return CommandResult{CommandStatus::Success,
                     "Terrain cancellation queued", context.request_id, {}};
-            }, CommandThread::Game};
+            });
         auto cancel_registration = registry.Register(std::move(cancel));
         if (!cancel_registration.IsSuccess())
         {
@@ -715,13 +704,8 @@ namespace kpengine::terrain
         }
         command_registrations_.push_back(std::move(cancel_registration.registration));
 
-        CommandDesc execution_control{
-            "terrain.execution_control", "TerrainViewer",
-            "Pause, step, or resume Terrain DAG evaluation at node boundaries",
-            CommandCategory::Gameplay,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState,
-            {{CommandArgumentDesc{"action", CommandValueType::Enum, true, {},
-                                  {"pause", "step", "resume"}}}},
+        CommandDesc execution_control =
+            runtime::command::generated::engine_module_terrain_tools_terrain_commands_commands::Bind_TerrainExecution(
             [this](const CommandCall &call, const CommandContext &context)
             {
                 const std::string &action = std::get<std::string>(call.arguments.at("action"));
@@ -730,7 +714,7 @@ namespace kpengine::terrain
                 return CommandResult{CommandStatus::Success,
                     "Terrain execution control queued: " + action, context.request_id,
                     {{"action", action}}};
-            }, CommandThread::Game};
+            });
         auto execution_control_registration = registry.Register(std::move(execution_control));
         if (!execution_control_registration.IsSuccess())
         {
@@ -741,18 +725,14 @@ namespace kpengine::terrain
         command_registrations_.push_back(
             std::move(execution_control_registration.registration));
 
-        CommandDesc hydraulic_comparison{
-            "terrain.run_hydraulic_comparison", "TerrainViewer",
-            "Run the CPU hydraulic erosion node on the current terrain preview",
-            CommandCategory::Gameplay,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState,
-            {},
+        CommandDesc hydraulic_comparison =
+            runtime::command::generated::engine_module_terrain_tools_terrain_commands_commands::Bind_TerrainHydraulicCompare(
             [this](const CommandCall &, const CommandContext &context)
             {
                 RequestHydraulicComparison();
                 return CommandResult{CommandStatus::Success,
                     "Hydraulic terrain comparison queued", context.request_id, {}};
-            }, CommandThread::Game};
+            });
         auto hydraulic_comparison_registration =
             registry.Register(std::move(hydraulic_comparison));
         if (!hydraulic_comparison_registration.IsSuccess())
@@ -764,18 +744,14 @@ namespace kpengine::terrain
         command_registrations_.push_back(
             std::move(hydraulic_comparison_registration.registration));
 
-        CommandDesc preview_status{
-            "terrain.preview_status", "TerrainViewer",
-            "Read the current terrain generation and preview status",
-            CommandCategory::Gameplay,
-            CommandFlags::AgentAllowed,
-            {},
+        CommandDesc preview_status =
+            runtime::command::generated::engine_module_terrain_tools_terrain_commands_commands::Bind_TerrainPreviewStatus(
             [this](const CommandCall &, const CommandContext &context)
             {
                 return CommandResult{CommandStatus::Success, generation_status_,
                     context.request_id, {{"status", generation_status_},
                                          {"revision", revision_}}};
-            }, CommandThread::Game};
+            });
         auto preview_status_registration = registry.Register(std::move(preview_status));
         if (!preview_status_registration.IsSuccess())
         {
@@ -786,12 +762,8 @@ namespace kpengine::terrain
         command_registrations_.push_back(
             std::move(preview_status_registration.registration));
 
-        CommandDesc bake{
-            "terrain.bake", "TerrainViewer",
-            "Bake the last committed Terrain preview to native model and material assets",
-            CommandCategory::Gameplay,
-            CommandFlags::AgentAllowed | CommandFlags::MutatesState,
-            {},
+        CommandDesc bake =
+            runtime::command::generated::engine_module_terrain_tools_terrain_commands_commands::Bind_TerrainBake(
             [this](const CommandCall &, const CommandContext &context)
             {
                 if (!context.complete)
@@ -808,7 +780,7 @@ namespace kpengine::terrain
                 return CommandResult{CommandStatus::Pending,
                     "Terrain native bake started", context.request_id,
                     {{"status", std::string{"pending"}}}};
-            }, CommandThread::Game};
+            });
         auto bake_registration = registry.Register(std::move(bake));
         if (!bake_registration.IsSuccess())
         {

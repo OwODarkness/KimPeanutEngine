@@ -33,7 +33,7 @@ Run the live Engine with `--agent-port 37373`, then issue the Runtime command
 through the loopback JSON-lines endpoint:
 
 ```json
-{"op":"execute","command":"capture.screenshot","arguments":{"path":"save/screenshots/validation/render-debug.png","view":"scene_color"}}
+{"op":"execute","command":"render.screenshot","arguments":{"path":"save/screenshots/validation/render-debug.png","view":"scene_color"}}
 ```
 
 To capture the complete presented engine window, including Editor UI, use

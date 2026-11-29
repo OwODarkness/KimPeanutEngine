@@ -27,22 +27,32 @@ namespace kpengine::live2d::editor
         }
 
         runtime::command::CommandRegistrationResult screenshot =
-            runtime::RegisterScreenshotCommands(registry,
-                                                std::move(sources.screenshot_service));
+            render::RegisterRenderScreenshotCommand(
+                registry, runtime::MakeRenderScreenshotSubmit(sources.screenshot_service));
         if (!screenshot.IsSuccess())
         {
             diagnostic = screenshot.diagnostic;
             return false;
         }
 
+        auto window_screenshot = runtime::RegisterWindowScreenshotCommand(
+            registry, runtime::MakeWindowScreenshotSubmit(std::move(sources.screenshot_service)));
+        if (!window_screenshot.IsSuccess())
+        {
+            diagnostic = window_screenshot.diagnostic;
+            return false;
+        }
+
         model_report_registration_ = std::move(model_report.registration);
         screenshot_registration_ = std::move(screenshot.registration);
+        window_screenshot_registration_ = std::move(window_screenshot.registration);
         return true;
     }
 
     void Live2DViewerCommandBridge::Reset() noexcept
     {
         screenshot_registration_ = {};
+        window_screenshot_registration_ = {};
         model_report_registration_ = {};
     }
 }

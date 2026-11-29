@@ -35,7 +35,7 @@ receive the terminal completion. Disconnecting a client does not cancel work
 already accepted by the registry. Engine joins the worker before Runtime clears
 the registry.
 
-For render debugging: discover commands, execute `capture.screenshot` with a
+For render debugging: discover commands, execute `render.screenshot` with a
 path below `save/screenshots/validation/`, poll its request ID, then inspect
 the returned `data.output_path` PNG. Lua remains a future in-process developer
 workflow, not the external transport. See [lifecycle](lifecycle.md) and
