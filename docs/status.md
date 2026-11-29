@@ -1,12 +1,26 @@
 # Project Status
 
+
+- **Render graph RG3.5 (2026-11-29; scoped correctness verified)** — Explicit
+  renderer roots and typed feature fragments replace the shared monolith. Asset
+  captures immutable source closures; inspection retains leaf/binding provenance.
+  98 affected cases have passing evidence, including 1,024 access variants;
+  Debug Vulkan/OpenGL and PT failure/recovery passed. An SSAO/TAA source-only
+  trial added a measured instance with the executable unchanged. Edits activate
+  at startup; RG3.6's agent loop and RG4 live publication remain open. →
+  [usage](render/render_graph/declarations.md),
+  [review](render/render_graph/.review/RG3.5.md),
+  [evidence](../.spec/journal/2026-11-29-render-graph-rg3.5.md)
+
 - **Render graph RG3 (2026-11-29; production migration verified)** — The required
   external asset now composes raster, hybrid, PT, histories and diagnostics;
   the former C++ topology and dispatch switch are removed. All 1,024 condition
   variants retain native access semantics. 136 affected cases have passing
   evidence, with Debug Vulkan/OpenGL rendering and PT failure/recovery. A source-
   only restart added an observed SSAO instance and changed a TAA parameter with
-  the engine executable unchanged. RG4 live publication remains open. →
+  the engine executable unchanged. Modular authoring and a warm focused test loop
+  are now planned in [RG3.5](render/render_graph/.plan/RG3.5.md) and
+  [RG3.6](render/render_graph/.plan/RG3.6.md); RG4 live publication remains open. →
   [checkpoint](render/render_graph/.review/RG3.md),
   [evidence](../.spec/journal/2026-11-29-render-graph-rg3.md)
 

@@ -1,4 +1,5 @@
 #include "pipeline_compiler.h"
+#include "pipeline_composition.h"
 
 #include <algorithm>
 #include <cmath>
@@ -300,6 +301,20 @@ namespace kpengine::render
                 result_->resources[id] = handle; return handle;
             }
 
+            Json BindingOrigin(const std::string &pointer) const
+            {
+                Json result{{"file", document_.source}, {"pointer", pointer}, {"instantiation_chain", ""}};
+                size_t longest = 0;
+                for (const auto &[prefix, origin] : document_.source_map)
+                    if ((pointer == prefix || pointer.starts_with(prefix + "/")) && prefix.size() >= longest)
+                    {
+                        longest = prefix.size();
+                        result = {{"file", origin.source}, {"pointer", origin.pointer + pointer.substr(prefix.size())},
+                            {"instantiation_chain", origin.instantiation_chain}};
+                    }
+                return result;
+            }
+
             void DeclarePasses()
             {
                 for (size_t i = 0; i < document_.passes.size(); ++i)
@@ -313,7 +328,22 @@ namespace kpengine::render
                     desc.observation.tags = contract.tags;
                     desc.observation.metrics = contract.metrics;
                     desc.observation.condition_expression = PredicateJson(pass.when).dump();
-                    desc.observation.source_file = document_.source; desc.observation.source_pointer = pass.pointer;
+                    desc.observation.source_file = pass.source.empty() ? document_.source : pass.source;
+                    desc.observation.source_pointer = pass.source_pointer.empty() ? pass.pointer : pass.source_pointer;
+                    desc.observation.instantiation_chain = pass.instantiation_chain;
+                    desc.observation.source_revision = artifact_->bundle && artifact_->bundle->documents.contains(desc.observation.source_file)
+                        ? artifact_->bundle->documents.at(desc.observation.source_file)->source_revision : document_.source_revision;
+                    desc.observation.bundle_revision = artifact_->bundle ? artifact_->bundle->revision : document_.source_revision;
+                    desc.observation.renderer_context_id = environment_.renderer_context_id;
+                    desc.observation.selected_root = environment_.selected_root.empty() ? document_.source : environment_.selected_root;
+                    desc.observation.selection_provenance = environment_.selection_provenance;
+                    Json provenance = Json::object();
+                    for (const auto &[name, input] : pass.inputs) provenance["inputs"][name] = BindingOrigin(input.pointer);
+                    for (const auto &[name, output] : pass.outputs)
+                        provenance["outputs"][name] = {{"declaration", BindingOrigin(output.pointer)}, {"target", BindingOrigin(output.pointer + "/resource")}};
+                    for (const auto &[name, unused] : pass.parameters)
+                    { (void)unused; provenance["parameters"][name] = BindingOrigin(pass.pointer + "/parameters/" + name); }
+                    desc.observation.binding_provenance = provenance.dump();
                     Json parameters = Json::object(); for (const auto &[name, value] : result_->instances[i].bindings.parameters) parameters[name] = ParameterJson(value);
                     desc.observation.configuration_hash = data::PipelineContentHash(parameters.dump());
                     refs_.push_back(graph_.AddPass(std::move(desc)));
@@ -357,8 +387,17 @@ namespace kpengine::render
                         const auto root = ReferenceRoot(output.resource, output.pointer + "/resource");
                         const auto key = std::visit([](const auto &value) { return std::make_pair(static_cast<uint32_t>(RenderGraphResourceHandle{value}.index()), value.resource); }, root);
                         if (!descriptions_.at(key).writable) Fail(output.pointer + "/resource", "provider is read-only", "provider_access");
-                        if (output.predecessor) ReferenceRoot(*output.predecessor, output.pointer + "/predecessor");
-                        if (output.predecessor_input) ValidateInput(*output.predecessor_input, nullptr);
+                        const auto check_predecessor = [&](const auto &self, const data::PipelineInputDeclaration &input) -> void {
+                            if (ReferenceRoot(input.source, input.pointer) != root)
+                                Fail(input.pointer, "predecessor belongs to another resource", "lineage");
+                            if (input.fallback && ReferenceRoot(*input.fallback, input.pointer + "/fallback") != root)
+                                Fail(input.pointer + "/fallback", "predecessor fallback belongs to another resource", "lineage");
+                            if (input.fallback_input) self(self, *input.fallback_input);
+                        };
+                        if (output.predecessor) check_predecessor(check_predecessor,
+                            data::PipelineInputDeclaration{*output.predecessor, {}, output.pointer + "/predecessor"});
+                        if (output.predecessor_input)
+                        { ValidateInput(*output.predecessor_input, nullptr); check_predecessor(check_predecessor, *output.predecessor_input); }
                     }
                     for (size_t i = 0; i < pass.depends_on.size(); ++i)
                         if (!indices_.contains(pass.depends_on[i])) Fail(pass.pointer + "/depends_on/" + std::to_string(i), "unknown dependency", "reference");
@@ -374,7 +413,7 @@ namespace kpengine::render
 
             void ValidateInput(const data::PipelineInputDeclaration &input, const PipelinePortContract *port)
             {
-                Evaluate(input.when);
+                Evaluate(input.when); Evaluate(input.availability);
                 const auto root = ReferenceRoot(input.source, input.pointer);
                 if (port) CheckPort(root, *port, input.pointer);
                 if (input.fallback)
@@ -440,6 +479,12 @@ namespace kpengine::render
             {
                 const auto dot = input.source.find('.');
                 const auto source = indices_.find(input.source.substr(0, dot));
+                if (!Evaluate(input.when) || !Evaluate(input.availability))
+                {
+                    if (input.fallback) return Resolve(*input.fallback, input.pointer + "/fallback");
+                    if (input.fallback_input) return ResolveInput(*input.fallback_input);
+                    Fail(input.pointer, "selected public output has no active branch or fallback", "reference");
+                }
                 if (!input.source.starts_with('$') && source != indices_.end() && !enabled_[source->second] && input.fallback)
                     return Resolve(*input.fallback, input.pointer + "/fallback");
                 if (!input.source.starts_with('$') && source != indices_.end() && !enabled_[source->second] && input.fallback_input)
@@ -579,9 +624,29 @@ namespace kpengine::render
         const NativePipelinePassCatalog &catalog, const PipelineCompileEnvironment &environment)
     {
         if (!artifact || !artifact->document) return {{}, {{"", "", "artifact", "prepared pipeline artifact is missing"}}};
-        const auto source = artifact->document->source;
-        try { return {Lowering(std::move(artifact), catalog, environment).Run(), {}}; }
-        catch (const Invalid &error) { return {{}, {{source, error.pointer, error.code, error.message}}}; }
+        auto selected_environment = environment;
+        for (const auto &[name, value] : artifact->document->feature_overrides)
+        {
+            if (!selected_environment.features.contains(name)) return {{}, {{artifact->document->source, "/features/" + name, "condition", "unknown root feature override"}}};
+            selected_environment.features[name] = value && selected_environment.features.at(name);
+        }
+        const auto composed = ComposePipelineArtifact(std::move(artifact), catalog);
+        if (!composed) return {{}, composed.diagnostics};
+        const auto &document = *composed.artifact->document;
+        try { return {Lowering(composed.artifact, catalog, selected_environment).Run(), {}}; }
+        catch (const Invalid &error)
+        {
+            data::PipelineDiagnostic diagnostic{document.source, error.pointer, error.code, error.message};
+            size_t longest = 0;
+            for (const auto &[prefix, origin] : document.source_map)
+                if ((error.pointer == prefix || error.pointer.starts_with(prefix + "/")) && prefix.size() >= longest)
+                {
+                    longest = prefix.size(); diagnostic.source = origin.source;
+                    diagnostic.pointer = origin.pointer + error.pointer.substr(prefix.size());
+                    diagnostic.message = error.message + (origin.instantiation_chain.empty() ? "" : "\n  instantiated from " + origin.instantiation_chain);
+                }
+            return {{}, {std::move(diagnostic)}};
+        }
     }
 
     bool CompiledPipeline::Instantiate(std::string &diagnostic)

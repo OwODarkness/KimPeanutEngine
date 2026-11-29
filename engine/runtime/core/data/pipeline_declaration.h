@@ -50,6 +50,7 @@ namespace kpengine::data
         std::string pointer;
         std::shared_ptr<const PipelineInputDeclaration> fallback_input;
         PipelinePredicate when;
+        PipelinePredicate availability;
     };
 
     struct PipelineOutputDeclaration
@@ -78,6 +79,37 @@ namespace kpengine::data
         std::vector<std::string> depends_on;
         std::string pointer;
         std::vector<PipelinePassDependency> conditional_dependencies;
+        std::map<std::string, std::string> parameter_forwards;
+        std::string source, source_pointer, instantiation_chain;
+    };
+
+    struct PipelineInterfacePort
+    {
+        PipelineResourceKind kind = PipelineResourceKind::Texture;
+        bool optional = false;
+        std::string pointer;
+    };
+
+    struct PipelinePublicParameter
+    {
+        std::string type, pointer;
+        std::optional<PipelineParameter> default_value;
+        std::optional<double> minimum, maximum;
+    };
+
+    struct PipelineComponent
+    {
+        std::string id, asset, pointer;
+        PipelinePredicate when;
+        std::map<std::string, PipelineInputDeclaration> inputs;
+        std::map<std::string, std::string> targets;
+        std::map<std::string, PipelineParameter> parameters;
+        std::map<std::string, std::string> parameter_forwards;
+    };
+
+    struct PipelineSourceLocation
+    {
+        std::string source, pointer, instantiation_chain;
     };
 
     struct PipelineDependencyDeclaration
@@ -95,6 +127,13 @@ namespace kpengine::data
         std::vector<PipelinePassDeclaration> passes;
         std::map<std::string, PipelineInputDeclaration> exports;
         std::map<std::string, PipelineDependencyDeclaration> dependencies;
+        std::string kind = "root";
+        std::map<std::string, bool> feature_overrides;
+        std::string source_revision;
+        std::map<std::string, PipelineInterfacePort> public_inputs, public_targets, public_outputs;
+        std::map<std::string, PipelinePublicParameter> public_parameters;
+        std::vector<PipelineComponent> components;
+        std::map<std::string, PipelineSourceLocation> source_map;
     };
 
     struct PipelineParseResult
@@ -117,6 +156,16 @@ namespace kpengine::data
         std::shared_ptr<const PipelineDocument> document;
         std::string definition_hash;
         std::vector<PipelineDependencyRevision> dependencies;
+        std::shared_ptr<const struct PipelineSourceBundle> bundle;
+    };
+
+    struct PipelineSourceBundle
+    {
+        std::string root;
+        std::map<std::string, std::shared_ptr<const PipelineDocument>> documents;
+        // (document identity, component ID) -> canonical child identity.
+        std::map<std::pair<std::string, std::string>, std::string> component_sources;
+        std::string revision;
     };
 
     inline constexpr size_t kMaxPipelineSourceBytes = 1024 * 1024;

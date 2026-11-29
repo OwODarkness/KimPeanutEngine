@@ -1,7 +1,8 @@
 # RG3 — External pipeline declarations
 
 - Status: production authority migration implemented and scoped checks passed;
-  precise edge witnesses/content ABI provenance and RG4 activation remain open.
+  RG3.6 authoring tools, precise edge witnesses/content ABI provenance and RG4
+  activation remain open.
 - Authority: [RG3](../../docs/render/render_graph/.plan/RG3.md).
 - Evidence: [journal](../journal/2026-11-29-render-graph-rg3.md).
 
@@ -62,3 +63,27 @@ source decoding stays Data and startup loading stays Asset/Resource. Reuse the
 executor and GPU target/history owners. The frame adapter only supplies physical
 providers and native callbacks; it must not reconstruct edges or choose ports.
 Cache validated variants on first use rather than compiling every frame.
+
+## Agent authoring extension (RG3.5 verified, 2026-11-29)
+
+The user identified the shared monolithic source/restart cycle as too expensive
+for local agent edits. Preserve accepted production migration evidence while
+extending the authoring contract through [RG3.5](../../docs/render/render_graph/.plan/RG3.5.md)
+and [RG3.6](../../docs/render/render_graph/.plan/RG3.6.md). These are the authorities
+for selection/schema/bundle and agent discovery/validation/recipe details.
+
+- [x] Application/renderer/test contexts select roots explicitly; an invalid
+  explicit selection does not silently use a default.
+- [x] Feature-owned typed fragments compose into one resolved graph, with native
+  access/history/provider constraints and exact source/instantiation provenance.
+- [ ] A local edit leaves unrelated roots/sources unchanged and identifies its
+  actual affected consumer closure through an offline index.
+- [ ] Unchanged revisions reuse evidence; required full checks run on bounded
+  immutable snapshots and finish before the candidate is used.
+- [ ] Focused recipes plus RG4 support a warm no-rebuild/no-restart test loop with
+  candidate-tagged measurements/images and safe restoration.
+
+RG3.5 implements the selection/composition/source-bundle boundary with
+[scoped evidence](../journal/2026-11-29-render-graph-rg3.5.md). Source edits still
+activate at startup. Indexing/recipes and running-process publication remain
+RG3.6/RG4 work; existing GPU/history/Asset ownership remains authoritative.

@@ -1,0 +1,85 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "deferred_lighting",
+  "interface": {
+    "inputs": {
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      },
+      "ao": {
+        "kind": "texture"
+      },
+      "tlas": {
+        "kind": "acceleration_structure"
+      }
+    },
+    "targets": {
+      "hdr": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "hdr": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "deferred_lighting",
+      "type": "render.deferred_lighting",
+      "type_version": 1,
+      "when": {
+        "not": {
+          "feature": "path_trace"
+        }
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "directional": "$inputs.directional",
+        "spot": "$inputs.spot",
+        "point": "$inputs.point",
+        "ao": {
+          "source": "$inputs.ao",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        },
+        "tlas": {
+          "source": "$inputs.tlas",
+          "when": {
+            "feature": "ray_query_shadow"
+          }
+        }
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$targets.hdr",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "hdr": "deferred_lighting.hdr"
+  }
+}

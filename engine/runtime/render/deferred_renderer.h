@@ -52,6 +52,8 @@ namespace kpengine::render
         const PreparedRenderAssetCatalog &prepared_assets;
         bool ray_tracing_enabled = true;
         bool path_tracing_enabled = true;
+        asset::AssetID selected_pipeline;
+        uint64_t renderer_context_id = 0;
     };
 
     struct DeferredRendererInitResult
@@ -168,6 +170,8 @@ namespace kpengine::render
         std::array<std::optional<CompiledRenderFramePlan>, kRenderFrameVariantCount> frame_plans_;
         NativePipelinePassCatalog pass_catalog_;
         std::shared_ptr<const data::PipelineArtifact> pipeline_artifact_;
+        asset::AssetID selected_pipeline_;
+        uint64_t renderer_context_id_ = 0;
         const CompiledRenderFramePlan *active_frame_plan_ = nullptr;
         const CompiledRenderFramePlan *presentation_plan_ = nullptr;
         const std::vector<Light> *active_lights_ = nullptr;

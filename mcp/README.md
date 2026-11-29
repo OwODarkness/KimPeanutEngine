@@ -157,3 +157,21 @@ and unavailable future authoring capabilities. GPU results identify their origin
 CPU frame, graph generation and submission; null plus availability is not zero.
 New pass instances and declared custom metrics appear through the same catalog.
 See [RG2 interface and limits](../docs/render/render_graph/.plan/RG2.md#implemented-interface--2026-11-29).
+
+
+### Selected modular render pipelines (RG3.5)
+
+Scene3d defaults to `pipeline/scene3d.renderpipeline`. Select an explicit root with
+`launch_engine(..., extra_args=["--render-pipeline", "pipeline/raster.renderpipeline"])`
+or `pipeline/path_tracing.renderpipeline`. Use Debug with Vulkan validation for
+correctness, and a rebuilt RelWithDebInfo executable for performance/showing the
+engine. Invalid selections fail; they do not fall back to the packaged default.
+
+Run `KimPeanutPipeline` offline against the selected source before startup; see
+[declaration usage](../docs/render/render_graph/declarations.md). The CPU report
+contains the immutable source manifest. The existing canonical
+`render.graph.snapshot` command exposes qualified instance IDs, leaf source
+pointers/revisions, instantiation chains, connection/parameter origins, selected
+root and renderer context. Metrics follow new fragment instances automatically.
+No new native command or generated command-catalog entry is needed for these
+fields. RG3.5 activates edits on startup; live candidate activation remains RG4.

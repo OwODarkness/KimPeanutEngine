@@ -15,4 +15,7 @@ namespace kpengine::resource
     PipelinePreparationResult PreparePipelineArtifact(
         std::shared_ptr<const data::PipelineDocument> document,
         std::vector<data::PipelineDependencyRevision> dependencies = {});
+    PipelinePreparationResult PreparePipelineBundle(
+        std::shared_ptr<const data::PipelineSourceBundle> bundle,
+        std::vector<data::PipelineDependencyRevision> dependencies = {});
 }

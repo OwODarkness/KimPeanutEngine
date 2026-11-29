@@ -46,6 +46,7 @@ render_scene.cpp
 render_profile.cpp
 render_graph/render_graph.cpp
 render_graph/pipeline_compiler.cpp
+render_graph/pipeline_composition.cpp
 passes/tone_map_pipeline_contract.cpp
 render_graph/render_graph_observation.cpp
 render_graph/render_graph_inspection.cpp

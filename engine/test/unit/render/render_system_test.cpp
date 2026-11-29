@@ -639,8 +639,7 @@ namespace
                            : normal_id)
                     : program_id;
         }
-        test::AddProductionPipeline(build);
-        if (pipeline) build.pipelines.back().artifact = std::move(pipeline);
+        test::AddProductionPipeline(build, std::move(pipeline));
         std::string diagnostic;
         auto catalog = render::PreparedRenderAssetCatalog::Create(std::move(build), diagnostic);
         return catalog ? std::make_shared<const render::PreparedRenderAssetCatalog>(std::move(*catalog))
@@ -980,7 +979,7 @@ TEST(RenderSystemLifecycleTest, DebugViewConsumersCanReleaseWithoutCancellingEac
 
 TEST(RenderSystemLifecycleTest, PresentsDeclaredTransientExportOnlyDuringItsLease)
 {
-    auto source = test::LoadProductionPipeline()->document->canonical_source;
+    auto source = test::LoadLegacyProductionPipeline()->document->canonical_source;
     const std::string before = "$imports.color", after = "$resources.presentation";
     for (size_t position = 0; (position = source.find(before, position)) != std::string::npos; position += after.size())
         source.replace(position, before.size(), after);
@@ -1294,7 +1293,7 @@ TEST(DeferredRendererTest, OwnsTargetLifetimeAndCleanupIsIdempotent)
     render::RenderResourceResolver resolver(backend, *prepared_assets);
     render::DeferredRenderer renderer;
 
-    ASSERT_TRUE(renderer.Initialize({backend, resolver, materials, *prepared_assets}, 320, 200));
+    ASSERT_TRUE(renderer.Initialize({backend, resolver, materials, *prepared_assets, true, true, prepared_assets->GetSelectedPipeline(), 1}, 320, 200));
     EXPECT_TRUE(renderer.IsFramePlanValid());
     renderer.Cleanup();
     renderer.Cleanup();
@@ -1314,7 +1313,7 @@ TEST(DeferredRendererTest, ReusesDirectionalShadowWhenCameraStaysInsideEffective
     ASSERT_NE(prepared_assets, nullptr);
     render::RenderResourceResolver resolver(backend, *prepared_assets);
     render::DeferredRenderer renderer;
-    ASSERT_TRUE(renderer.Initialize({backend, resolver, materials, *prepared_assets}, 320, 200));
+    ASSERT_TRUE(renderer.Initialize({backend, resolver, materials, *prepared_assets, true, true, prepared_assets->GetSelectedPipeline(), 1}, 320, 200));
 
     render::RenderWorld render_world;
     render::MeshProxyDesc proxy{};
@@ -1354,7 +1353,7 @@ TEST(DeferredRendererTest, InvalidatesDirectionalShadowWhenCameraLeavesEffective
     ASSERT_NE(prepared_assets, nullptr);
     render::RenderResourceResolver resolver(backend, *prepared_assets);
     render::DeferredRenderer renderer;
-    ASSERT_TRUE(renderer.Initialize({backend, resolver, materials, *prepared_assets}, 320, 200));
+    ASSERT_TRUE(renderer.Initialize({backend, resolver, materials, *prepared_assets, true, true, prepared_assets->GetSelectedPipeline(), 1}, 320, 200));
 
     render::RenderWorld render_world;
     render::MeshProxyDesc proxy{};
@@ -1389,7 +1388,7 @@ TEST(DeferredRendererTest, InvalidatesDirectionalShadowWhenLightOrCasterChanges)
     ASSERT_NE(prepared_assets, nullptr);
     render::RenderResourceResolver resolver(backend, *prepared_assets);
     render::DeferredRenderer renderer;
-    ASSERT_TRUE(renderer.Initialize({backend, resolver, materials, *prepared_assets}, 320, 200));
+    ASSERT_TRUE(renderer.Initialize({backend, resolver, materials, *prepared_assets, true, true, prepared_assets->GetSelectedPipeline(), 1}, 320, 200));
 
     render::RenderWorld render_world;
     render::MeshProxyDesc proxy{};
@@ -1440,11 +1439,16 @@ TEST(RenderSystemLifecycleTest, WithholdsFailedGraphViewsFromFallbackPresentatio
     EXPECT_FALSE(system.GetDebugRenderTargetView().IsValid());
     EXPECT_FALSE(system.ExecuteEditorCompositePass([] {}));
     EXPECT_FALSE(system.EndFrame());
+    const auto failed = system.GetMetrics().profile;
+    EXPECT_EQ(failed.graph_pass_outcomes[static_cast<size_t>(render::RenderProfilePass::ToneMap)], render::RenderGraphPassOutcome::SkippedDependency);
+    EXPECT_TRUE(failed.last_required_graph_failure.valid);
+    EXPECT_EQ(failed.last_required_graph_failure.pass_outcomes[static_cast<size_t>(render::RenderProfilePass::ToneMap)], render::RenderGraphPassOutcome::SkippedDependency);
     probe->fail_pipeline_binding = false;
     ASSERT_TRUE(system.BeginFrame(1.0f / 60.0f));
     EXPECT_TRUE(system.GetSceneRenderTargetView().IsValid());
     EXPECT_TRUE(system.ExecuteEditorCompositePass([] {}));
     EXPECT_TRUE(system.EndFrame());
+    EXPECT_EQ(system.GetMetrics().profile.graph_pass_outcomes[static_cast<size_t>(render::RenderProfilePass::ToneMap)], render::RenderGraphPassOutcome::Executed);
     system.Shutdown();
 }
 
@@ -1482,11 +1486,11 @@ TEST(RenderSystemLifecycleTest, CharacterizesFrameCaptureResizeEditorAndTeardown
     EXPECT_EQ(probe->readback_count, 1);
 
     const std::vector<std::string> expected_targets{
-        "target:DirectionalShadow", "target:SpotShadow", "target:PointShadow",
+        "target:GBuffer", "target:DirectionalShadow", "target:SpotShadow", "target:PointShadow",
         // SceneHdr is deliberately absent: its contents never survive the frame,
         // so it is a transient the Graphics-owned pool allocates rather than one
         // of the persistent named targets.
-        "target:GBuffer", "target:TemporalHistory", "target:SceneColor"};
+        "target:TemporalHistory", "target:SceneColor"};
     std::vector<std::string> actual_targets;
     for (const std::string &event : probe->events)
     {
@@ -2103,4 +2107,30 @@ TEST(RenderSystemLifecycleTest, HeightFogPrunesZeroDensityAndInvalidatesHistoryO
     ASSERT_TRUE(system.RequestHeightFogSettings(settings));
     EXPECT_TRUE(frame().temporal_aa_history_valid);
     system.Shutdown();
+}
+
+TEST(RenderSystemLifecycleTest, PipelineSelectionsKeepContextAndNativeStateIndependent)
+{
+    const auto left_probe = std::make_shared<BackendProbe>(), right_probe = std::make_shared<BackendProbe>();
+    InitFixtures left_fixtures, right_fixtures;
+    auto left_info = left_fixtures.Info([left_probe](GraphicsAPIType) { return std::make_unique<FakeBackend>(left_probe); });
+    auto right_info = right_fixtures.Info([right_probe](GraphicsAPIType) { return std::make_unique<FakeBackend>(right_probe); });
+    right_info.prepared_assets = BuildPreparedCatalog({}, test::LoadPipelineRoot("pipeline/raster.renderpipeline"));
+    ASSERT_NE(right_info.prepared_assets, nullptr);
+    render::RenderSystem left, right; ASSERT_TRUE(left.Initialize(left_info)); ASSERT_TRUE(right.Initialize(right_info));
+    ASSERT_TRUE(left.BeginFrame(1.0f / 60.0f)); ASSERT_TRUE(left.ExecuteEditorCompositePass([] {})); ASSERT_TRUE(left.EndFrame());
+    ASSERT_TRUE(right.BeginFrame(1.0f / 60.0f)); ASSERT_TRUE(right.ExecuteEditorCompositePass([] {})); ASSERT_TRUE(right.EndFrame());
+    const auto accepted_left = left.GetMetrics().profile.graph;
+    const auto accepted_right = right.GetMetrics().profile.graph;
+    ASSERT_NE(accepted_left, nullptr); ASSERT_NE(accepted_right, nullptr);
+    const auto &left_source = accepted_left->catalog->passes.front();
+    const auto &right_source = accepted_right->catalog->passes.front();
+    EXPECT_NE(left_source.renderer_context_id, right_source.renderer_context_id);
+    EXPECT_TRUE(left_source.selected_root.ends_with("scene3d.renderpipeline"));
+    EXPECT_TRUE(right_source.selected_root.ends_with("raster.renderpipeline"));
+    EXPECT_NE(left_source.bundle_revision, right_source.bundle_revision);
+    right.Shutdown();
+    ASSERT_TRUE(left.BeginFrame(1.0f / 60.0f)); ASSERT_TRUE(left.ExecuteEditorCompositePass([] {})); ASSERT_TRUE(left.EndFrame());
+    EXPECT_EQ(left.GetMetrics().profile.graph->catalog->passes.front().bundle_revision, left_source.bundle_revision);
+    left.Shutdown();
 }

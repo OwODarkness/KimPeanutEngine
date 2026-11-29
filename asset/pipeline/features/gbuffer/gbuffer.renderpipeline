@@ -1,0 +1,50 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "gbuffer",
+  "interface": {
+    "inputs": {},
+    "targets": {
+      "gbuffer": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "gbuffer": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "g_buffer",
+      "type": "render.gbuffer",
+      "type_version": 1,
+      "when": {
+        "any": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "diagnostic_capture"
+          },
+          {
+            "feature": "debug_view"
+          }
+        ]
+      },
+      "inputs": {},
+      "outputs": {
+        "gbuffer": {
+          "resource": "$targets.gbuffer",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "gbuffer": "g_buffer.gbuffer"
+  }
+}

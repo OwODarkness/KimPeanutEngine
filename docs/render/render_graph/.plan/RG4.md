@@ -3,6 +3,7 @@
 - Status: proposed.
 - Parent: [overview](../overview.md), [roadmap](../TODO.md).
 - Dependencies: RG1 execution/lifetime, RG2 observations and RG3 CPU artifacts.
+- Authoring prerequisites and agent loop: [RG3.5](RG3.5.md), [RG3.6](RG3.6.md).
 
 ## Owner and lifetime boundary
 
@@ -11,6 +12,12 @@ Render owns semantic candidate state, compatibility and activation. Existing
 pass owners own their candidate/active caches and histories. Graphics prepares
 and retires physical objects; Runtime queues requests to the appropriate thread.
 Keep lifecycle translation outside Editor and avoid a global writable state bag.
+
+Active/candidate/last-good state belongs to a renderer or dedicated test context.
+Requests identify that context, selected root, complete source-closure revision
+and expected active revision. Immutable definitions may be shared; histories,
+callback state, target banks and activation decisions are not process-global.
+A shared fragment edit prepares candidates only for explicitly targeted contexts.
 
 ## RG4.1 — Define the activation state machine
 
@@ -27,6 +34,11 @@ and request IDs. Reject stale expected revisions. Coalesce obsolete file-change
 requests before expensive preparation while retaining a terminal status for each.
 No partial JSON parse or file-write event mutates the live graph.
 
+Use RG3.6's dependency/impact report to reuse matching parse/type results and
+schedule necessary full checks on bounded immutable snapshots. local_valid or
+pending status cannot authorize a trial. A newer source closure, catalog ABI,
+provider/device/extent epoch supersedes incompatible results before publication.
+
 ## RG4.2 — Prepare and preflight
 
 1. Resolve catalog entries, dependencies and effective capabilities against the
@@ -41,6 +53,12 @@ No partial JSON parse or file-write event mutates the live graph.
 4. Candidate preparation failure releases candidate-owned work through Graphics
    without invalidating active caches. Keep a packaged known-good definition
    processed by the same data path; do not retain an independent C++ schedule.
+
+Modular sources must be resolved before preflight. Native singleton/history
+constraints apply across the composed graph. Public component interfaces do not
+prove compatibility of physical extents, aliasing, descriptors or side effects.
+TAA history_weight_scale changes require an explicit history decision even though
+the parameter is scalar and its source can be validated quickly.
 
 ## RG4.3 — Trial and publish coherently
 
@@ -78,11 +96,26 @@ policy and is not solved by graph rollback. Bound candidate and retired memory.
 
 ## RG4.5 — Commands and evidence
 
-Proposed commands: `render.pipeline.validate`, `render.pipeline.activate`,
-`render.pipeline.status` and `render.pipeline.rollback`. They address prepared
-asset/revision identities; Runtime/Asset resolves authorized sources. Validation
-is GPU-free; activation may return pending and complete through existing polling.
-File watching requests the same transaction, never a separate reload path.
+Proposed commands: `render.pipeline.describe`, `render.pipeline.validate`,
+`render.pipeline.test`, `render.pipeline.activate`, `render.pipeline.status` and
+`render.pipeline.rollback`. They are not implemented by this plan. Register them
+through module-owned native command macros and generated catalog/MCP bindings.
+Runtime/Asset resolves authorized sources; requests use context/candidate IDs and
+expected root/active revisions. Validation is GPU-free; preparation, trial and
+capture may return pending through existing polling. The CLI and MCP share result
+contracts instead of separate validation/publication implementations.
+
+A test is a bounded candidate experiment with an explicit fixture/frame budget,
+candidate-tagged observations and a restoration outcome. It never silently
+persists activation or edits the shared default. Use a warm dedicated test session
+first; a general multi-view Editor is not required. File watching requests the
+same transaction, never a separate reload path. See RG3.6 for source discovery,
+dependency-aware checks, recipes and latency evidence.
+
+First deliver a stateless SSAO trial with isolated exports. Then add owner-scoped
+TAA history and PT/AS isolation/recovery before advertising those live edits.
+An unsupported isolation path rejects the candidate or uses a declared cold path;
+successful parsing or atomic pointer replacement is not rollback evidence.
 
 ## Validation and exit
 
@@ -103,6 +136,8 @@ steady-state frame time and candidate/retired memory under matched conditions.
 - [ ] Successful data edits change the running pipeline with executable identity unchanged.
 - [ ] No frame mixes generation, shader, parameter or binding revisions.
 - [ ] All pending/old objects have documented owners and retirement evidence.
+- [ ] A bounded warm edit/test loop uses no C++ rebuild or process restart;
+  cross-context edits, stale revisions and failed trials preserve last-good state.
 
 Risks: shared mutable imports, live descriptors, concurrent resize and history
 invalidation. A candidate requiring unbounded duplicate memory must be rejected

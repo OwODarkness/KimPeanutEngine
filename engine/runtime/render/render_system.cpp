@@ -37,7 +37,11 @@ namespace kpengine::render
 
     }
 
-    RenderSystem::RenderSystem() = default;
+    RenderSystem::RenderSystem()
+    {
+        static std::atomic<uint64_t> next_context{1};
+        renderer_context_id_ = next_context.fetch_add(1, std::memory_order_relaxed);
+    }
 
     bool RenderSystem::SupportsCompleteBlockCompressedTextureProfile() const noexcept
     {
@@ -175,7 +179,7 @@ namespace kpengine::render
             deferred_renderer_ = std::make_unique<DeferredRenderer>();
             const DeferredRendererInitResult renderer_result = deferred_renderer_->Initialize(
                 {*backend_, *resource_resolver_, *material_system_, *prepared_assets_,
-                 ray_tracing_enabled_, path_tracing_enabled_},
+                 ray_tracing_enabled_, path_tracing_enabled_, prepared_assets_->GetSelectedPipeline(), renderer_context_id_},
                 extent.width, extent.height);
             if (!renderer_result)
             {
@@ -546,6 +550,8 @@ namespace kpengine::render
                 profile_.graph = deferred_renderer_->GetProfileSnapshot().graph;
                 profile_.graph_pass_outcomes =
                     deferred_renderer_->GetProfileSnapshot().graph_pass_outcomes;
+                profile_.last_required_graph_failure =
+                    deferred_renderer_->GetProfileSnapshot().last_required_graph_failure;
                 if (!frame_finalized)
                 {
                     last_diagnostic_ =
@@ -607,12 +613,22 @@ namespace kpengine::render
             {
                 profile_.gpu_frame_number.reset();
                 // Compatibility projection for existing flat-stat clients only.
+                if (legacy_catalog_generation_ != profile_.graph->catalog->generation)
+                {
+                    legacy_alias_counts_.fill(0);
+                    for (const auto &pass : profile_.graph->catalog->passes)
+                    {
+                        const auto legacy = LegacyRenderProfilePassIndex(pass.instance_id);
+                        if (legacy < legacy_alias_counts_.size()) ++legacy_alias_counts_[legacy];
+                    }
+                    legacy_catalog_generation_ = profile_.graph->catalog->generation;
+                }
                 for (size_t i = 0; i < profile_.graph->passes.size(); ++i)
                 {
                     const auto &sample = profile_.graph->passes[i];
                     if (sample.gpu_time_ms) ++profile_.gpu_timing_samples;
                     const auto legacy = LegacyRenderProfilePassIndex(profile_.graph->catalog->passes[i].instance_id);
-                    if (legacy >= profile_.passes.size()) continue;
+                    if (legacy >= profile_.passes.size() || legacy_alias_counts_[legacy] != 1) continue;
                     profile_.passes[legacy] = {sample.cpu_time_ms.value_or(0.0), sample.gpu_time_ms,
                                             sample.work.draw_calls_emitted, 0};
                 }

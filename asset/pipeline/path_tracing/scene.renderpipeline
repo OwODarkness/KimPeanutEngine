@@ -1,0 +1,104 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "ray_scene",
+  "interface": {
+    "inputs": {
+      "geometry": {
+        "kind": "buffer"
+      },
+      "instances": {
+        "kind": "buffer"
+      },
+      "blas": {
+        "kind": "acceleration_structure"
+      },
+      "scratch": {
+        "kind": "buffer"
+      }
+    },
+    "targets": {
+      "blas": {
+        "kind": "acceleration_structure"
+      },
+      "tlas": {
+        "kind": "acceleration_structure"
+      },
+      "scratch": {
+        "kind": "buffer"
+      }
+    },
+    "outputs": {
+      "blas": {
+        "kind": "acceleration_structure"
+      },
+      "tlas": {
+        "kind": "acceleration_structure"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "ray_tracing_blas_build",
+      "type": "render.blas_build",
+      "type_version": 1,
+      "when": {
+        "feature": "blas_build"
+      },
+      "inputs": {
+        "geometry": "$inputs.geometry"
+      },
+      "outputs": {
+        "scratch": {
+          "resource": "$targets.scratch",
+          "load": "native"
+        },
+        "blas": {
+          "resource": "$targets.blas",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "ray_tracing_tlas_build",
+      "type": "render.tlas_build",
+      "type_version": 1,
+      "when": {
+        "feature": "tlas_build"
+      },
+      "inputs": {
+        "blas": {
+          "source": "ray_tracing_blas_build.blas",
+          "fallback": "$targets.blas"
+        },
+        "instances": "$inputs.instances"
+      },
+      "outputs": {
+        "scratch": {
+          "resource": "$targets.scratch",
+          "load": "native",
+          "predecessor": {
+            "source": "ray_tracing_blas_build.scratch",
+            "fallback": "$targets.scratch"
+          }
+        },
+        "tlas": {
+          "resource": "$targets.tlas",
+          "load": "native"
+        }
+      },
+      "depends_on": [
+        {
+          "pass": "ray_tracing_blas_build",
+          "when": {
+            "feature": "blas_build"
+          }
+        }
+      ]
+    }
+  ],
+  "exports": {
+    "blas": "ray_tracing_blas_build.blas",
+    "tlas": "ray_tracing_tlas_build.tlas"
+  }
+}

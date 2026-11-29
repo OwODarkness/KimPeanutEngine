@@ -1,0 +1,88 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "path_tracing",
+  "interface": {
+    "inputs": {
+      "history": {
+        "kind": "texture"
+      },
+      "geometry": {
+        "kind": "buffer"
+      },
+      "tlas": {
+        "kind": "acceleration_structure"
+      }
+    },
+    "targets": {
+      "hdr": {
+        "kind": "texture"
+      },
+      "guide": {
+        "kind": "texture"
+      },
+      "color": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "color": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "ray_tracing_path_trace",
+      "type": "render.path_trace",
+      "type_version": 1,
+      "when": {
+        "feature": "path_trace"
+      },
+      "inputs": {
+        "history": "$inputs.history",
+        "geometry": "$inputs.geometry",
+        "tlas": "$inputs.tlas"
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$targets.hdr",
+          "load": "native"
+        },
+        "guide": {
+          "resource": "$targets.guide",
+          "load": "native"
+        }
+      },
+      "depends_on": [
+        {
+          "pass": "$inputs.tlas",
+          "when": {
+            "feature": "tlas_build"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ray_tracing_tone_map",
+      "type": "render.path_trace_tone_map",
+      "type_version": 1,
+      "when": {
+        "feature": "path_trace"
+      },
+      "inputs": {
+        "hdr": "ray_tracing_path_trace.hdr",
+        "guide": "ray_tracing_path_trace.guide"
+      },
+      "outputs": {
+        "color": {
+          "resource": "$targets.color",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "color": "ray_tracing_tone_map.color"
+  }
+}

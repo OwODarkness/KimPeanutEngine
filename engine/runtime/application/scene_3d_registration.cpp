@@ -12,7 +12,7 @@ namespace kpengine::runtime::application
         std::string diagnostic;
         const bool registered = registry.Register(
             {"scene3d",
-             [](const RuntimeLaunchOptions &) { return std::make_unique<Scene3DHost>(); },
+             [](const RuntimeLaunchOptions &options) { return std::make_unique<Scene3DHost>(options.render_pipeline_override); },
              ApplicationHostLayout::SceneEditor,
              true},
             diagnostic);

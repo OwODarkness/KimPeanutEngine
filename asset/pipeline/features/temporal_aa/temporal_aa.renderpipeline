@@ -1,0 +1,74 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "temporal_aa",
+  "interface": {
+    "inputs": {
+      "hdr": {
+        "kind": "texture"
+      },
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "history": {
+        "kind": "texture"
+      }
+    },
+    "targets": {
+      "history_write": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "color": {
+        "kind": "texture"
+      }
+    },
+    "parameters": {
+      "history_weight_scale": {
+        "type": "number",
+        "default": 1.0,
+        "minimum": 0.0,
+        "maximum": 1.0
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "temporal_aa_resolve",
+      "type": "render.temporal_aa",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "feature": "taa"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      },
+      "inputs": {
+        "hdr": "$inputs.hdr",
+        "gbuffer": "$inputs.gbuffer",
+        "history": "$inputs.history"
+      },
+      "outputs": {
+        "color": {
+          "resource": "$targets.history_write",
+          "load": "native"
+        }
+      },
+      "parameters": {
+        "history_weight_scale": {
+          "parameter": "history_weight_scale"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "color": "temporal_aa_resolve.color"
+  }
+}

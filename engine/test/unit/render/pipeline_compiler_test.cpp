@@ -322,3 +322,107 @@ TEST(PipelineCompilerTest, NativePortAliasesRedirectResourcesAndPropagateViolati
     EXPECT_TRUE(adapter.ResolveBuffers(RenderFrameResourceRole::SceneInstances).empty());
     EXPECT_FALSE(parent.IsClean());
 }
+
+namespace
+{
+    struct PipelineSourceFixture
+    {
+        std::filesystem::path directory;
+        std::vector<std::filesystem::path> files;
+        PipelineSourceFixture()
+        {
+            static size_t serial = 0;
+            directory = std::filesystem::path(KPENGINE_TEST_SOURCE_DIR) / "build" / ("rg35-source-test-" + std::to_string(++serial));
+            std::filesystem::create_directories(directory);
+        }
+        ~PipelineSourceFixture()
+        {
+            for (const auto &file : files) std::filesystem::remove(file);
+            std::filesystem::remove(directory);
+        }
+        void Write(const std::string &name, const Json &source)
+        {
+            const auto path = directory / name;
+            std::ofstream(path) << source.dump(2);
+            if (std::find(files.begin(), files.end(), path) == files.end()) files.push_back(path);
+        }
+        std::shared_ptr<const data::PipelineSourceBundle> Read(std::vector<data::PipelineDiagnostic> &diagnostics)
+        { return asset::RefreshPipelineSource((directory / "root.renderpipeline").string(), diagnostics); }
+        static Json Fragment()
+        {
+            return {{"schema_version", 2}, {"kind", "fragment"}, {"id", "leaf"},
+                {"interface", {{"inputs", {{"hdr", {{"kind", "texture"}}}}}, {"outputs", {{"color", {{"kind", "texture"}}}}}}},
+                {"exports", {{"color", "$inputs.hdr"}}}};
+        }
+        static Json Root()
+        {
+            return {{"schema_version", 2}, {"kind", "root"}, {"id", "root"},
+                {"imports", {{"hdr", {{"kind", "texture"}, {"provider", "fixture.hdr"}}}}},
+                {"components", {{"leaf", {{"asset", "leaf.renderpipeline"}, {"inputs", {{"hdr", "$imports.hdr"}}}}}}},
+                {"exports", {{"color", "leaf.color"}}}};
+        }
+    };
+}
+
+TEST(PipelineBundleTest, RefreshPinsOldSourcesAndTypedAssetDependencies)
+{
+    PipelineSourceFixture fixture; fixture.Write("root.renderpipeline", fixture.Root()); fixture.Write("leaf.renderpipeline", fixture.Fragment());
+    std::vector<data::PipelineDiagnostic> diagnostics;
+    const auto before = fixture.Read(diagnostics); ASSERT_NE(before, nullptr); ASSERT_TRUE(diagnostics.empty());
+    ASSERT_EQ(before->documents.size(), 2U);
+    auto leaf = fixture.Fragment(); leaf["id"] = "edited_leaf"; fixture.Write("leaf.renderpipeline", leaf);
+    const auto after = fixture.Read(diagnostics); ASSERT_NE(after, nullptr); EXPECT_NE(before->revision, after->revision);
+    EXPECT_EQ(before->documents.at(before->component_sources.begin()->second)->id, "leaf");
+    EXPECT_EQ(after->documents.at(after->component_sources.begin()->second)->id, "edited_leaf");
+    asset::AssetRegisterInfo loaded;
+    ASSERT_TRUE(asset::LoadPipelineAsset((fixture.directory / "root.renderpipeline").string(), loaded));
+    ASSERT_EQ(loaded.dependency_requests.size(), 1U);
+    EXPECT_EQ(loaded.dependency_requests.front().expected_type, asset::AssetType::KPAT_RenderPipeline);
+    const auto prepared = resource::PreparePipelineBundle(after); ASSERT_TRUE(prepared);
+    EXPECT_EQ(prepared.artifact->bundle, after);
+}
+
+TEST(PipelineBundleTest, RejectsCyclesEscapesAndWrongKindsWithWitnesses)
+{
+    PipelineSourceFixture fixture; fixture.Write("root.renderpipeline", fixture.Root());
+    auto leaf = fixture.Fragment();
+    leaf["components"]["again"] = {{"asset", "leaf.renderpipeline"}, {"inputs", {{"hdr", "$inputs.hdr"}}}};
+    fixture.Write("leaf.renderpipeline", leaf);
+    std::vector<data::PipelineDiagnostic> diagnostics;
+    EXPECT_EQ(fixture.Read(diagnostics), nullptr); ASSERT_FALSE(diagnostics.empty()); EXPECT_EQ(diagnostics[0].code, "cycle");
+    EXPECT_NE(diagnostics[0].message.find("/components/again"), std::string::npos);
+    auto root = fixture.Root(); root["components"]["leaf"]["asset"] = "../escaped.renderpipeline";
+    fixture.Write("root.renderpipeline", root);
+    EXPECT_EQ(fixture.Read(diagnostics), nullptr); EXPECT_EQ(diagnostics[0].code, "path_escape");
+    fixture.Write("root.renderpipeline", fixture.Root()); leaf = fixture.Fragment(); leaf["kind"] = "root"; leaf.erase("interface");
+    fixture.Write("leaf.renderpipeline", leaf);
+    EXPECT_EQ(fixture.Read(diagnostics), nullptr); EXPECT_EQ(diagnostics[0].code, "document_kind");
+}
+
+TEST(PipelineBundleTest, FragmentCannotInventProvidersAndV1DoesNotAcceptModularFields)
+{
+    auto fragment = PipelineSourceFixture::Fragment(); fragment["imports"] = {{"bad", {{"kind", "texture"}, {"provider", "frame.scene_color"}}}};
+    auto result = data::ParsePipelineDocument(fragment.dump(), "bad_fragment"); EXPECT_FALSE(result); EXPECT_EQ(result.diagnostics[0].pointer, "/imports");
+    auto legacy = Source(); legacy["components"] = Json::object();
+    result = data::ParsePipelineDocument(legacy.dump(), "legacy"); EXPECT_FALSE(result); EXPECT_EQ(result.diagnostics[0].code, "unknown_field");
+}
+
+TEST(PipelineBundleTest, BoundsRepeatedEmptyComponentExpansionBeforeLowering)
+{
+    PipelineSourceFixture fixture;
+    auto root = fixture.Root(), branch = fixture.Fragment();
+    root["components"] = Json::object(); branch["id"] = "branch";
+    branch["components"] = Json::object();
+    for (size_t index = 0; index < 128; ++index)
+    {
+        root["components"]["branch_" + std::to_string(index)] = {{"asset", "branch.renderpipeline"}, {"inputs", {{"hdr", "$imports.hdr"}}}};
+        branch["components"]["leaf_" + std::to_string(index)] = {{"asset", "leaf.renderpipeline"}, {"inputs", {{"hdr", "$inputs.hdr"}}}};
+    }
+    root["exports"]["color"] = "branch_0.color";
+    fixture.Write("root.renderpipeline", root); fixture.Write("branch.renderpipeline", branch); fixture.Write("leaf.renderpipeline", fixture.Fragment());
+    std::vector<data::PipelineDiagnostic> diagnostics;
+    const auto bundle = fixture.Read(diagnostics); ASSERT_NE(bundle, nullptr);
+    const auto artifact = resource::PreparePipelineBundle(bundle); ASSERT_TRUE(artifact);
+    const auto result = CompilePipelineArtifact(artifact.artifact, Catalog(), Environment());
+    ASSERT_FALSE(result); EXPECT_NE(result.diagnostics.front().message.find("512 component contexts"), std::string::npos);
+}

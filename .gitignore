@@ -48,8 +48,8 @@ deprecated/
 !/asset/
 /asset/*
 !/asset/pipeline/
-/asset/pipeline/*
-!/asset/pipeline/production.renderpipeline
+/asset/pipeline/**
+
 !/asset/shader/
 /asset/shader/*
 !/asset/shader/directional_shadow_depth.shader
@@ -194,3 +194,30 @@ save/
 logs/
 
 .VSCodeCounter/
+
+# Shipped RG3.5 pipeline sources.
+!/asset/pipeline/features/
+!/asset/pipeline/features/diagnostics/
+!/asset/pipeline/features/gbuffer/
+!/asset/pipeline/features/height_fog/
+!/asset/pipeline/features/lighting/
+!/asset/pipeline/features/shadows/
+!/asset/pipeline/features/ssao/
+!/asset/pipeline/features/temporal_aa/
+!/asset/pipeline/features/tone_map/
+!/asset/pipeline/path_tracing/
+!/asset/pipeline/raster/
+!/asset/pipeline/features/diagnostics/diagnostics.renderpipeline
+!/asset/pipeline/features/gbuffer/gbuffer.renderpipeline
+!/asset/pipeline/features/height_fog/height_fog.renderpipeline
+!/asset/pipeline/features/lighting/lighting.renderpipeline
+!/asset/pipeline/features/shadows/shadows.renderpipeline
+!/asset/pipeline/features/ssao/ssao.renderpipeline
+!/asset/pipeline/features/temporal_aa/temporal_aa.renderpipeline
+!/asset/pipeline/features/tone_map/tone_map.renderpipeline
+!/asset/pipeline/path_tracing/path_tracing.renderpipeline
+!/asset/pipeline/path_tracing/scene.renderpipeline
+!/asset/pipeline/path_tracing.renderpipeline
+!/asset/pipeline/raster/deferred.renderpipeline
+!/asset/pipeline/raster.renderpipeline
+!/asset/pipeline/scene3d.renderpipeline

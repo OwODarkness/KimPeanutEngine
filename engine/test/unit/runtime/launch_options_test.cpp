@@ -702,3 +702,14 @@ TEST(ApplicationHostRegistryTest, AudioPlayerHasAnIndependentHostSlot)
     EXPECT_FALSE(registry.Contains("terrain-viewer"));
     EXPECT_FALSE(registry.Contains("scene3d"));
 }
+
+TEST(RuntimeLaunchOptionsTest, SelectsRenderPipelineAndRejectsEscapesDuplicatesAndOtherModes)
+{
+    const auto selected = kpengine::runtime::ParseRuntimeLaunchOptions({"--render-pipeline", "pipeline/raster.renderpipeline"});
+    ASSERT_TRUE(selected); ASSERT_TRUE(selected.options.render_pipeline_override);
+    EXPECT_EQ(*selected.options.render_pipeline_override, "pipeline/raster.renderpipeline");
+    EXPECT_FALSE(kpengine::runtime::ParseRuntimeLaunchOptions({"--render-pipeline", "../outside.renderpipeline"}));
+    EXPECT_FALSE(kpengine::runtime::ParseRuntimeLaunchOptions({"--render-pipeline", "pipeline/test.json"}));
+    EXPECT_FALSE(kpengine::runtime::ParseRuntimeLaunchOptions({"--render-pipeline", "pipeline/raster.renderpipeline", "--render-pipeline", "pipeline/scene3d.renderpipeline"}));
+    EXPECT_FALSE(kpengine::runtime::ParseRuntimeLaunchOptions({"--mode", "audio-player", "--render-pipeline", "pipeline/raster.renderpipeline"}));
+}

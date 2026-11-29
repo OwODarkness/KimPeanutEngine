@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <string>
+#include <optional>
 
 #include "host/application_host.h"
 
@@ -11,6 +12,8 @@ namespace kpengine::runtime::application
     class Scene3DHost final : public IApplicationHost
     {
     public:
+        explicit Scene3DHost(std::optional<std::string> pipeline = {})
+            : pipeline_(std::move(pipeline)) {}
         const char *Name() const noexcept override { return "3d-scene"; }
         bool Initialize(Engine &engine, std::string &diagnostic) override;
         bool Tick(float delta_time, std::string &diagnostic) override;
@@ -18,6 +21,7 @@ namespace kpengine::runtime::application
         void Shutdown() noexcept override;
 
     private:
+        std::optional<std::string> pipeline_;
         std::atomic_bool initialized_{false};
     };
 }

@@ -773,7 +773,7 @@ namespace kpengine
                 return {false, "startup level AssetID is invalid for render preparation"};
             }
             const RenderAssetPreparationResult result =
-                RenderAssetPreparer{}.Prepare(startup_level_asset_, graphics_api_type_);
+                RenderAssetPreparer{}.Prepare(startup_level_asset_, graphics_api_type_, {render_pipeline_path_, render_pipeline_provenance_});
             if (!result)
             {
                 return {false, result.diagnostic};
@@ -799,7 +799,8 @@ namespace kpengine
             EnsureSceneServices();
             const RenderAssetPreparationResult result =
                 RenderAssetPreparer{}.Prepare(roots, graphics_api_type_,
-                    environment.has_value() ? environment->texture_asset : asset::AssetID{});
+                    environment.has_value() ? environment->texture_asset : asset::AssetID{},
+                    {render_pipeline_path_, render_pipeline_provenance_});
             if (!result)
             {
                 return {false, result.diagnostic};

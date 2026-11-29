@@ -1,4 +1,5 @@
 #include "launch_options.h"
+#include <filesystem>
 
 #include <algorithm>
 #include <cctype>
@@ -396,6 +397,17 @@ namespace kpengine::runtime
                     }
                     has_vsync = true;
                 }
+                else if (argument == "--render-pipeline")
+                {
+                    if (result.options.render_pipeline_override) return Failure("duplicate option '--render-pipeline'");
+                    if (HasMissingValue(arguments, index)) return Failure("--render-pipeline requires an Asset-root-relative .renderpipeline path");
+                    const std::filesystem::path path(arguments[++index]);
+                    const auto normalized = path.lexically_normal();
+                    if (path.is_absolute() || path.has_root_path() || normalized.empty() ||
+                        *normalized.begin() == ".." || normalized.extension() != ".renderpipeline")
+                        return Failure("--render-pipeline requires an Asset-root-relative .renderpipeline path");
+                    result.options.render_pipeline_override = normalized.generic_string();
+                }
                 else if (argument == "--startup-level")
                 {
                     if (has_startup_level)
@@ -664,6 +676,8 @@ namespace kpengine::runtime
             const bool tts_editor = mode == "tts";
             const bool signal_lab = mode == "signal-lab";
 
+            if (result.options.render_pipeline_override && result.options.application_mode != "scene3d")
+                return Failure("--render-pipeline is supported by scene3d");
             if (terrain_viewer && result.options.startup_level_override.has_value())
             {
                 return Failure("--startup-level is not valid in terrain-viewer mode");

@@ -1,0 +1,92 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "ssao",
+  "interface": {
+    "inputs": {
+      "gbuffer": {
+        "kind": "texture"
+      }
+    },
+    "targets": {},
+    "outputs": {
+      "raw": {
+        "kind": "texture"
+      },
+      "filtered": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "ssao_estimate",
+      "type": "render.ssao_estimate",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "feature": "ssao"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer"
+      },
+      "outputs": {
+        "ao": {
+          "resource": "$resources.ao_raw",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "ssao_filter",
+      "type": "render.ssao_filter",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "feature": "ssao"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      },
+      "inputs": {
+        "raw": "ssao_estimate.ao",
+        "gbuffer": "$inputs.gbuffer"
+      },
+      "outputs": {
+        "ao": {
+          "resource": "$resources.ao_filtered",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "raw": "ssao_estimate.ao",
+    "filtered": "ssao_filter.ao"
+  },
+  "resources": {
+    "ao_raw": {
+      "kind": "texture",
+      "format": "r8_unorm",
+      "extent": "frame"
+    },
+    "ao_filtered": {
+      "kind": "texture",
+      "format": "r8_unorm",
+      "extent": "frame"
+    }
+  }
+}

@@ -27,6 +27,7 @@ namespace kpengine::runtime
         bool vsync = true;
         command::LocalCommandTransportConfig command_transport_config{};
         std::optional<std::string> startup_level_override;
+        std::optional<std::string> render_pipeline_override;
         // Optional Live2D product the viewer loads instead of the one named by
         // config/live2d.json. The tracked config has to stay on the fixture that
         // is always present, so a licensed model that exists only in a local,

@@ -38,6 +38,9 @@ namespace kpengine::render
         std::vector<GraphMetricDescriptor> metrics;
         std::string source_file;
         std::string source_pointer;
+        std::string instantiation_chain, source_revision, bundle_revision, selected_root, selection_provenance;
+        uint64_t renderer_context_id = 0;
+        std::string binding_provenance;
         std::string configuration_hash;
     };
 

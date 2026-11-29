@@ -1,5 +1,6 @@
 #include "deferred_renderer.h"
 #include "render_profile_legacy.h"
+#include "render_graph/pipeline_composition.h"
 
 #include <algorithm>
 #include <chrono>
@@ -51,6 +52,8 @@ namespace kpengine::render
         resource_resolver_ = &info.resource_resolver;
         material_system_ = &info.materials;
         prepared_assets_ = &info.prepared_assets;
+        selected_pipeline_ = info.selected_pipeline;
+        renderer_context_id_ = info.renderer_context_id;
         ray_tracing_enabled_ = info.ray_tracing_enabled;
         path_tracing_enabled_ = info.ray_tracing_enabled && info.path_tracing_enabled;
         try
@@ -176,8 +179,10 @@ namespace kpengine::render
         scene_draw_recorder_.BeginFrame(input.render_world.Snapshot(), input.render_world.GetRevision());
         profile_.cpu_render_world_snapshot_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - snapshot_started).count();
-        const bool prepare_path_tracing = requested_path_trace_settings_.path_tracing_enabled &&
-            path_tracing_pass_.Available();
+        const auto selected_mode = pipeline_artifact_->document->feature_overrides.find("path_trace");
+        const bool requested_path_tracing = selected_mode != pipeline_artifact_->document->feature_overrides.end()
+            ? selected_mode->second : requested_path_trace_settings_.path_tracing_enabled;
+        const bool prepare_path_tracing = requested_path_tracing && path_tracing_pass_.Available();
         const auto rt_started = std::chrono::steady_clock::now();
         if (ray_tracing_enabled_ && !ray_tracing_scene_.Prepare(
                 {*backend_, &input.render_world, scene_draw_recorder_, material_system_,
@@ -188,7 +193,7 @@ namespace kpengine::render
             std::chrono::steady_clock::now() - rt_started).count();
         const RayTracingSceneView scene = ray_tracing_scene_.View();
         frame_mode_ = ResolveRenderFrameMode({
-            requested_path_trace_settings_.path_tracing_enabled, path_tracing_pass_.Available(),
+            requested_path_tracing, path_tracing_pass_.Available(),
             scene.top_level.IsValid(), !scene.instances.empty(), path_tracing_pass_.CanTraceScene(scene),
             temporal_aa_settings_.enabled, screen_space_ao_settings_.enabled, height_fog_settings_.Active()});
         const auto converts = [](const auto &view) { return view && RequiresCaptureViewConversionPass(*view); };
@@ -877,11 +882,14 @@ namespace kpengine::render
         }
         RenderGraphExecutionResult graph_result = graph_executor_.Finalize();
         profile_.graph = std::make_shared<const RenderGraphObservationFrame>(graph_executor_.GetObservation());
-        for (size_t index = 0; index < profile_.graph_pass_outcomes.size(); ++index)
+        profile_.graph_pass_outcomes.fill(RenderGraphPassOutcome::NotInPlan);
+        std::array<size_t, static_cast<size_t>(RenderProfilePass::Count)> alias_counts{};
+        for (size_t index = 0; index < profile_.graph->passes.size(); ++index)
         {
-            const auto *outcome = FindGraphPass(*profile_.graph,
-                LegacyRenderProfilePassName(static_cast<RenderProfilePass>(index)));
-            profile_.graph_pass_outcomes[index] = outcome ? outcome->outcome : RenderGraphPassOutcome::NotInPlan;
+            const auto legacy = LegacyRenderProfilePassIndex(profile_.graph->catalog->passes[index].instance_id);
+            if (legacy >= alias_counts.size()) continue;
+            profile_.graph_pass_outcomes[legacy] = ++alias_counts[legacy] == 1
+                ? profile_.graph->passes[index].outcome : RenderGraphPassOutcome::NotInPlan;
         }
         if (!graph_result.Succeeded() && !graph_result.diagnostic.empty())
         {
@@ -1223,7 +1231,7 @@ namespace kpengine::render
 
     void DeferredRenderer::ConfigureFramePlans()
     {
-        pipeline_artifact_ = prepared_assets_->GetPipeline(prepared_assets_->GetBuiltIn(BuiltInRenderAsset::FramePipeline));
+        pipeline_artifact_ = prepared_assets_->GetPipeline(selected_pipeline_);
         if (!pipeline_artifact_) { frame_plan_valid_ = false; return; }
         using Callback = PipelineRecordCallback;
         const std::map<FixedRenderPassId, Callback> callbacks{
@@ -1258,6 +1266,14 @@ namespace kpengine::render
                 return record(context);
             };
         });
+        const auto composed = ComposePipelineArtifact(pipeline_artifact_, pass_catalog_);
+        if (!composed)
+        {
+            for (const auto &diagnostic : composed.diagnostics)
+                KP_LOG("RenderLog", LOG_LEVEL_ERROR, "%s%s: %s", diagnostic.source.c_str(), diagnostic.pointer.c_str(), diagnostic.message.c_str());
+            frame_plan_valid_ = false; return;
+        }
+        pipeline_artifact_ = composed.artifact;
         frame_plan_compile_ms_ = 0.0;
         frame_plan_valid_ = true;
         frame_plan_valid_ = GetCompiledFramePlan({}) != nullptr;
@@ -1269,6 +1285,9 @@ namespace kpengine::render
         if (!plan)
         {
             auto environment = CreateRenderFrameEnvironment(conditions);
+            environment.renderer_context_id = renderer_context_id_;
+            environment.selected_root = pipeline_artifact_->document->source;
+            environment.selection_provenance = prepared_assets_->GetPipelineSelectionSource();
             environment.capabilities["ray_tracing"] = ray_tracing_enabled_ && backend_->GetCapabilities().SupportsRayQueryShadows();
             environment.capabilities["path_tracing"] = path_tracing_pass_.Available();
             const auto started = std::chrono::steady_clock::now();

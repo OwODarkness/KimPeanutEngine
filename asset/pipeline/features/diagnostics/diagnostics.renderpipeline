@@ -1,0 +1,210 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "diagnostics",
+  "interface": {
+    "inputs": {
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      },
+      "ao_raw": {
+        "kind": "texture"
+      },
+      "ao_filtered": {
+        "kind": "texture"
+      },
+      "hdr": {
+        "kind": "texture"
+      }
+    },
+    "targets": {
+      "capture": {
+        "kind": "texture"
+      },
+      "debug": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "capture": {
+        "kind": "texture"
+      },
+      "debug": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "capture_view",
+      "type": "render.capture_view",
+      "type_version": 1,
+      "when": {
+        "feature": "diagnostic_capture"
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "directional": "$inputs.directional",
+        "spot": "$inputs.spot",
+        "point": "$inputs.point",
+        "ao_raw": {
+          "source": "$inputs.ao_raw",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "ao_filtered": {
+          "source": "$inputs.ao_filtered",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "hdr": {
+          "source": "$inputs.hdr",
+          "when": {
+            "all": [
+              {
+                "feature": "height_fog"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "color": {
+          "resource": "$targets.capture",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "debug_view",
+      "type": "render.debug_view",
+      "type_version": 1,
+      "when": {
+        "feature": "debug_view"
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "directional": "$inputs.directional",
+        "spot": "$inputs.spot",
+        "point": "$inputs.point",
+        "ao_raw": {
+          "source": "$inputs.ao_raw",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "ao_filtered": {
+          "source": "$inputs.ao_filtered",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "hdr": {
+          "source": "$inputs.hdr",
+          "when": {
+            "all": [
+              {
+                "feature": "height_fog"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "color": {
+          "resource": "$targets.debug",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "capture": "capture_view.color",
+    "debug": "debug_view.color"
+  }
+}

@@ -144,6 +144,83 @@ namespace kpengine::data
             return result;
         }
 
+        PipelineParameter Scalar(const Json &entry, const std::string &at)
+        {
+            if (entry.is_boolean()) return entry.get<bool>();
+            if (entry.is_number_unsigned() && entry.get<uint64_t>() > INT64_MAX) Fail(at, "integer exceeds signed 64-bit range");
+            if (entry.is_number_integer()) return entry.get<int64_t>();
+            if (entry.is_number_float() && std::isfinite(entry.get<double>())) return entry.get<double>();
+            if (entry.is_string()) return Text(entry, at);
+            Fail(at, "expected a finite scalar parameter");
+        }
+
+        void Parameters(const Json &values, const std::string &at,
+                        std::map<std::string, PipelineParameter> &scalars,
+                        std::map<std::string, std::string> &forwards, bool modular)
+        {
+            SizedObject(values, at, 64);
+            for (const auto &[name, entry] : values.items())
+            {
+                const auto field = Field(at, name); Name(name, field);
+                if (modular && entry.is_object())
+                {
+                    Object(entry, field, {"parameter"});
+                    auto parameter = Text(Required(entry, "parameter", field), Field(field, "parameter"));
+                    Name(parameter, field); forwards.emplace(name, std::move(parameter));
+                }
+                else scalars.emplace(name, Scalar(entry, field));
+            }
+        }
+
+        void Interface(const Json &value, PipelineDocument &document)
+        {
+            Object(value, "/interface", {"inputs", "targets", "outputs", "parameters"});
+            for (const auto *group : {"inputs", "targets", "outputs"}) if (value.contains(group))
+            {
+                const auto at = Field("/interface", group); SizedObject(value.at(group), at, 64);
+                auto &ports = std::string_view(group) == "inputs" ? document.public_inputs :
+                    std::string_view(group) == "targets" ? document.public_targets : document.public_outputs;
+                for (const auto &[name, entry] : value.at(group).items())
+                {
+                    const auto loc = Field(at, name); Name(name, loc); Object(entry, loc, {"kind", "optional"});
+                    PipelineInterfacePort port; port.pointer = loc;
+                    const auto kind = Text(Required(entry, "kind", loc), Field(loc, "kind"));
+                    if (kind == "texture") port.kind = PipelineResourceKind::Texture;
+                    else if (kind == "buffer") port.kind = PipelineResourceKind::Buffer;
+                    else if (kind == "acceleration_structure") port.kind = PipelineResourceKind::AccelerationStructure;
+                    else Fail(Field(loc, "kind"), "unknown resource kind");
+                    if (entry.contains("optional"))
+                    {
+                        if (!entry.at("optional").is_boolean()) Fail(loc, "optional must be boolean");
+                        port.optional = entry.at("optional").get<bool>();
+                    }
+                    ports.emplace(name, std::move(port));
+                }
+            }
+            if (value.contains("parameters"))
+            {
+                SizedObject(value.at("parameters"), "/interface/parameters", 64);
+                for (const auto &[name, entry] : value.at("parameters").items())
+                {
+                    const auto at = Field("/interface/parameters", name); Name(name, at);
+                    Object(entry, at, {"type", "default", "minimum", "maximum"});
+                    PipelinePublicParameter parameter; parameter.pointer = at;
+                    parameter.type = Text(Required(entry, "type", at), Field(at, "type"));
+                    if (parameter.type != "boolean" && parameter.type != "integer" && parameter.type != "number" && parameter.type != "string")
+                        Fail(Field(at, "type"), "unknown parameter type");
+                    if (entry.contains("default")) parameter.default_value = Scalar(entry.at("default"), Field(at, "default"));
+                    for (const auto *bound : {"minimum", "maximum"}) if (entry.contains(bound))
+                    {
+                        if (!entry.at(bound).is_number() || !std::isfinite(entry.at(bound).get<double>())) Fail(Field(at, bound), "expected finite numeric bound");
+                        if (parameter.type != "integer" && parameter.type != "number") Fail(Field(at, bound), "only numeric parameters have bounds");
+                        (std::string_view(bound) == "minimum" ? parameter.minimum : parameter.maximum) = entry.at(bound).get<double>();
+                    }
+                    if (parameter.minimum && parameter.maximum && *parameter.minimum > *parameter.maximum) Fail(at, "inverted parameter range");
+                    document.public_parameters.emplace(name, std::move(parameter));
+                }
+            }
+        }
+
         struct Container
         {
             bool object;
@@ -187,10 +264,34 @@ namespace kpengine::data
                 else if (event == Json::parse_event_t::value) advance();
                 return true;
             });
-            Object(root, "", {"schema_version", "id", "imports", "resources", "passes", "exports", "dependencies"});
+            const auto version = Unsigned(Required(root, "schema_version", ""), "/schema_version", UINT32_MAX);
+            if (version != 1 && version != 2) Fail("/schema_version", "unsupported schema version", "schema_version");
+            const bool modular = version == 2;
+            Object(root, "", modular ? std::initializer_list<std::string_view>{"schema_version", "kind", "id", "features", "interface", "components", "imports", "resources", "passes", "exports", "dependencies"}
+                : std::initializer_list<std::string_view>{"schema_version", "id", "imports", "resources", "passes", "exports", "dependencies"});
             auto document = std::make_shared<PipelineDocument>(); document->source = source;
-            if (Unsigned(Required(root, "schema_version", ""), "/schema_version", UINT32_MAX) != 1)
-                Fail("/schema_version", "unsupported schema version", "schema_version");
+            document->schema_version = static_cast<uint32_t>(version);
+            document->source_revision = PipelineContentHash(text);
+            if (modular)
+            {
+                document->kind = Text(Required(root, "kind", ""), "/kind");
+                if (document->kind != "root" && document->kind != "fragment") Fail("/kind", "expected root or fragment");
+                if (root.contains("features"))
+                {
+                    if (document->kind != "root") Fail("/features", "only roots select environment facts");
+                    SizedObject(root.at("features"), "/features", 64);
+                    for (const auto &[name, value] : root.at("features").items())
+                    {
+                        Name(name, Field("/features", name), true);
+                        if (!value.is_boolean()) Fail(Field("/features", name), "feature override must be boolean");
+                        document->feature_overrides.emplace(name, value.get<bool>());
+                    }
+                }
+                if (root.contains("interface")) Interface(root.at("interface"), *document);
+                if (document->kind == "fragment" && root.contains("imports")) Fail("/imports", "physical providers belong to a root");
+                if (document->kind == "root" && (!document->public_inputs.empty() || !document->public_targets.empty() || !document->public_parameters.empty()))
+                    Fail("/interface", "root has no parent bindings");
+            }
             document->id = Text(Required(root, "id", ""), "/id"); Name(document->id, "/id", true);
             for (const auto *group : {"imports", "resources"}) if (root.contains(group))
             {
@@ -199,8 +300,8 @@ namespace kpengine::data
                 for (const auto &[name, value] : root.at(group).items())
                 { const auto loc = Field(at, name); Name(name, loc); destination.emplace(name, Resource(value, loc, std::string_view(group) == "imports")); }
             }
-            const auto &passes = Required(root, "passes", "");
-            if (!passes.is_array() || passes.empty() || passes.size() > 256) Fail("/passes", "expected one to 256 passes");
+            const auto passes = root.value("passes", Json::array());
+            if (!passes.is_array() || (!modular && passes.empty()) || passes.size() > 256) Fail("/passes", "expected one to 256 passes");
             std::set<std::string> ids;
             for (size_t i = 0; i < passes.size(); ++i)
             {
@@ -236,14 +337,7 @@ namespace kpengine::data
                         }
                         else
                         {
-                            PipelineParameter parameter;
-                            if (entry.is_boolean()) parameter = entry.get<bool>();
-                            else if (entry.is_number_unsigned() && entry.get<uint64_t>() > INT64_MAX) Fail(field, "integer exceeds signed 64-bit range");
-                            else if (entry.is_number_integer()) parameter = entry.get<int64_t>();
-                            else if (entry.is_number_float() && std::isfinite(entry.get<double>())) parameter = entry.get<double>();
-                            else if (entry.is_string()) parameter = Text(entry, field);
-                            else Fail(field, "expected a finite scalar parameter");
-                            pass.parameters.emplace(name, std::move(parameter));
+                            Parameters(Json{{name, entry}}, loc, pass.parameters, pass.parameter_forwards, modular);
                         }
                     }
                 }
@@ -255,19 +349,48 @@ namespace kpengine::data
                     {
                         const auto field = Field(at, "depends_on") + "/" + std::to_string(j);
                         if (dependencies[j].is_string())
-                        { auto name = Text(dependencies[j], field); Name(name, field); pass.depends_on.push_back(std::move(name)); }
+                        { auto name = Text(dependencies[j], field); if (modular && name.starts_with("$inputs.")) Name(name.substr(8), field);
+                          else Name(name, field, modular); pass.depends_on.push_back(std::move(name)); }
                         else
                         {
                             Object(dependencies[j], field, {"pass", "when"});
                             PipelinePassDependency dependency; dependency.pointer = field;
                             dependency.pass = Text(Required(dependencies[j], "pass", field), Field(field, "pass"));
-                            Name(dependency.pass, Field(field, "pass"));
+                            if (modular && dependency.pass.starts_with("$inputs.")) Name(dependency.pass.substr(8), Field(field, "pass"));
+                            else Name(dependency.pass, Field(field, "pass"), modular);
                             dependency.when = Predicate(Required(dependencies[j], "when", field), Field(field, "when"));
                             pass.conditional_dependencies.push_back(std::move(dependency));
                         }
                     }
                 }
                 document->passes.push_back(std::move(pass));
+            }
+            if (modular && root.contains("components"))
+            {
+                SizedObject(root.at("components"), "/components", 128);
+                for (const auto &[id, entry] : root.at("components").items())
+                {
+                    const auto at = Field("/components", id); Name(id, at);
+                    if (!ids.insert(id).second) Fail(at, "component and pass IDs must be distinct");
+                    Object(entry, at, {"asset", "when", "inputs", "targets", "parameters"});
+                    PipelineComponent component; component.id = id; component.pointer = at;
+                    component.asset = Text(Required(entry, "asset", at), Field(at, "asset"));
+                    if (entry.contains("when")) component.when = Predicate(entry.at("when"), Field(at, "when"));
+                    if (entry.contains("inputs"))
+                    {
+                        SizedObject(entry.at("inputs"), Field(at, "inputs"), 64);
+                        for (const auto &[name, input] : entry.at("inputs").items())
+                        { Name(name, Field(at, "inputs")); component.inputs.emplace(name, Input(input, Field(Field(at, "inputs"), name))); }
+                    }
+                    if (entry.contains("targets"))
+                    {
+                        SizedObject(entry.at("targets"), Field(at, "targets"), 64);
+                        for (const auto &[name, target] : entry.at("targets").items())
+                        { Name(name, Field(at, "targets")); component.targets.emplace(name, Text(target, Field(Field(at, "targets"), name))); }
+                    }
+                    if (entry.contains("parameters")) Parameters(entry.at("parameters"), Field(at, "parameters"), component.parameters, component.parameter_forwards, true);
+                    document->components.push_back(std::move(component));
+                }
             }
             const auto &exports = Required(root, "exports", ""); SizedObject(exports, "/exports", 64);
             if (exports.empty()) Fail("/exports", "at least one output is required");
@@ -283,6 +406,12 @@ namespace kpengine::data
                     if (dependency.type != "shader_program" && dependency.type != "material") Fail(Field(at, "type"), "unsupported dependency type");
                     document->dependencies.emplace(name, std::move(dependency));
                 }
+            }
+            if (modular && document->kind == "fragment")
+            {
+                if (document->public_outputs.size() != document->exports.size()) Fail("/interface/outputs", "every export requires a typed public output");
+                for (const auto &[name, unused] : document->exports)
+                { (void)unused; if (!document->public_outputs.contains(name)) Fail("/exports/" + name, "undeclared public output"); }
             }
             document->canonical_source = root.dump();
             return {std::move(document), {}};

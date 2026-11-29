@@ -51,6 +51,28 @@ oracle before adding GPU assignment. Derive capacities, indexing and depth
 conventions from current consumers; do not copy packed limits or assume Vulkan/
 OpenGL storage/compute contracts already exist.
 
+## Modular authoring follow-up (2026-11-29)
+
+Question: how to keep per-pipeline authority while making a local agent edit
+small and testable? Re-read Falcor's pinned MinimalPathTracer.py and RenderGraph.h
+at `759aad033ff610fb0d82c74f7e0a508d0096d5f2` through GitHub MCP.
+
+The script builds a named graph in a factory function, creates registered pass
+instances, connects public named ports and marks its output, then registers the
+graph with the host. RenderGraph.h exposes per-graph create/name/update/output
+operations; updatePass documents recreation in place and mRecompile records
+graph changes. Those sources support scoped graph composition and inspectable
+native interfaces. They do not establish JSON fragments, incremental validation
+certificates or safe transactional GPU rollback.
+
+KimPeanut design inference: use explicit per-renderer roots, feature-owned typed
+fragments and immutable closure revisions; flatten to the existing compiler.
+Cache unchanged source/native-contract checks, but retain complete assembled
+hazard analysis for structural edits. A warm trial still requires owner-scoped
+history/export/AS isolation under RG4. Avoid copying mutable in-place updates or
+assuming that splitting files alone gives independent runtime state.
+Concrete adaptations: [RG3.5](.plan/RG3.5.md), [RG3.6](.plan/RG3.6.md).
+
 ## Local constraints that override reference convenience
 
 - Asset/Resource own loading and CPU preparation; Render consumes prepared data.

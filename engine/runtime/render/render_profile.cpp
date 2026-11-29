@@ -70,6 +70,8 @@ namespace kpengine::render
 
     size_t LegacyRenderProfilePassIndex(std::string_view instance_id) noexcept
     {
+        const auto slash = instance_id.rfind('/');
+        if (slash != std::string_view::npos) instance_id.remove_prefix(slash + 1);
         for (size_t i = 0; i < static_cast<size_t>(RenderProfilePass::Count); ++i)
             if (instance_id == LegacyRenderProfilePassName(static_cast<RenderProfilePass>(i))) return i;
         return static_cast<size_t>(RenderProfilePass::Count);

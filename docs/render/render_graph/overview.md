@@ -17,6 +17,12 @@ scoped raster/hybrid/PT and source-only restart evidence. Transactional reload, 
 batching, clustered lighting and an agent strategy interface are proposed. The [RG0 analysis](.review/RG0.md)
 separates implemented behavior, reproduced gaps and unverified runtime paths.
 
+RG3.5 separates feature-owned declarations from renderer-scoped roots;
+[declarations](declarations.md) documents its syntax and startup selection. Source
+edits still activate on restart. Focused, revision-aware verification and a warm
+edit/test loop remain follow-up work. [RG3.5](.plan/RG3.5.md) and [RG3.6](.plan/RG3.6.md) contain
+the concrete plans; [RG4](.plan/RG4.md) supplies safe activation and restoration.
+
 ## Three completion goals
 
 1. **Complete the main components.** Make resource versions, dependency

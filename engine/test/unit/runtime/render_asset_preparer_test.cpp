@@ -289,3 +289,18 @@ TEST(RenderAssetPreparerTest, PublishesPipelineArtifactsWithResolvedDependencyId
     EXPECT_FALSE(artifact->dependencies[0].content_revision);
     EXPECT_EQ(result.catalog->GetPipeline(asset::AssetID{id.id, static_cast<uint16_t>(id.generation + 1), id.type}), nullptr);
 }
+
+TEST(RenderAssetPreparerTest, ExplicitSelectionIsPreparedAndInvalidSelectionDoesNotFallBack)
+{
+    PreparationFixture fixture;
+    const auto api = GraphicsAPIType::GRAPHICS_API_VULKAN;
+    const auto selected = runtime::RenderAssetPreparer(fixture.Hooks(api, ProcessingMode::Ready)).Prepare(
+        fixture.level_, api, {"pipeline/production.renderpipeline", "test explicit selection"});
+    ASSERT_TRUE(selected) << selected.diagnostic;
+    ASSERT_TRUE(selected.catalog->GetSelectedPipeline().IsValid());
+    EXPECT_NE(selected.catalog->GetPipeline(selected.catalog->GetSelectedPipeline()), nullptr);
+    EXPECT_EQ(selected.catalog->GetPipelineSelectionSource(), "test explicit selection");
+    const auto invalid = runtime::RenderAssetPreparer(fixture.Hooks(api, ProcessingMode::Ready)).Prepare(
+        fixture.level_, api, {"pipeline/missing.renderpipeline", "test override"});
+    EXPECT_FALSE(invalid); EXPECT_NE(invalid.diagnostic.find("selected pipeline failed"), std::string::npos);
+}

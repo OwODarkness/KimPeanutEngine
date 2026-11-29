@@ -2,7 +2,8 @@
 
 **Status: RG1 foundation changes implemented with scoped correctness evidence;
 RG2 current-consumer measurement/inspection is implemented (2026-11-29); RG3's
-production declaration migration is verified; RG4--RG8 remain proposed.**
+production declaration migration and RG3.5 modular authoring are verified; RG3.6
+and RG4--RG8 remain proposed.**
 Read the [completion overview](overview.md) for the current component map and
 [RG0 analysis](.review/RG0.md) for source-backed capability and correctness gaps.
 The R3 design below is preserved as foundation/history; its stage non-goals and
@@ -17,11 +18,26 @@ future-tense migration descriptions do not describe current feature completion.
 
 ## Completion architecture
 
-One data-driven composition lowers into the existing Render-owned graph. Native
-pass contracts define typed ports, parameters, requirements and callbacks.
+One resolved composition per renderer context lowers into the existing
+Render-owned graph. Native pass contracts define typed ports, parameters,
+requirements and callbacks.
 Asset loads source and tracks dependencies; Resource prepares neutral CPU
 artifacts; Render performs semantic lowering using its catalog. No loader may
 introduce an Asset-to-Render cycle or make Render open arbitrary files.
+
+RG3.5 implements modular authoring over the verified v1 migration baseline, with
+explicit per-context root selection and thin pipeline roots over
+feature-owned typed fragments. Asset/Resource publish an immutable dependency
+closure; Render resolves namespaces/interfaces and checks the assembled graph.
+Shared immutable definitions do not share native mutable history or activation.
+See [RG3.5](.plan/RG3.5.md) for source boundaries and migration, and
+[declarations](declarations.md) for implemented syntax and startup selection.
+
+Agents discover one component's source/interface/consumers and validate only
+changed inputs plus their necessary consumer closure. Reuse revision-matched
+evidence, with expensive assembled checks in bounded background work; required
+pending checks cannot authorize a candidate. [RG3.6](.plan/RG3.6.md) defines the
+focused recipe and warm test loop; [RG4](.plan/RG4.md) owns safe live activation.
 
 Compiled plans retain content dependencies, physical ordering, liveness/export
 provenance and source locations. A frame pins coherent plan, parameters, scene,
@@ -48,6 +64,7 @@ executor embeds neither an LLM nor unrestricted optimization search.
 
 Concrete designs: [core](.plan/RG1.md), [inspection](.plan/RG2.md),
 [external declarations](.plan/RG3.md), [activation](.plan/RG4.md),
+[modular authoring](.plan/RG3.5.md), [agent iteration](.plan/RG3.6.md),
 [draw scheduling](.plan/RG5.md), [clustered lighting](.plan/RG6.md),
 [strategies](.plan/RG7.md), [acceptance](.plan/RG8.md).
 The [reference study](references.md) records pinned source and adaptation limits.

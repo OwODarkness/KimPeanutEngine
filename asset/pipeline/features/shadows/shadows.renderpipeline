@@ -1,0 +1,118 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "shadows",
+  "interface": {
+    "inputs": {},
+    "targets": {
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "directional_shadow",
+      "type": "render.directional_shadow",
+      "type_version": 1,
+      "when": {
+        "any": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "diagnostic_capture"
+          },
+          {
+            "feature": "debug_view"
+          }
+        ]
+      },
+      "inputs": {},
+      "outputs": {
+        "depth": {
+          "resource": "$targets.directional",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "spot_shadow",
+      "type": "render.spot_shadow",
+      "type_version": 1,
+      "when": {
+        "any": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "diagnostic_capture"
+          },
+          {
+            "feature": "debug_view"
+          }
+        ]
+      },
+      "inputs": {},
+      "outputs": {
+        "depth": {
+          "resource": "$targets.spot",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "point_shadow",
+      "type": "render.point_shadow",
+      "type_version": 1,
+      "when": {
+        "any": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "diagnostic_capture"
+          },
+          {
+            "feature": "debug_view"
+          }
+        ]
+      },
+      "inputs": {},
+      "outputs": {
+        "depth": {
+          "resource": "$targets.point",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "directional": "directional_shadow.depth",
+    "spot": "spot_shadow.depth",
+    "point": "point_shadow.depth"
+  }
+}

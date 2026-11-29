@@ -161,6 +161,8 @@ namespace kpengine
             StartupResult FinalizeGameStartup();
             // Runtime-only startup transaction: freeze the CPU render catalog
             // before the render thread creates any GPU state.
+            void SetRenderPipelineSelection(std::string path, std::string provenance)
+            { render_pipeline_path_ = std::move(path); render_pipeline_provenance_ = std::move(provenance); }
             StartupResult PrepareRenderAssets();
             StartupResult PrepareRenderAssets(
                 const std::vector<asset::AssetID> &roots,
@@ -224,6 +226,7 @@ namespace kpengine
             // Borrows the process-lifetime AssetManager, so it can be released at any
             // point in Clear without racing Asset teardown; it is released with the level,
             // before anything that could unload what a capture described.
+            std::string render_pipeline_path_, render_pipeline_provenance_;
             std::unique_ptr<asset::AssetCatalogSnapshotProvider> asset_catalog_provider_;
             std::unique_ptr<LogSystem> log_system_;
             std::unique_ptr<input::InputSystem> input_system_;

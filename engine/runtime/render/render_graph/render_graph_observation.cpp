@@ -62,6 +62,13 @@ namespace kpengine::render
             result.source_symbol = result.type_id;
         }
         result.source_pointer = desc.observation.source_pointer;
+        result.instantiation_chain = desc.observation.instantiation_chain;
+        result.source_revision = desc.observation.source_revision;
+        result.bundle_revision = desc.observation.bundle_revision;
+        result.renderer_context_id = desc.observation.renderer_context_id;
+        result.selected_root = desc.observation.selected_root;
+        result.selection_provenance = desc.observation.selection_provenance;
+        result.binding_provenance = desc.observation.binding_provenance;
         result.configuration_hash = desc.observation.configuration_hash;
         result.tags = desc.observation.tags;
         if (result.tags.empty()) result.tags.push_back("render");

@@ -47,7 +47,7 @@ int main(int argc, char **argv)
     size_t dependency_index = 0;
     for (const auto &[name, unused] : source->document->dependencies)
     { (void)unused; revisions.push_back({name, dependencies.at(dependency_index++).Pack(), {}}); }
-    const auto artifact = resource::PreparePipelineArtifact(source->document, std::move(revisions));
+    const auto artifact = resource::PreparePipelineBundle(source->bundle, std::move(revisions));
     if (!artifact) { errors(artifact.diagnostics); return 1; }
     render::RenderFrameConditions conditions;
     const std::string_view mode = argc == 3 ? argv[2] : "raster";
@@ -86,6 +86,9 @@ int main(int argc, char **argv)
     {
         render::RenderGraphExecutor executor;
         executor.BeginFrame(*pipeline->compilation.graph);
+        report["source_manifest"] = Json::array();
+        for (const auto &[identity, document] : source->bundle->documents)
+            report["source_manifest"].push_back({{"source", identity}, {"revision", document->source_revision}, {"kind", document->kind}});
         report["definition_hash"] = pipeline->artifact->definition_hash;
         report["compatibility_hash"] = pipeline->compatibility_hash;
         report["graph"] = Json::parse(render::SerializeGraphObservation(executor.GetObservation()));

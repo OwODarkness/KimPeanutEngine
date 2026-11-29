@@ -24,6 +24,11 @@ details and stage checklists belong in the linked submodule documents.
   scoped parity, runtime and source-only restart evidence in the
   [RG3 checkpoint](render_graph/.review/RG3.md).
 
+  Scoped modular authoring is verified in [RG3.5](render_graph/.plan/RG3.5.md).
+  [RG3.6](render_graph/.plan/RG3.6.md) retains focused discovery/validation/test
+  recipes, coordinated with RG4 safe live activation. Supported source edits
+  currently activate at startup.
+
 ## Submodule roadmaps
 
 - [Material System](material_system/TODO.md) — render-owned material templates,

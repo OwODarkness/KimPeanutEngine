@@ -86,6 +86,8 @@ namespace kpengine::render
         std::map<std::string, bool> features, capabilities;
         uint32_t width = 1, height = 1;
         uint64_t max_texture_bytes = 512ULL * 1024 * 1024;
+        uint64_t renderer_context_id = 0;
+        std::string selected_root, selection_provenance;
     };
 
     struct CompiledPipeline

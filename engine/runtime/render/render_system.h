@@ -281,6 +281,7 @@ namespace kpengine::render
         uint64_t frame_number_ = 0;
         float elapsed_seconds_ = 0.0f;
         FrameContext *active_frame_context_ = nullptr;
+        uint64_t renderer_context_id_ = 0;
         RenderSystemLifecycleState lifecycle_state_ =
             RenderSystemLifecycleState::Uninitialized;
         std::string last_diagnostic_;
@@ -292,6 +293,8 @@ namespace kpengine::render
         RenderSystemLifecycleState frame_return_state_ =
             RenderSystemLifecycleState::Uninitialized;
         RenderProfileSnapshot profile_;
+        uint64_t legacy_catalog_generation_ = 0;
+        std::array<size_t, static_cast<size_t>(RenderProfilePass::Count)> legacy_alias_counts_{};
         RenderGraphObservationCollector graph_observations_;
         std::vector<graphics::GpuProfileTiming> completed_graph_timings_;
         std::atomic<std::shared_ptr<const RenderSystemMetrics>> published_metrics_;

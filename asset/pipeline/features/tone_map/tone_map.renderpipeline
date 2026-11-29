@@ -1,0 +1,50 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "raster_tone_map",
+  "interface": {
+    "inputs": {
+      "hdr": {
+        "kind": "texture"
+      },
+      "selection": {
+        "kind": "texture"
+      }
+    },
+    "targets": {
+      "color": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "color": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "tone_map",
+      "type": "render.raster_tone_map",
+      "type_version": 1,
+      "when": {
+        "not": {
+          "feature": "path_trace"
+        }
+      },
+      "inputs": {
+        "hdr": "$inputs.hdr",
+        "selection": "$inputs.selection"
+      },
+      "outputs": {
+        "color": {
+          "resource": "$targets.color",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "color": "tone_map.color"
+  }
+}

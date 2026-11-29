@@ -14,7 +14,9 @@ Entry: [overview](overview.md), [architecture](PLANS.md),
 | [RG0](.review/RG0.md) | Baseline analysis retained | RG1 corrects F1--F6 and F7 requirement/error paths; measurement/inspection gaps remain |
 | [RG1](.plan/RG1.md) | Implemented; scoped checks passed; full exit open | Dependencies, storage, stage intent, checked recording, submitted caches and lease cleanup; [review](.review/RG1.md), [evidence](../../../.spec/journal/2026-11-28-render-graph-rg1.md) |
 | [RG2](.plan/RG2.md) | Implemented core; extended provider/authoring gates open | Automatic metrics and immutable inspection, including one-frame outcome retention; [review](.review/RG2.md), [evidence](../../../.spec/journal/2026-11-29-render-graph-rg2.md) |
-| [RG3](.plan/RG3.md) | Production migration verified; remaining exits scoped below | Required external authority, 17 native contracts, typed ports/exports, all-condition access parity and same-executable source edits on restart; [contract](../../../.spec/specs/render-graph-rg3.md), [evidence](../../../.spec/journal/2026-11-29-render-graph-rg3.md). Precise graph-edge witnesses/content ABI provenance remain partial; RG4 owns live activation |
+| [RG3](.plan/RG3.md) | Production migration and modular authoring verified; warm loop open | Required external authority, 17 native contracts and scoped parity/restart evidence; [contract](../../../.spec/specs/render-graph-rg3.md), [evidence](../../../.spec/journal/2026-11-29-render-graph-rg3.md). RG3.5 is accepted; continue through RG3.6; precise edge witnesses/content ABI provenance remain partial |
+| [RG3.5](.plan/RG3.5.md) | Implemented; scoped correctness verified | Explicit renderer/test root selection, feature-owned typed fragments, immutable dependency bundles, qualified source maps and production migration; [review](.review/RG3.5.md), [evidence](../../../.spec/journal/2026-11-29-render-graph-rg3.5.md) |
+| [RG3.6](.plan/RG3.6.md) | Proposed; follows modular pilot | Offline discovery/impact, optimistic validation with bounded full checks, focused recipes and candidate-tagged CLI/MCP test results |
 | [RG4](.plan/RG4.md) | Proposed | No-rebuild edits activate coherently; failed candidates preserve last-good and retire safely |
 | [RG5](.plan/RG5.md) | Proposed | Eligible draws are automatically scheduled/instanced with parity and measured benefit |
 | [RG6](.plan/RG6.md) | Proposed | Conservative clusters, scalable storage, overflow/fallback and measured lighting behavior |
@@ -26,6 +28,12 @@ RG3 semantic composition depends on RG1/RG2; RG4 publishes it. RG5/RG6 use
 RG1/RG2 and expose controls through RG3/RG4. RG7 consumes executable strategies
 and transactions; RG8 closes the combined contract. Async queues, aliasing,
 fusion and indirect submission are not prerequisites for this first completion.
+
+Authoring sequence: pilot SSAO/TAA under RG3.5, add RG3.6 discovery/cache/CPU
+recipes, then RG4 stateless warm trials and history/AS isolation. Finish the
+remaining source extraction against those interfaces. A global JSON split alone
+does not close authoring acceptance. Planning evidence:
+[2026-11-29 journal](../../../.spec/journal/2026-11-29-render-graph-authoring-plan.md).
 
 RG1 extends affected R5.2/R5.3 contracts without declaring those stages closed.
 RG0-F1--F9 remain open until dated resolution evidence is recorded in the review.

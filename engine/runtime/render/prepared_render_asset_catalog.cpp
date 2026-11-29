@@ -41,8 +41,6 @@ namespace kpengine::render
                  asset::AssetType::KPAT_Texture},
                 {BuiltInRenderAsset::DefaultFlatNormalTexture,
                  "texture/default/default_flat_normal.png", asset::AssetType::KPAT_Texture},
-                {BuiltInRenderAsset::FramePipeline, "pipeline/production.renderpipeline",
-                 asset::AssetType::KPAT_RenderPipeline},
             }};
 
         bool PayloadMatchesType(const PreparedRenderPayload &payload, asset::AssetType type)
@@ -241,10 +239,12 @@ namespace kpengine::render
             {
                 const auto &dependency = pipeline.dependencies[i];
                 const auto found = catalog.records_.find(dependency.Pack());
-                if (found == catalog.records_.end() || found->second.id != dependency ||
+                const bool pipeline_dependency = dependency.type == asset::AssetType::KPAT_RenderPipeline &&
+                    std::any_of(build.pipelines.begin(), build.pipelines.end(), [&](const auto &entry) { return entry.id == dependency; });
+                if ((!pipeline_dependency && (found == catalog.records_.end() || found->second.id != dependency)) ||
                     pipeline.artifact->dependencies[i].asset_identity != dependency.Pack() ||
                     pipeline.artifact->dependencies[i].name != declaration->first ||
-                    dependency.type != (declaration->second.type == "shader_program" ? asset::AssetType::KPAT_ShaderProgram : asset::AssetType::KPAT_Material))
+                    dependency.type != (declaration->second.type == "render_pipeline" ? asset::AssetType::KPAT_RenderPipeline : declaration->second.type == "shader_program" ? asset::AssetType::KPAT_ShaderProgram : asset::AssetType::KPAT_Material))
                 {
                     diagnostic = "prepared pipeline references a missing or mismatched dependency";
                     return std::nullopt;
@@ -256,6 +256,11 @@ namespace kpengine::render
                 return std::nullopt;
             }
         }
+
+        if (build.selected_pipeline.IsValid() && !catalog.GetPipeline(build.selected_pipeline))
+        { diagnostic = "selected pipeline is not prepared"; return std::nullopt; }
+        catalog.selected_pipeline_ = build.selected_pipeline;
+        catalog.pipeline_selection_source_ = std::move(build.pipeline_selection_source);
 
         for (const auto &[packed_id, record] : catalog.records_)
         {
@@ -308,9 +313,6 @@ namespace kpengine::render
                 return std::nullopt;
             }
             const auto record = catalog.records_.find(id.Pack());
-            if (requirement.expected_type == asset::AssetType::KPAT_RenderPipeline &&
-                id.IsValid() && id.type == requirement.expected_type && catalog.pipelines_.contains(id.Pack()))
-            { catalog.built_ins_[index] = id; continue; }
             if (!id.IsValid() || id.type != requirement.expected_type ||
                 record == catalog.records_.end() || !(record->second.id == id))
             {

@@ -45,7 +45,6 @@ namespace kpengine::render
         EditorUiBloomProgram,
         DefaultWhiteTexture,
         DefaultFlatNormalTexture,
-        FramePipeline,
         Count,
     };
 
@@ -93,6 +92,8 @@ namespace kpengine::render
         std::size_t prepared_shader_count = 0;
         RenderProfileTextureMetrics texture_metrics;
         std::vector<PreparedPipelineRecord> pipelines;
+        asset::AssetID selected_pipeline;
+        std::string pipeline_selection_source;
     };
 
     class PreparedRenderAssetCatalog final
@@ -131,6 +132,8 @@ namespace kpengine::render
                                          asset::AssetType expected_type) const noexcept;
         const PreparedEnvironmentIbl *FindEnvironmentIbl(asset::AssetID source_texture) const;
         std::shared_ptr<const data::PipelineArtifact> GetPipeline(asset::AssetID id) const;
+        asset::AssetID GetSelectedPipeline() const noexcept { return selected_pipeline_; }
+        const std::string &GetPipelineSelectionSource() const noexcept { return pipeline_selection_source_; }
         std::size_t GetPreparedShaderCount() const noexcept { return prepared_shader_count_; }
         const RenderProfileTextureMetrics &GetTextureMetrics() const noexcept
         {
@@ -146,6 +149,8 @@ namespace kpengine::render
         std::size_t prepared_shader_count_ = 0;
         RenderProfileTextureMetrics texture_metrics_;
         std::unordered_map<uint64_t, PreparedPipelineRecord> pipelines_;
+        asset::AssetID selected_pipeline_;
+        std::string pipeline_selection_source_;
     };
 }
 

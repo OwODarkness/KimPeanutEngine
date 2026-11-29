@@ -259,6 +259,8 @@ namespace kpengine
                                ? application_host_->RegisterHostCommands(registry, diagnostic)
                                : true;
                 });
+            global_runtime_context.SetRenderPipelineSelection("pipeline/scene3d.renderpipeline",
+                "application composition default: " + application_mode_);
             global_runtime_context.InitializeSettings();
             if (!IsStandaloneViewerMode() &&
                 !application_host_->Initialize(*this, host_diagnostic))

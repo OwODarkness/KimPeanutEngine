@@ -40,13 +40,13 @@ namespace kpengine::runtime
 
             RenderAssetPreparationResult Run(asset::AssetID level_asset)
             {
-                return Run(level_asset, {}, {});
+                return Run(level_asset, {}, {}, {});
             }
 
             RenderAssetPreparationResult Run(
                 asset::AssetID level_asset,
                 const std::vector<asset::AssetID> &roots,
-                asset::AssetID environment_texture)
+                asset::AssetID environment_texture, const RenderPipelineSelectionRequest &selection)
             {
                 if (api_type_ != GraphicsAPIType::GRAPHICS_API_VULKAN &&
                     api_type_ != GraphicsAPIType::GRAPHICS_API_OPENGL)
@@ -86,6 +86,16 @@ namespace kpengine::runtime
 
                 render::PreparedRenderAssetCatalogBuild build;
                 build.graphics_api = api_type_;
+                if (!selection.asset_path.empty())
+                {
+                    const auto selected = hooks_.load_sync(GetAssetDirectory() + selection.asset_path);
+                    if (!selected.IsValid() || selected.type != asset::AssetType::KPAT_RenderPipeline || !Visit(selected))
+                        return Failure("selected pipeline failed: " + selection.asset_path + ": " + diagnostic_);
+                    const auto payload = hooks_.get_asset(selected)->GetResource<asset::PipelineResource>();
+                    if (!payload || payload->document->kind != "root") return Failure("selected pipeline must be a root");
+                    build.selected_pipeline = selected;
+                    build.pipeline_selection_source = selection.provenance;
+                }
                 const auto &requirements = render::GetBuiltInRenderAssetRequirements();
                 for (size_t index = 0; index < requirements.size(); ++index)
                 {
@@ -172,10 +182,22 @@ namespace kpengine::runtime
                     size_t index = 0;
                     for (const auto &[name, dependency] : payload->document->dependencies)
                     {
-                        (void)dependency;
-                        revisions.push_back({name, dependencies[index++].Pack(), {}});
+                        const auto dependency_id = dependencies[index++];
+                        std::optional<std::string> source_revision;
+                        if (dependency.type == "render_pipeline" && payload->bundle)
+                        {
+                            const auto child = payload->bundle->component_sources.at({payload->bundle->root, name.substr(11)});
+                            source_revision = payload->bundle->documents.at(child)->source_revision;
+                            const auto wrapper = hooks_.get_asset(dependency_id);
+                            const auto child_payload = wrapper ? wrapper->GetResource<asset::PipelineResource>() : nullptr;
+                            if (!child_payload || child_payload->document->source_revision != *source_revision)
+                            { diagnostic_ = "pipeline dependency source differs from pinned closure: " + child; return false; }
+                        }
+                        revisions.push_back({name, dependency_id.Pack(), source_revision});
                     }
-                    const auto prepared = resource::PreparePipelineArtifact(payload->document, std::move(revisions));
+                    const auto prepared = payload->bundle
+                        ? resource::PreparePipelineBundle(payload->bundle, std::move(revisions))
+                        : resource::PreparePipelineArtifact(payload->document, std::move(revisions));
                     if (!prepared)
                     {
                         diagnostic_ = prepared.diagnostics.front().pointer + ": " + prepared.diagnostics.front().message;
@@ -375,21 +397,21 @@ namespace kpengine::runtime
     }
 
     RenderAssetPreparationResult RenderAssetPreparer::Prepare(asset::AssetID level_asset,
-                                                               GraphicsAPIType api_type) const
+                                                               GraphicsAPIType api_type, RenderPipelineSelectionRequest selection) const
     {
-        return Prepare(level_asset, {}, {}, api_type);
+        return Prepare(level_asset, {}, {}, api_type, std::move(selection));
     }
 
     RenderAssetPreparationResult RenderAssetPreparer::Prepare(
         const std::vector<asset::AssetID> &roots, GraphicsAPIType api_type,
-        const asset::AssetID environment_texture) const
+        const asset::AssetID environment_texture, RenderPipelineSelectionRequest selection) const
     {
-        return Prepare({}, roots, environment_texture, api_type);
+        return Prepare({}, roots, environment_texture, api_type, std::move(selection));
     }
 
     RenderAssetPreparationResult RenderAssetPreparer::Prepare(
         asset::AssetID level_asset, const std::vector<asset::AssetID> &roots,
-        const asset::AssetID environment_texture, GraphicsAPIType api_type) const
+        const asset::AssetID environment_texture, GraphicsAPIType api_type, RenderPipelineSelectionRequest selection) const
     {
         try
         {
@@ -412,7 +434,7 @@ namespace kpengine::runtime
                 { return pipeline.GetProcessedShaderCount(); };
             }
             PreparationTransaction transaction(std::move(hooks), api_type);
-            return transaction.Run(level_asset, roots, environment_texture);
+            return transaction.Run(level_asset, roots, environment_texture, selection);
         }
         catch (const std::exception &error)
         {

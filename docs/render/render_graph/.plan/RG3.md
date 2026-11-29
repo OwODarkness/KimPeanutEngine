@@ -1,13 +1,35 @@
 # RG3 — Pipeline Declarations Outside C++
 
 - Status: production migration verified (2026-11-29), with scoped parity, runtime
-  and same-executable restart evidence. RG4 live activation remains separate.
+  and same-executable restart evidence. Modular agent authoring remains open;
+  RG4 live activation remains separate.
 - Checkpoint: [RG3 review and open exits](../.review/RG3.md).
 - Execution: [contract](../../../../.spec/specs/render-graph-rg3.md),
   [journal](../../../../.spec/journal/2026-11-29-render-graph-rg3.md).
 - Parent: [overview](../overview.md), [roadmap](../TODO.md).
 - Dependencies: RG1 compiler/resource contracts; RG2 source-map/diagnostic schema.
 - Publication/lifetime: [RG4](RG4.md).
+
+## Authoring follow-up and implementation order
+
+The production migration established external composition authority. It did not
+complete agent ergonomics: selection still uses one required built-in JSON and
+supported data edits still need restart. Single authority means one resolved
+pipeline per renderer context; it does not require one shared source file.
+
+1. [RG3.5 — scoped modular declarations](RG3.5.md): explicit root selection,
+   feature-owned typed fragments, immutable dependency bundles, provenance and
+   incremental migration of the current production passes.
+2. [RG3.6 — focused agent iteration](RG3.6.md): offline component discovery,
+   revision-aware validation reuse, reproducible recipes and a warm CLI/MCP loop.
+3. [RG4](RG4.md): renderer-scoped candidate preparation/trial/publication,
+   restoration and retirement. Ship safe stateless trials first; history/AS edits
+   require their owning services' isolation/compatibility evidence.
+
+Pilot SSAO/TAA ownership and offline checks before extracting all production
+components. RG3 authoring acceptance additionally requires a local edit without
+rewriting the root, scoped evidence reuse and the RG3.6 workflow. The verified
+production migration remains accepted while these new gates are proposed.
 
 ## Decision and edit boundary
 
@@ -268,3 +290,11 @@ General transient-buffer allocation remains consumer-gated. RG4 must implement
 same-process candidate preparation, coherent publication, rollback and serial-safe
 retirement. RG3 source edits currently activate on restart. Broader visual fixture
 and performance acceptance belong to their existing stage gates.
+
+
+## RG3.5 accepted follow-up
+
+[Scoped modular declarations](RG3.5.md) now implement explicit startup roots,
+feature interfaces, immutable source bundles and qualified binding provenance.
+See [usage](../declarations.md) and [review](../.review/RG3.5.md). Source changes
+activate at startup; the remaining warm-loop/publication gates remain open.

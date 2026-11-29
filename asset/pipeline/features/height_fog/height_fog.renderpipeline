@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "height_fog",
+  "interface": {
+    "inputs": {
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "hdr": {
+        "kind": "texture"
+      }
+    },
+    "targets": {
+      "hdr": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "hdr": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "height_fog",
+      "type": "render.height_fog",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "feature": "height_fog"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer"
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$targets.hdr",
+          "predecessor": "$inputs.hdr",
+          "load": "load"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "hdr": "height_fog.hdr"
+  }
+}

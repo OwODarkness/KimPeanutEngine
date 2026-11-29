@@ -14,6 +14,7 @@ namespace kpengine::runtime::application
             return false;
         }
 
+        if (pipeline_) global_runtime_context.SetRenderPipelineSelection(*pipeline_, "CLI --render-pipeline");
         global_runtime_context.InitializeSceneServices();
         if (!global_runtime_context.AreSceneServicesInitialized())
         {
