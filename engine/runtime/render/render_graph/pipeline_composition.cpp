@@ -68,6 +68,9 @@ namespace kpengine::render
                 flattened_->source_revision = artifact_->bundle->revision;
                 flattened_->canonical_source = root_.document->canonical_source;
                 Build(root_, 0);
+                for (const auto &[scope, parameters] : artifact_->instance_parameters)
+                    for (const auto &[name, unused] : parameters)
+                    { (void)unused; if (!consumed_overrides_.contains({scope, name})) Fail(root_, "/instance_parameters/" + scope + "/" + name, "unknown component instance or public parameter override"); }
                 Flatten(root_);
                 for (const auto &[name, output] : root_.document->exports) flattened_->exports[name] = Rewrite(root_, output);
                 auto result = std::make_shared<data::PipelineArtifact>(*artifact_);
@@ -115,6 +118,18 @@ namespace kpengine::render
                             origin = context.parent->parameter_origins.at(found->second);
                         }
                     }
+                    const auto scope = Qualified(context, "");
+                    const auto override = artifact_->instance_parameters.find(scope.empty() ? "" : scope.substr(0, scope.size() - 1));
+                    if (override != artifact_->instance_parameters.end())
+                        if (const auto parameter = override->second.find(name); parameter != override->second.end())
+                        {
+                            value = parameter->second;
+                            auto token = override->first;
+                            size_t at = 0;
+                            while ((at = token.find('/', at)) != std::string::npos) { token.replace(at, 1, "~1"); at += 2; }
+                            origin = {artifact_->overlay_source, "/instance_parameters/" + token + "/" + name, context.chain};
+                            consumed_overrides_.insert({override->first, name});
+                        }
                     if (!value || !ParameterValid(*value, schema)) Fail(context, schema.pointer, "missing, incorrectly typed or out-of-range public parameter '" + name + "'");
                     context.parameters[name] = *value; context.parameter_origins[name] = std::move(origin);
                 }
@@ -373,6 +388,7 @@ namespace kpengine::render
         private:
             std::shared_ptr<const data::PipelineArtifact> artifact_;
             const NativePipelinePassCatalog &catalog_;
+            std::set<std::pair<std::string, std::string>> consumed_overrides_;
             size_t expanded_contexts_ = 0, expanded_native_instances_ = 0;
             Context root_;
             std::shared_ptr<data::PipelineDocument> flattened_;

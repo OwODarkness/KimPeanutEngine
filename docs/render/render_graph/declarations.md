@@ -122,4 +122,5 @@ Each renderer retains its accepted bundle and native state. Composition is reuse
 across its lazy condition variants. Full graph checks finish before execution;
 GPU/history owners retain submission and retirement responsibility. Offline checks
 cannot prove visual behavior. The discovery index, affected recipes and warm test
-workflow are [RG3.6](.plan/RG3.6.md); live activation is [RG4](.plan/RG4.md).
+workflow are implemented for CPU candidates in [agent workflow](agent_workflow.md);
+the warm GPU trial loop and live activation remain [RG4](.plan/RG4.md).

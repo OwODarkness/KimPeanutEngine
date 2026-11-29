@@ -216,6 +216,7 @@ namespace kpengine
             command::CommandRegistration window_command_registration_;
             command::CommandRegistration level_reload_command_registration_;
             std::array<command::CommandRegistration, 6> render_command_registrations_;
+            std::array<command::CommandRegistration, 10> pipeline_workflow_registrations_;
             std::array<command::CommandRegistration, 3> gameplay_command_registrations_;
             std::unique_ptr<reflection::ReflectionSystem> reflection_system_;
             std::unique_ptr<gameplay::GameplayWorld> gameplay_world_;

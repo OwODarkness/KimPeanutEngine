@@ -1,6 +1,7 @@
 # RG3.6 — Agent Discovery, Focused Validation and Fast Tests
 
-- Status: proposed, 2026-11-29; documentation only.
+- Status: CPU workflow implemented and scoped correctness verified, 2026-11-29;
+  GPU trial/warm-loop acceptance remains gated on RG4.
 - Structure/ownership: [RG3.5](RG3.5.md). Parent: [RG3](RG3.md).
 - Transactions: [RG4](RG4.md). Roadmap: [TODO](../TODO.md).
 
@@ -11,10 +12,12 @@ edit, check its affected contracts, test an image/measurement result and keep or
 revert it. After warming a test session, routine data edits require neither a
 C++ build nor a process restart. Each result identifies exactly what was checked.
 
-At a599624, KimPeanutPipeline exposes native contracts and compiles whole input
-documents; runtime observations expose pass sources. There is no component index,
-module dependency refresh, candidate transaction or component GPU test route.
-Those capabilities below are planned, not existing commands.
+Baseline 3cedc7c exposed native contracts and whole-input compilation. The
+implemented index, impact, revisioned CPU candidates, bounded checks and shared
+CLI/MCP contract are documented in [agent workflow](../agent_workflow.md).
+Evidence: [review](../.review/RG3.6.md),
+[journal](../../../../.spec/journal/2026-11-29-render-graph-rg3.6.md).
+Candidate GPU transactions and component GPU trials still require RG4.
 
 ## RG3.6.1 — Build an offline component index
 
@@ -37,8 +40,9 @@ For each root/component/qualified leaf, expose:
 - Revision compatibility of the index/catalog and active versus edited source;
   a stale index is not authoritative evidence about the current candidate.
 
-Proposed CLI operations, with exact flags finalized during implementation:
-`catalog`, `describe`, `consumers`, `impact`, `validate` and `test-recipe`.
+Implemented CLI operations through `--request <JSON>` or the warm `--serve`
+JSON-lines interface: `catalog`, `index`, `describe`, `consumers`, `impact`,
+`validate`, `status`, `recipes`, `test-recipe` and `discard`.
 One describe query should tell an agent where and how to edit SSAO/TAA; reading
 DeferredRenderer or the complete production declaration is not a prerequisite.
 
@@ -142,7 +146,8 @@ overlay. Do not rewrite the shared packaged default to test a local idea. An
 overlay targets a selected component instance/parameter, records its base closure
 revision and remains inspectable; stale bases fail, with no hidden global override.
 
-Proposed workflow (commands below do not exist yet):
+CPU discovery/validation/status/discard and recipe-input checks below are
+implemented. GPU test/capture, activation and rollback remain RG4-gated:
 
 ```text
 describe(context, component) -> source/interface/consumers/revision
@@ -187,15 +192,16 @@ Implement in this order:
 
 Acceptance:
 
-- [ ] A local edit touches its owner source/overlay and identifies affected
+- [x] A local edit touches its owner source/overlay and identifies affected
   consumers without reading the complete production declaration.
-- [ ] Unchanged revisions reuse required evidence; changed/stale inputs cannot.
-- [ ] A structural edit cannot activate while the assembled graph check is pending.
+- [x] Unchanged CPU revisions reuse required evidence; changed/stale inputs cannot.
+- [x] CPU validity/pending checks cannot authorize activation; no publication route is exposed.
 - [ ] Twenty bounded edits in a warm test session need zero C++ rebuilds and zero
   process restarts; rejected/superseded edits preserve the accepted generation.
+  Twenty CPU edits passed in one helper process; the GPU trial gate remains open.
 - [ ] The new instance appears automatically in CPU/GPU/work inspection with its
   owning file, qualified identity and exact candidate/frame association.
-- [ ] Tests isolate contexts, detect stale overlays and compare cached/full results
+- [x] CPU tests isolate contexts, detect stale overlays and compare cached/full results
   for parameter, internal-edge, public-interface and shared-resource hazard edits.
 - [ ] Vulkan/OpenGL raster and supported Vulkan PT lifecycle/capture checks pass;
   unsupported recipes report capability/asset blockers explicitly.

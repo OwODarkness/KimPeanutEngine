@@ -2,8 +2,8 @@
 
 **Status: RG1 foundation changes implemented with scoped correctness evidence;
 RG2 current-consumer measurement/inspection is implemented (2026-11-29); RG3's
-production declaration migration and RG3.5 modular authoring are verified; RG3.6
-and RG4--RG8 remain proposed.**
+production declaration migration, RG3.5 modular authoring and RG3.6's CPU agent
+workflow are verified; RG3.6 GPU trials and RG4--RG8 remain open.**
 Read the [completion overview](overview.md) for the current component map and
 [RG0 analysis](.review/RG0.md) for source-backed capability and correctness gaps.
 The R3 design below is preserved as foundation/history; its stage non-goals and
@@ -37,7 +37,8 @@ Agents discover one component's source/interface/consumers and validate only
 changed inputs plus their necessary consumer closure. Reuse revision-matched
 evidence, with expensive assembled checks in bounded background work; required
 pending checks cannot authorize a candidate. [RG3.6](.plan/RG3.6.md) defines the
-focused recipe and warm test loop; [RG4](.plan/RG4.md) owns safe live activation.
+focused recipe and warm test loop. [Agent workflow](agent_workflow.md) documents
+the implemented CPU contract; [RG4](.plan/RG4.md) owns safe live activation.
 
 Compiled plans retain content dependencies, physical ordering, liveness/export
 provenance and source locations. A frame pins coherent plan, parameters, scene,

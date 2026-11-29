@@ -27,10 +27,12 @@ namespace kpengine::render
     struct PipelineParameterContract
     {
         enum class Kind : uint8_t { Boolean, Integer, Number, String, Enum };
+        enum class Impact : uint8_t { Unknown, RecordingOnly, History, Resources, Topology, ShaderSpecialization, SideEffects };
         Kind kind = Kind::Number;
         std::optional<data::PipelineParameter> default_value;
         std::optional<double> minimum, maximum;
         std::vector<std::string> values;
+        Impact impact = Impact::Unknown;
     };
 
     struct PipelineInstanceBindings
@@ -66,6 +68,7 @@ namespace kpengine::render
         bool Register(NativePipelinePassContract contract, std::string &diagnostic);
         std::shared_ptr<const NativePipelinePassContract> Find(std::string_view type) const;
         std::string Describe() const;
+        std::string DescribeStatic() const;
     private:
         std::map<std::string, std::shared_ptr<const NativePipelinePassContract>> contracts_;
     };
@@ -114,6 +117,8 @@ namespace kpengine::render
         std::vector<data::PipelineDiagnostic> diagnostics;
         explicit operator bool() const noexcept { return pipeline != nullptr && diagnostics.empty(); }
     };
+
+    std::string PipelineEnvironmentSignature(const PipelineCompileEnvironment &environment);
 
     PipelineCompileResult CompilePipelineArtifact(
         std::shared_ptr<const data::PipelineArtifact> artifact,

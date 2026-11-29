@@ -47,6 +47,7 @@ render_profile.cpp
 render_graph/render_graph.cpp
 render_graph/pipeline_compiler.cpp
 render_graph/pipeline_composition.cpp
+render_graph/pipeline_impact.cpp
 passes/tone_map_pipeline_contract.cpp
 render_graph/render_graph_observation.cpp
 render_graph/render_graph_inspection.cpp
@@ -65,7 +66,7 @@ add_subdirectory(editor)
 add_subdirectory(settings)
 
 add_executable(KimPeanutPipeline pipeline_validate_main.cpp)
-target_link_libraries(KimPeanutPipeline PRIVATE Render Resource KP::NlohmannJson)
+target_link_libraries(KimPeanutPipeline PRIVATE RuntimePipelineWorkflow Resource AssetRuntime KP::NlohmannJson)
 add_custom_command(TARGET KimPeanutPipeline POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${CMAKE_SOURCE_DIR}/third_party/assimp/bin/assimp-vc143-mt.dll

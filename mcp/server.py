@@ -64,10 +64,21 @@ mcp = MCPServer(
         "data. Use capture_screenshot with exact diagnostic names such as "
         "world_normal and linear_depth. Async engine commands are automatically "
         "polled by the typed tools."
+        " For pipeline source edits, use pipeline_describe, pipeline_validate and "
+        "pipeline_status through the offline native helper. graph_valid is CPU "
+        "evidence; GPU candidate trials require RG4 transactions."
     ),
 )
 bridge = EngineBridge()
 atexit.register(bridge.stop)
+
+try:
+    from .pipeline_workflow import PipelineWorkflowBridge
+except ImportError:
+    from pipeline_workflow import PipelineWorkflowBridge
+
+pipeline_bridge = PipelineWorkflowBridge()
+atexit.register(pipeline_bridge.close)
 
 
 def _catalog_text() -> str:
@@ -325,6 +336,49 @@ def capture_screenshot(
     """
 
     return bridge.capture_screenshot(view=view, path=path)
+
+
+@mcp.tool()
+def pipeline_workflow(operation: str, request: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Offline native pipeline catalog/index/consumers/impact/recipes/discard.
+
+    Uses the CPU-only KimPeanutPipeline helper without starting the engine.
+    Request fields match render.pipeline.* request_json and CLI --request JSON.
+    GPU trial/publication remains blocked until RG4 transactions are available.
+    """
+    return pipeline_bridge.execute(operation, **(request or {}))
+
+
+@mcp.tool()
+def pipeline_describe(component: str = "", root: str = "scene3d.renderpipeline",
+                      context: str = "default") -> dict[str, Any]:
+    """Locate an editable component/qualified leaf, its interface, consumers and base_revision."""
+    return pipeline_bridge.execute("describe", component=component, root=root, context=context)
+
+
+@mcp.tool()
+def pipeline_validate(request: dict[str, Any]) -> dict[str, Any]:
+    """Validate an immutable candidate; requires context/root and described expected_revision.
+
+    instance_parameters maps qualified component paths to public scalar parameters.
+    source_overlays maps source paths to JSON text; shared files remain untouched.
+    Optional mode/graphics_api/width/height/features/scope specify CPU assumptions.
+    cold bypasses caches; compare_cold compares cached and full compiler evidence.
+    Poll pipeline_status: local_valid_pending_graph never authorizes GPU activation.
+    """
+    return pipeline_bridge.execute("validate", **request)
+
+
+@mcp.tool()
+def pipeline_status(ticket: str) -> dict[str, Any]:
+    """Poll the exact candidate ticket; historical results never become active-renderer evidence."""
+    return pipeline_bridge.execute("status", ticket=ticket)
+
+
+@mcp.tool()
+def pipeline_test_recipe(ticket: str, recipe: str, gpu: bool = False) -> dict[str, Any]:
+    """Check the validated candidate against a focused recipe; GPU trials explicitly require RG4."""
+    return pipeline_bridge.execute("test-recipe", ticket=ticket, recipe=recipe, gpu=gpu)
 
 
 if __name__ == "__main__":

@@ -19,8 +19,9 @@ separates implemented behavior, reproduced gaps and unverified runtime paths.
 
 RG3.5 separates feature-owned declarations from renderer-scoped roots;
 [declarations](declarations.md) documents its syntax and startup selection. Source
-edits still activate on restart. Focused, revision-aware verification and a warm
-edit/test loop remain follow-up work. [RG3.5](.plan/RG3.5.md) and [RG3.6](.plan/RG3.6.md) contain
+edits still activate on restart. [Agent workflow](agent_workflow.md) implements
+focused discovery, revision-aware CPU checks and immutable candidates. The warm
+GPU edit/test loop remains open. [RG3.5](.plan/RG3.5.md) and [RG3.6](.plan/RG3.6.md) contain
 the concrete plans; [RG4](.plan/RG4.md) supplies safe activation and restoration.
 
 ## Three completion goals

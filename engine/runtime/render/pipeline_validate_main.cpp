@@ -6,8 +6,11 @@
 #include "render/render_graph/render_graph_inspection.h"
 #include "render/render_pass_declaration.h"
 #include "render/render_graph/pipeline_compiler.h"
+#include "pipeline_workflow/pipeline_workflow.h"
+#include "asset/asset_product.h"
 
 #include <iostream>
+#include <thread>
 #include <nlohmann/json.hpp>
 
 int main(int argc, char **argv)
@@ -17,6 +20,46 @@ int main(int argc, char **argv)
     std::cout.rdbuf(std::cerr.rdbuf());
     using namespace kpengine;
     using Json = nlohmann::json;
+    if (argc >= 2 && (std::string_view(argv[1]) == "--serve" || std::string_view(argv[1]) == "--request"))
+    {
+        try
+        {
+            runtime::PipelineWorkflowOptions options;
+            options.executable_identity = asset::Sha256File(std::filesystem::weakly_canonical(argv[0])).ToHex();
+            const bool serve = std::string_view(argv[1]) == "--serve";
+            if (!serve && argc < 3) return 2;
+            for (int i = serve ? 2 : 3; i < argc; i += 2)
+            {
+                if (i + 1 == argc) return 2;
+                if (std::string_view(argv[i]) == "--source-root") options.source_root = argv[i + 1];
+                else if (std::string_view(argv[i]) == "--storage-root") options.storage_root = argv[i + 1];
+                else return 2;
+            }
+            runtime::PipelineWorkflow workflow(std::move(options));
+            if (!serve)
+            {
+                auto result = Json::parse(workflow.Execute(argv[2]));
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+                while (result.value("status", "") == "local_valid_pending_graph" && std::chrono::steady_clock::now() < deadline)
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    result = Json::parse(workflow.Execute(Json{{"op", "status"}, {"ticket", result.at("ticket")}}.dump()));
+                }
+                json_output << result.dump() << std::endl;
+                return result.value("status", "") == "rejected" ? 1 : 0;
+            }
+            // Bound input before allocation; stdout is a JSON-lines protocol, not a log stream.
+            std::string line; line.reserve(4096); char ch;
+            while (std::cin.get(ch))
+            {
+                if (ch == '\n') { json_output << workflow.Execute(line) << std::endl; line.clear(); }
+                else if (line.size() < 1024 * 1024) line += ch;
+                else { std::cerr << "workflow input exceeds one MiB\n"; return 2; }
+            }
+            return 0;
+        }
+        catch (const std::exception &error) { json_output << Json{{"status", "rejected"}, {"code", "startup"}, {"message", error.what()}}.dump() << std::endl; return 1; }
+    }
     auto contracts = render::CreateRenderFramePassCatalog();
     std::string diagnostic;
     if (argc == 2 && std::string_view(argv[1]) == "--catalog")

@@ -175,3 +175,27 @@ pointers/revisions, instantiation chains, connection/parameter origins, selected
 root and renderer context. Metrics follow new fragment instances automatically.
 No new native command or generated command-catalog entry is needed for these
 fields. RG3.5 activates edits on startup; live candidate activation remains RG4.
+
+### Offline agent workflow (RG3.6)
+
+Build `KimPeanutPipeline`. `pipeline_describe(component="raster/taa",
+root="raster.renderpipeline", context="taa-experiment")` locates the owner,
+interface, effective origins, known consumers and `base_revision` without starting
+the engine. Pass that revision as `expected_revision` to `pipeline_validate`, then
+poll `pipeline_status(ticket)`. Instance/source overlays stay in generated
+workspace records. `graph_valid` certifies the selected CPU snapshot only.
+
+`pipeline_workflow(operation, request)` exposes catalog/index/consumers/impact,
+recipes and discard. `pipeline_test_recipe` checks pinned CPU recipe inputs;
+GPU trials report `blocked_rg4_transaction`. The helper remains warm across
+edits and has bounded requests/timeouts. New typed tools appear after the MCP
+server reloads; existing `execute_engine_command` can call the rebuilt engine's
+ten `render.pipeline.*` commands using their `request_json` argument.
+See [workflow contract](../docs/render/render_graph/agent_workflow.md).
+
+Targeted checks:
+
+```powershell
+.venv/Scripts/python.exe -m unittest discover -s mcp -p test_pipeline_workflow.py -v
+.venv/Scripts/python.exe -m unittest discover -s mcp -p test_command_catalog.py -v
+```

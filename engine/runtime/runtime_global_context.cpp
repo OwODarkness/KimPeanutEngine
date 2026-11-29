@@ -18,6 +18,8 @@
 #include "settings/settings_store.h"
 #include "settings/runtime_settings_editor_access.h"
 #include "render/command/render_command_provider.h"
+#include "pipeline_workflow/pipeline_workflow.h"
+#include "render/command/pipeline_workflow_commands.h"
 #include "level/level_command_provider.h"
 #include "gameplay/factory/directional_light_actor_factory.h"
 #include "gameplay/factory/point_light_actor_factory.h"
@@ -440,6 +442,12 @@ namespace kpengine
                 return;
             }
             command_registry_ = std::make_unique<command::CommandRegistry>();
+            auto workflow = std::make_shared<PipelineWorkflow>();
+            auto pipeline_commands = render::RegisterPipelineWorkflowCommands(*command_registry_,
+                [workflow](std::string_view request) { return workflow->Execute(request); });
+            if (!pipeline_commands.succeeded)
+                throw std::runtime_error("Could not register pipeline workflow: " + pipeline_commands.diagnostic);
+            pipeline_workflow_registrations_ = std::move(pipeline_commands.registrations);
 
             // Resolved per dispatch: a standalone host creates its window on the
             // render thread, so the host answer is null until that thread has
@@ -1089,6 +1097,7 @@ namespace kpengine
             glfw_window_capture_command_registration_ = {};
             level_reload_command_registration_ = {};
             render_command_registrations_ = {};
+            pipeline_workflow_registrations_ = {};
             render_settings_registrations_.clear();
             render_settings_provider_.reset();
             editor_presentation_settings_registration_ = {};

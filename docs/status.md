@@ -1,5 +1,15 @@
 # Project Status
 
+- **Render graph RG3.6 (2026-11-29; CPU workflow verified)** — Offline component
+  discovery/consumer indexing, impact metadata, exact-input caching, immutable
+  overlays and bounded background graph checks share one CLI/native-command/MCP
+  contract. Twenty warm CPU edits passed without rebuilding or restarting the
+  helper; live Vulkan inspection confirmed accepted graph continuity. GPU trial,
+  activation/restoration and matched performance acceptance still require RG4. →
+  [usage](render/render_graph/agent_workflow.md),
+  [review](render/render_graph/.review/RG3.6.md),
+  [evidence](../.spec/journal/2026-11-29-render-graph-rg3.6.md)
+
 
 - **Render graph RG3.5 (2026-11-29; scoped correctness verified)** — Explicit
   renderer roots and typed feature fragments replace the shared monolith. Asset

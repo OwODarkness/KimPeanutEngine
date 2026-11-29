@@ -19,6 +19,7 @@ add_subdirectory(screenshot)
 add_subdirectory(level)
 add_subdirectory(stats)
 add_subdirectory(settings)
+add_subdirectory(pipeline_workflow)
 
 add_library(RuntimeLib STATIC
     engine.cpp
@@ -35,4 +36,4 @@ target_include_directories(RuntimeLib PUBLIC
 ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-target_link_libraries(RuntimeLib PUBLIC Core Graphics Script Signal RuntimeSettings PRIVATE Window Input Render RenderSettings Gameplay GameplayReflection GameplayEditorBridge RuntimeLevel Bootstrap Platform ImageIO RuntimeScreenshot RuntimeCommand RuntimeScreenshotCommand RuntimeWindowCommand RuntimePerformanceStatsCommand RuntimeGameplayCommand RuntimeRenderCommand RuntimeLevelCommand)
+target_link_libraries(RuntimeLib PUBLIC Core Graphics Script Signal RuntimeSettings PRIVATE Window Input Render RenderSettings Gameplay GameplayReflection GameplayEditorBridge RuntimeLevel Bootstrap Platform ImageIO RuntimeScreenshot RuntimeCommand RuntimeScreenshotCommand RuntimeWindowCommand RuntimePerformanceStatsCommand RuntimeGameplayCommand RuntimeRenderCommand RuntimeLevelCommand RuntimePipelineWorkflow)

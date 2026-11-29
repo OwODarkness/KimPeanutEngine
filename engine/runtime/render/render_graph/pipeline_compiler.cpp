@@ -584,7 +584,9 @@ namespace kpengine::render
         if (!std::all_of(contract.inputs.begin(), contract.inputs.end(), valid_port) || !std::all_of(contract.outputs.begin(), contract.outputs.end(), valid_port))
         { diagnostic = "invalid native port contract"; return false; }
         for (const auto &[name, parameter] : contract.parameters)
-            if (name.empty() || (parameter.minimum && !std::isfinite(*parameter.minimum)) || (parameter.maximum && !std::isfinite(*parameter.maximum)) ||
+            if (name.empty() || static_cast<size_t>(parameter.kind) > static_cast<size_t>(PipelineParameterContract::Kind::Enum) ||
+                static_cast<size_t>(parameter.impact) > static_cast<size_t>(PipelineParameterContract::Impact::SideEffects) ||
+                (parameter.minimum && !std::isfinite(*parameter.minimum)) || (parameter.maximum && !std::isfinite(*parameter.maximum)) ||
                 (parameter.minimum && parameter.maximum && *parameter.minimum > *parameter.maximum) ||
                 (parameter.default_value && !ParameterValid(*parameter.default_value, parameter)))
             { diagnostic = "invalid native parameter contract"; return false; }
@@ -608,7 +610,10 @@ namespace kpengine::render
             for (const auto &[name, port] : contract->outputs) outputs[name] = PortJson(port);
             for (const auto &[name, parameter] : contract->parameters)
                 parameters[name] = {{"kind", parameter.kind}, {"default", parameter.default_value ? ParameterJson(*parameter.default_value) : Json()},
-                    {"minimum", parameter.minimum ? Json(*parameter.minimum) : Json()}, {"maximum", parameter.maximum ? Json(*parameter.maximum) : Json()}, {"values", parameter.values}};
+                    {"minimum", parameter.minimum ? Json(*parameter.minimum) : Json()}, {"maximum", parameter.maximum ? Json(*parameter.maximum) : Json()}, {"values", parameter.values}, {"impact", parameter.impact}};
+            constexpr const char *impacts[]{"unknown", "recording_only", "history", "resources", "topology", "shader_specialization", "side_effects"};
+            for (auto &[name, parameter] : parameters.items())
+            { (void)name; parameter["impact_name"] = impacts[parameter.at("impact").get<size_t>()]; }
             result.push_back({{"type", type}, {"version", contract->version}, {"owner", contract->owner}, {"inputs", inputs}, {"outputs", outputs}, {"parameters", parameters},
                 {"capabilities", contract->required_capabilities}, {"tags", contract->tags}, {"external", contract->external}, {"terminal", contract->terminal},
                 {"side_effect", contract->side_effect}, {"failure_policy", contract->failure_policy}, {"retained_external_reads", contract->retained_external_reads}, {"can_instantiate", bool(contract->create)}});
@@ -618,6 +623,34 @@ namespace kpengine::render
             for (const auto &metric : contract->metrics) result.back()["metrics"].push_back({{"id", metric.id}, {"unit", metric.unit}, {"aggregation", metric.aggregation}, {"producer", metric.producer}});
         }
         return result.dump();
+    }
+
+    std::string NativePipelinePassCatalog::DescribeStatic() const
+    {
+        auto contracts = Json::parse(Describe());
+        for (auto &contract : contracts) contract.erase("can_instantiate");
+        return contracts.dump();
+    }
+
+    std::string PipelineEnvironmentSignature(const PipelineCompileEnvironment &environment)
+    {
+        Json providers = Json::object();
+        for (const auto &[name, provider] : environment.providers)
+        {
+            Json texture, buffer;
+            if (provider.texture)
+            {
+                const auto &desc = *provider.texture; Json colors = Json::array(), depth;
+                for (const auto &color : desc.color_attachments) colors.push_back({{"format", color.format}, {"load", color.load_op}, {"store", color.store_op}, {"clear", color.clear_color}});
+                if (desc.depth) depth = {{"format", desc.depth->format}, {"load", desc.depth->load_op}, {"store", desc.depth->store_op},
+                    {"sampled", desc.depth->shader_readable}, {"clear_depth", desc.depth->clear_depth}, {"clear_stencil", desc.depth->clear_stencil}};
+                texture = {{"width", desc.width}, {"height", desc.height}, {"samples", desc.sample_count}, {"colors", colors}, {"depth", depth}};
+            }
+            if (provider.buffer) buffer = {{"capacity", provider.buffer->capacity_bytes}, {"role", provider.buffer->role}, {"update", provider.buffer->update_mode}};
+            providers[name] = {{"kind", provider.kind}, {"texture", texture}, {"buffer", buffer}, {"frame_extent", provider.frame_extent}, {"writable", provider.writable}, {"name", provider.name}};
+        }
+        return Json{{"providers", providers}, {"features", environment.features}, {"capabilities", environment.capabilities},
+            {"width", environment.width}, {"height", environment.height}, {"max_texture_bytes", environment.max_texture_bytes}}.dump();
     }
 
     PipelineCompileResult CompilePipelineArtifact(std::shared_ptr<const data::PipelineArtifact> artifact,

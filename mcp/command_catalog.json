@@ -11,7 +11,7 @@
     "host": "127.0.0.1",
     "default_port": 37373,
     "operations": ["identity", "list", "startup_status", "execute", "poll", "cancel"],
-    "discovery": "identity, list, and startup_status run on the transport worker; command handlers stay on Engine::GameTick",
+    "discovery": "identity, list, startup_status and Immediate handlers can run on the transport worker; Game handlers dispatch through Engine::GameTick",
     "readiness": "launch_engine returns promptly; engine_startup_status reports phase and asset counts; call wait_engine_ready before command execution",
     "default_connect_timeout_seconds": 30,
     "default_ready_timeout_seconds": 120,
@@ -30,6 +30,11 @@
     "agent_port": 37373
   },
   "workflows": [
+    {
+      "name": "offline_pipeline_candidate",
+      "steps": ["pipeline_describe(component, root, context)", "pipeline_validate(request with expected_revision)", "pipeline_status(ticket)", "pipeline_test_recipe(ticket, recipe)"],
+      "notes": ["CPU-only KimPeanutPipeline helper; no engine launch required.", "Native render.pipeline.* commands use the same request_json contract.", "graph_valid is CPU-only; GPU trials and activation require RG4."]
+    },
     {
       "name": "profile_frame",
       "steps": [
@@ -53,12 +58,17 @@
         "capture_screenshot(view=linear_depth)"
       ],
       "notes": [
-        "Discover capture.screenshot.schema.arguments.view.enum_values through list_engine_commands and use one of those current runtime values.",
+        "Discover rendered view values offline through describe_catalog_command(command=render.screenshot).",
         "Paths must be PNGs below save/screenshots/validation/."
       ]
     }
   ],
   "tools": [
+    {"name": "pipeline_workflow", "native_commands": "render.pipeline.*", "purpose": "offline catalog/index/consumers/impact/recipes/discard through the native CPU helper"},
+    {"name": "pipeline_describe", "native_command": "render.pipeline.describe", "purpose": "locate one component interface and its described base revision"},
+    {"name": "pipeline_validate", "native_command": "render.pipeline.validate", "purpose": "queue bounded graph checks for an immutable revisioned candidate"},
+    {"name": "pipeline_status", "native_command": "render.pipeline.status", "purpose": "poll the exact candidate's CPU validation status"},
+    {"name": "pipeline_test_recipe", "native_command": "render.pipeline.test", "purpose": "check CPU recipe inputs and report the RG4 GPU transaction gate"},
     {"name": "search_engine_commands", "purpose": "search generated static command metadata without a running engine"},
     {"name": "describe_catalog_command", "purpose": "read a generated static command schema without a running engine"},
     {"name": "launch_engine", "purpose": "start the default Debug runtime and return its process state promptly"},

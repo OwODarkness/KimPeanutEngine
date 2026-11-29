@@ -51,6 +51,10 @@ target_link_libraries(RenderPipelineTest PRIVATE Render Resource KP::GoogleTest 
 include(GoogleTest)
 gtest_discover_tests(RenderPipelineTest PROPERTIES LABELS "render;asset;resource")
 
+add_executable(PipelineWorkflowTest pipeline_workflow_test.cpp)
+target_link_libraries(PipelineWorkflowTest PRIVATE RuntimePipelineWorkflow RuntimeRenderCommand KP::GoogleTest KP::NlohmannJson)
+gtest_discover_tests(PipelineWorkflowTest PROPERTIES LABELS "render;asset;resource;command")
+
 add_executable(RenderSubmissionContractTest
     render_submission_test.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_submission.cpp)

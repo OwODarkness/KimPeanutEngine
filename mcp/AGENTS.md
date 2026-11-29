@@ -24,3 +24,8 @@ The MCP bridge is a local integration adapter, not a second command system.
   `window.screenshot` without a view argument. Do not restore removed native names.
 
 Run the checks in `mcp/README.md` after changes.
+
+Offline pipeline authoring uses `pipeline_workflow.py` to carry JSON to the
+CPU-only `KimPeanutPipeline --serve` helper. It does not start the engine, inspect
+backend state, or implement source parsing/compilation in Python. Keep its
+request/result contract aligned with native `render.pipeline.*` commands.

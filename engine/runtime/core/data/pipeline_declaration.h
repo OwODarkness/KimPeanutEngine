@@ -157,6 +157,8 @@ namespace kpengine::data
         std::string definition_hash;
         std::vector<PipelineDependencyRevision> dependencies;
         std::shared_ptr<const struct PipelineSourceBundle> bundle;
+        std::map<std::string, std::map<std::string, PipelineParameter>> instance_parameters;
+        std::string overlay_source;
     };
 
     struct PipelineSourceBundle
@@ -166,6 +168,8 @@ namespace kpengine::data
         // (document identity, component ID) -> canonical child identity.
         std::map<std::pair<std::string, std::string>, std::string> component_sources;
         std::string revision;
+        std::map<std::string, std::string> source_bytes;
+        size_t parsed_sources = 0, reused_sources = 0;
     };
 
     inline constexpr size_t kMaxPipelineSourceBytes = 1024 * 1024;

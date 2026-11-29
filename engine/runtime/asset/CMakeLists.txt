@@ -79,6 +79,7 @@ add_library(AssetRuntime STATIC
     material_loader.cpp
     level_loader.cpp
     pipeline_loader.cpp
+    pipeline_workspace.cpp
     miniaudio_audio_loader.cpp
 )
 if(KPENGINE_ENABLE_FOREIGN_MODEL_COMPAT)

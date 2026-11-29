@@ -1029,6 +1029,486 @@
     {
       "arguments": [
         {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Read static native pass contracts and ABI without GPU factories",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineCatalog",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.catalog",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 5,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.catalog [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Discover known root consumers within the configured source coverage",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineConsumers",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.consumers",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 23,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.consumers [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Locate a component or qualified leaf and describe its public editing interface",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineDescribe",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.describe",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 17,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.describe [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Discard an isolated CPU candidate without touching the active renderer",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineDiscard",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.discard",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 59,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.discard [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Classify an immutable candidate against its described base revision",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineImpact",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.impact",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 29,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.impact [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Refresh the configured pipeline source and reverse consumer index",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineIndex",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.index",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 11,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.index [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "List reproducible focused CPU recipes and GPU transaction prerequisites",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineRecipes",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.recipes",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 47,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.recipes [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Poll the exact immutable candidate validation ticket",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineStatus",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.status",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 41,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.status [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Check recipe input compatibility and report CPU or blocked GPU trial status",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineTest",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.test",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 53,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.test [request_json]"
+    },
+    {
+      "arguments": [
+        {
+          "default": "{}",
+          "enum_values": [],
+          "name": "request_json",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "PipelineWorkflow"
+        ]
+      },
+      "description": "Queue bounded full graph validation after local composition checks",
+      "execution_thread": "Immediate",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/pipeline_workflow_commands.commands.h::PipelineValidate",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "request_json": {
+            "default": "{}",
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.pipeline.validate",
+      "provider": "PipelineWorkflow",
+      "source": {
+        "line": 35,
+        "path": "engine/runtime/render/command/pipeline_workflow_commands.commands.h"
+      },
+      "usage": "render.pipeline.validate [request_json]"
+    },
+    {
+      "arguments": [
+        {
           "enum_values": [],
           "name": "enabled",
           "required": true,
@@ -1297,7 +1777,7 @@
       "usage": "render.temporal_aa.configure <enabled> <history_weight>"
     }
   ],
-  "definition_hash": "9c02142bed04de5b4ff29e76253f1bdf4a1c334e418cafb4d4de77632dad9c44",
+  "definition_hash": "08ba284be8bf93e6d904a8bec1ba2c216a9cacf15e9b3deb5dec7bed4b354623",
   "module": "render",
   "schema_version": "2"
 }

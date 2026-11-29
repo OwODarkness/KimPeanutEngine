@@ -19,7 +19,8 @@ namespace kpengine::asset
         class SourceCapture
         {
         public:
-            explicit SourceCapture(fs::path boundary) : boundary_(fs::weakly_canonical(std::move(boundary))) {}
+            SourceCapture(fs::path boundary, PipelineSourceCache *cache, const std::map<std::string, std::string> &overlays)
+                : boundary_(fs::weakly_canonical(std::move(boundary))), cache_(cache), overlays_(overlays) {}
 
             std::shared_ptr<const data::PipelineSourceBundle> Capture(const fs::path &path)
             {
@@ -28,9 +29,16 @@ namespace kpengine::asset
                 for (const auto &[identity, document] : bundle_.documents)
                 {
                     // Detect a source edited while the closure was being read.
-                    if (data::PipelineContentHash(ReadBytes(identity)) != document->source_revision)
+                    if (ReadBytes(identity) != bundle_.source_bytes.at(identity))
                         Fail(identity, "", "source_changed", "source changed during snapshot capture; retry refresh");
                     manifest += std::to_string(identity.size()) + ":" + identity + ":" + document->source_revision + "\n";
+                }
+                for (const auto &[edge, child] : bundle_.component_sources)
+                {
+                    const auto &document = *bundle_.documents.at(edge.first);
+                    const auto component = std::find_if(document.components.begin(), document.components.end(), [&](const auto &value) { return value.id == edge.second; });
+                    if (fs::weakly_canonical(fs::path(edge.first).parent_path() / component->asset).generic_string() != child)
+                        Fail(edge.first, component->pointer + "/asset", "source_changed", "component identity changed during capture");
                 }
                 bundle_.revision = data::PipelineContentHash(manifest);
                 return std::make_shared<const data::PipelineSourceBundle>(std::move(bundle_));
@@ -46,6 +54,11 @@ namespace kpengine::asset
 
             std::string ReadBytes(const fs::path &path) const
             {
+                if (const auto overlay = overlays_.find(path.generic_string()); overlay != overlays_.end())
+                {
+                    if (overlay->second.size() > data::kMaxPipelineSourceBytes) Fail(path.string(), "", "capacity", "overlay exceeds one MiB");
+                    return overlay->second;
+                }
                 std::ifstream file(path, std::ios::binary | std::ios::ate);
                 if (!file) Fail(path.string(), "", "asset_load", "cannot open pipeline source");
                 const auto size = file.tellg();
@@ -75,7 +88,10 @@ namespace kpengine::asset
                 const auto bytes = ReadBytes(path);
                 total_bytes_ += bytes.size();
                 if (total_bytes_ > 8 * 1024 * 1024) Fail(identity, "", "capacity", "source closure exceeds eight MiB");
-                const auto parsed = data::ParsePipelineDocument(bytes, identity);
+                bool reused = false;
+                const auto parsed = cache_ ? cache_->Parse(bytes, identity, reused) : data::ParsePipelineDocument(bytes, identity);
+                if (reused) ++bundle_.reused_sources; else ++bundle_.parsed_sources;
+                bundle_.source_bytes.emplace(identity, bytes);
                 if (!parsed) Fail(identity, parsed.diagnostics.front().pointer, parsed.diagnostics.front().code, parsed.diagnostics.front().message);
                 auto document = std::make_shared<data::PipelineDocument>(*parsed.document);
                 active_.insert(identity);
@@ -108,6 +124,8 @@ namespace kpengine::asset
             }
 
             fs::path boundary_;
+            PipelineSourceCache *cache_;
+            const std::map<std::string, std::string> &overlays_;
             data::PipelineSourceBundle bundle_;
             std::set<std::string> active_;
             std::vector<std::string> chain_;
@@ -115,9 +133,35 @@ namespace kpengine::asset
         };
     }
 
+    data::PipelineParseResult PipelineSourceCache::Parse(const std::string &bytes, const std::string &source, bool &reused)
+    {
+        std::lock_guard lock(mutex_);
+        reused = false;
+        if (auto found = entries_.find(source); found != entries_.end() && found->second.bytes == bytes)
+        { found->second.access = ++access_; reused = true; return {found->second.document, {}}; }
+        auto parsed = data::ParsePipelineDocument(bytes, source);
+        if (parsed)
+        {
+            entries_.erase(source);
+            size_t retained_bytes = bytes.size();
+            for (const auto &[identity, entry] : entries_) { (void)identity; retained_bytes += entry.bytes.size(); }
+            while (!entries_.empty() && (entries_.size() >= 512 || retained_bytes > 16 * 1024 * 1024))
+            {
+                const auto oldest = std::min_element(entries_.begin(), entries_.end(), [](const auto &a, const auto &b) { return a.second.access < b.second.access; });
+                retained_bytes -= oldest->second.bytes.size(); entries_.erase(oldest);
+            }
+            entries_[source] = {bytes, parsed.document, ++access_};
+        }
+        return parsed;
+    }
+
+    void PipelineSourceCache::Clear()
+    { std::lock_guard lock(mutex_); entries_.clear(); }
+
     std::shared_ptr<const data::PipelineSourceBundle> RefreshPipelineSource(
         const std::string &path, std::vector<data::PipelineDiagnostic> &diagnostics,
-        const std::string &allowed_root)
+        const std::string &allowed_root, PipelineSourceCache *cache,
+        const std::map<std::string, std::string> &source_overlays)
     {
         diagnostics.clear();
         try
@@ -130,7 +174,7 @@ namespace kpengine::asset
                 const auto relative = absolute.lexically_relative(asset_root);
                 if (!relative.empty() && !relative.is_absolute() && *relative.begin() != "..") boundary = asset_root;
             }
-            return SourceCapture(boundary).Capture(absolute);
+            return SourceCapture(boundary, cache, source_overlays).Capture(absolute);
         }
         catch (const SourceFailure &error) { diagnostics.push_back(error.diagnostic); }
         catch (const std::exception &error) { diagnostics.push_back({path, "", "asset_load", error.what()}); }
