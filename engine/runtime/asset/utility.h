@@ -107,6 +107,10 @@ namespace kpengine::asset
         {
             return AssetType::KPAT_Level;
         }
+        else if (ext == "renderpipeline")
+        {
+            return AssetType::KPAT_RenderPipeline;
+        }
         else
         {
             return AssetType::Undefined;

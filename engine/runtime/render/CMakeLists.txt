@@ -45,6 +45,8 @@ camera_utils.cpp
 render_scene.cpp
 render_profile.cpp
 render_graph/render_graph.cpp
+render_graph/pipeline_compiler.cpp
+passes/tone_map_pipeline_contract.cpp
 render_graph/render_graph_observation.cpp
 render_graph/render_graph_inspection.cpp
 render_graph/render_graph_frame.cpp
@@ -60,5 +62,12 @@ target_link_libraries(Render PUBLIC Core Asset PRIVATE Graphics KP::NlohmannJson
 
 add_subdirectory(editor)
 add_subdirectory(settings)
+
+add_executable(KimPeanutPipeline pipeline_validate_main.cpp)
+target_link_libraries(KimPeanutPipeline PRIVATE Render Resource KP::NlohmannJson)
+add_custom_command(TARGET KimPeanutPipeline POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_SOURCE_DIR}/third_party/assimp/bin/assimp-vc143-mt.dll
+        $<TARGET_FILE_DIR:KimPeanutPipeline>)
 
 add_subdirectory(command)

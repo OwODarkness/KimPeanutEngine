@@ -159,6 +159,7 @@ TEST(AssetContractBaselineTest, BuiltInAssetTypeValuesRemainStable)
     EXPECT_EQ(static_cast<std::uint16_t>(AssetType::KPAT_Mesh), 6u);
     EXPECT_EQ(static_cast<std::uint16_t>(AssetType::KPAT_Material), 7u);
     EXPECT_EQ(static_cast<std::uint16_t>(AssetType::KPAT_Level), 8u);
+    EXPECT_EQ(static_cast<std::uint16_t>(AssetType::KPAT_RenderPipeline), 9u);
 }
 
 TEST(AssetContractBaselineTest, AssetIdPackHasStableGoldenValue)
@@ -181,6 +182,7 @@ TEST(AssetContractBaselineTest, BuiltInExtensionRoutingRemainsStable)
               AssetType::KPAT_ShaderProgram);
     EXPECT_EQ(kpengine::asset::ExtractAssetType("material"), AssetType::KPAT_Material);
     EXPECT_EQ(kpengine::asset::ExtractAssetType("level"), AssetType::KPAT_Level);
+    EXPECT_EQ(kpengine::asset::ExtractAssetType("renderpipeline"), AssetType::KPAT_RenderPipeline);
     EXPECT_EQ(kpengine::asset::ExtractAssetType("model3.json"), AssetType::Undefined);
     EXPECT_EQ(kpengine::asset::ExtractAssetType("unknown"), AssetType::Undefined);
 }

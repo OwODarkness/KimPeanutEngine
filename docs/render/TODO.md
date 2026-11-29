@@ -20,6 +20,10 @@ details and stage checklists belong in the linked submodule documents.
   strategies. Status/order live in the [graph roadmap](render_graph/TODO.md#completion-program);
   start with the [overview](render_graph/overview.md). Existing R5/R6/R7 gates remain open.
 
+  RG3's initial CPU source/artifact/catalog/lowering path is implemented with
+  scoped evidence; production authority migration remains open in the
+  [RG3 checkpoint](render_graph/.review/RG3.md).
+
 ## Submodule roadmaps
 
 - [Material System](material_system/TODO.md) — render-owned material templates,

@@ -13,6 +13,8 @@
 #include "asset/shader.h"
 #include "asset/shader_program.h"
 #include "asset/texture.h"
+#include "asset/pipeline.h"
+#include "resource/pipeline_processor.h"
 #include "config/path.h"
 #include "log/logger.h"
 #include "resource/resource_pipeline.h"
@@ -103,6 +105,7 @@ namespace kpengine::runtime
                     return Failure(diagnostic_);
                 }
                 build.records = std::move(records_);
+                build.pipelines = std::move(pipelines_);
                 build.prepared_shader_count = hooks_.processed_shader_count();
                 build.texture_metrics = level_texture_metrics;
 
@@ -156,6 +159,31 @@ namespace kpengine::runtime
                         diagnostic_ = "level AssetID has no LevelResource";
                         return false;
                     }
+                }
+                else if (id.type == asset::AssetType::KPAT_RenderPipeline)
+                {
+                    const auto payload = wrapper->GetResource<asset::PipelineResource>();
+                    if (!payload || !payload->document || payload->document->dependencies.size() != dependencies.size())
+                    {
+                        diagnostic_ = "pipeline AssetID has no valid source/dependency payload";
+                        return false;
+                    }
+                    std::vector<data::PipelineDependencyRevision> revisions;
+                    size_t index = 0;
+                    for (const auto &[name, dependency] : payload->document->dependencies)
+                    {
+                        (void)dependency;
+                        revisions.push_back({name, dependencies[index++].Pack(), {}});
+                    }
+                    const auto prepared = resource::PreparePipelineArtifact(payload->document, std::move(revisions));
+                    if (!prepared)
+                    {
+                        diagnostic_ = prepared.diagnostics.front().pointer + ": " + prepared.diagnostics.front().message;
+                        return false;
+                    }
+                    pipelines_.push_back({id, prepared.artifact, dependencies});
+                    for (const auto dependency : dependencies) if (!Visit(dependency)) return false;
+                    return true;
                 }
                 else if (id.type == asset::AssetType::KPAT_Model)
                 {
@@ -339,6 +367,7 @@ namespace kpengine::runtime
             RenderAssetPreparationHooks hooks_;
             GraphicsAPIType api_type_;
             std::vector<render::PreparedRenderAssetRecord> records_;
+            std::vector<render::PreparedPipelineRecord> pipelines_;
             std::unordered_set<uint64_t> visited_;
             std::string diagnostic_;
             render::RenderProfileTextureMetrics texture_metrics_;

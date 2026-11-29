@@ -59,6 +59,8 @@ namespace kpengine::render
         std::vector<GraphObservationUse> transitions;
         std::vector<GraphObservationDependency> dependencies;
         std::vector<GraphMetricDescriptor> metrics;
+        std::string source_pointer;
+        std::string configuration_hash;
     };
 
     struct GraphObservationResource

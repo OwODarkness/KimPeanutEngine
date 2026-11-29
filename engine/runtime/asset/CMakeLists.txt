@@ -78,6 +78,7 @@ add_library(AssetRuntime STATIC
     shader_program_loader.cpp
     material_loader.cpp
     level_loader.cpp
+    pipeline_loader.cpp
     miniaudio_audio_loader.cpp
 )
 if(KPENGINE_ENABLE_FOREIGN_MODEL_COMPAT)

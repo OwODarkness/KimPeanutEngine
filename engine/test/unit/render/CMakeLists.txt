@@ -45,6 +45,12 @@ add_executable(
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/passes/shadow_pass_utils.cpp
 )
 
+add_executable(RenderPipelineTest pipeline_compiler_test.cpp)
+target_compile_definitions(RenderPipelineTest PRIVATE KPENGINE_TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(RenderPipelineTest PRIVATE Render Resource KP::GoogleTest KP::NlohmannJson)
+include(GoogleTest)
+gtest_discover_tests(RenderPipelineTest PROPERTIES LABELS "render;asset;resource")
+
 add_executable(RenderSubmissionContractTest
     render_submission_test.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_submission.cpp)

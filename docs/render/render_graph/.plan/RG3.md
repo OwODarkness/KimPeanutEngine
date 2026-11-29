@@ -1,6 +1,10 @@
 # RG3 — Pipeline Declarations Outside C++
 
-- Status: proposed; schema and examples are design targets, not loadable features.
+- Status: in progress; initial source/artifact/catalog/lowering slice implemented,
+  scoped CPU validation passed (2026-11-29). Production authority migration remains open.
+- Checkpoint: [RG3 review and open exits](../.review/RG3.md).
+- Execution: [contract](../../../../.spec/specs/render-graph-rg3.md),
+  [journal](../../../../.spec/journal/2026-11-29-render-graph-rg3.md).
 - Parent: [overview](../overview.md), [roadmap](../TODO.md).
 - Dependencies: RG1 compiler/resource contracts; RG2 source-map/diagnostic schema.
 - Publication/lifetime: [RG4](RG4.md).
@@ -128,3 +132,87 @@ plan/outputs changed and image checks passed. No C++ rebuild between edits.
 Risks: opaque native port behavior, dependency cycles in DTO placement, hidden
 history rules and schema drift. A general-purpose scripting language, plugin
 marketplace and arbitrary runtime native module loading are outside this stage.
+
+## Initial implemented boundary
+
+The loadable fixture is `resouce/pipeline/tone_map_fixture.renderpipeline`.
+Its schema differs from the illustrative target above: `parameters.exposure`
+is not supported by the current native tone-map contract and is rejected.
+No production composition or hot reload is implied by loading this fixture.
+
+Data owns neutral `PipelineDocument`/`PipelineArtifact` contracts and bounded
+in-memory decoding. Asset registers append-only `KPAT_RenderPipeline` (value 9),
+loads `.renderpipeline` files and requests shader-program/material dependencies.
+Resource reuses the parsed immutable source and normalizes dependency/artifact
+identity without reparsing; RenderAssetPreparer publishes artifacts through
+PreparedRenderAssetCatalog::GetPipeline. Render performs no file access.
+Dependency AssetID generations are retained as identities; unavailable content
+revisions remain explicitly absent. FNV fingerprints are deterministic diagnostic
+keys, not collision-proof compatibility or safety certificates.
+
+NativePipelinePassCatalog declares ABI version, owner, typed ports, access/stage/
+attachment requirements, accepted formats/samples/loads, scalar parameter schemas,
+required capabilities, observations and optional per-instance factories. One
+contract supplies validation and inspectable metadata. CompilePipelineArtifact
+lowers into the existing builder, and CompiledPipeline::Instantiate explicitly
+creates independent callbacks only after validation. Instantiation reuses prepared
+state on repeated calls and publishes all newly created callbacks together.
+Callbacks record through the existing checked RenderGraphPassContext/executor.
+Catalog construction/registration must finish before concurrent read-only compile.
+
+Current source v1 accepts:
+
+- `schema_version`, `id`, optional `imports`/`resources`/`dependencies`, required
+  `passes` and nonempty `exports`; all objects reject unknown/duplicate fields.
+- Imports name typed providers; resources describe fixed/frame-relative single-
+  color textures (`rgba8_unorm`, `rgba8_srgb`, `rgba16f`) or bounded buffer IR.
+- Passes name instance/type/version, named inputs/outputs, typed parameters,
+  optional `depends_on` and `when`. Ports inherit native accesses; author-supplied
+  usage overrides are rejected. Each output names its resource root.
+- References use `$imports.name`, `$resources.name` or `pass.output`.
+  Named output references retain explicit SSA versions; forward references are
+  resolved without making source order a second execution schedule.
+- `load="load"` requires an explicit same-resource `predecessor`; `clear` is
+  the other supported texture operation. There is no implicit current-version
+  reconnection or claimed discard override unsupported by the executor.
+- Inputs/exports can use `{ "source": "pass.output", "fallback": "$imports.x" }`
+  for a disabled producer. Predicates use booleans or one of feature/capability/
+  not/all/any with at most 64 nodes and depth eight.
+- Source is at most one MiB/32 JSON nesting levels, 256 passes/resources/imports,
+  64 ports/parameters/exports, 128 dependencies and bounded integer/extent values.
+  Current semantic texture preparation accepts sample count one and checks a
+  conservative aggregate texture budget. Buffer/AS output execution and general
+  transient-buffer allocation remain consumer-gated.
+
+Graph inspection exposes each external instance's source file/JSON pointer and
+configuration fingerprint; parameter edits separate observation windows.
+
+### Offline validation tool
+
+```powershell
+cmake --build build --config Debug --target KimPeanutPipeline -- /m:1
+build/engine/runtime/render/Debug/KimPeanutPipeline.exe --catalog
+build/engine/runtime/render/Debug/KimPeanutPipeline.exe resouce/pipeline/tone_map_fixture.renderpipeline
+```
+
+The tool invokes Asset/Resource and native Render semantics without launching the
+engine or allocating GPU objects. It outputs structured JSON diagnostics and graph
+inspection on stdout (subsystem logs go to stderr), returns 0 for valid data/1 for
+invalid data/2 for CLI misuse, and labels
+the result `validation_only=true`, `production_authority=false`. Its initial native
+catalog exposes `render.tone_map`, with `can_instantiate=false` until the renderer's
+frame-context/fixed-role adapter migrates. Current validation providers are
+`fixture.hdr` and `frame.scene_color`. Generic per-instance factories and checked
+execution are exercised with the test native contracts, not claimed as migrated
+production algorithms.
+
+### Remaining RG3 exit work
+
+Convert each native pass owner to resolved ports/parameter snapshots, register the
+full catalog, and perform raster/hybrid/PT/capture/history parity across reachable
+variants. Then make packaged source the single production authority and remove
+the duplicate C++ composition. Buffer/AS writes, complete source-field witnesses
+for graph-level constraint failures and shader/content ABI provenance need their
+corresponding owners. RG4 must prove same-executable runtime edits, physical
+preparation, coherent publication and failed-candidate recovery. The stage exit
+checkboxes above remain open until those gates pass.

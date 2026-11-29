@@ -1,5 +1,14 @@
 # Project Status
 
+- **Render graph RG3 (2026-11-29; initial CPU path, stage still open)** — Strict
+  `.renderpipeline` assets, immutable Resource artifacts, prepared-catalog handoff,
+  native contracts and typed lowering now exist. The GPU-free validator accepted
+  source-only topology edits with an unchanged executable and reports source-field
+  errors. 53 affected cases have passing evidence. Full native pass migration,
+  production single authority and RG4 live activation remain open. →
+  [checkpoint](render/render_graph/.review/RG3.md),
+  [evidence](../.spec/journal/2026-11-29-render-graph-rg3.md)
+
 - **Render graph RG2 (2026-11-29; current-consumer core implemented)** — Pass
   declarations automatically drive CPU/GPU/work metrics, outcomes, resource
   provenance, dynamic profiler rows and immutable inspection commands. Bounded
@@ -27,8 +36,8 @@
   Dependencies/storage ordering, stage intent, checked recording, submitted cache
   validity and transient lease cleanup now agree for current consumers. Targeted
   tests, native smoke and visible Vulkan/OpenGL rendering passed. Cornell archive,
-  transient-buffer consumer and broader R5/performance gates remain open; RG3--RG8
-  remain proposed. → [review](render/render_graph/.review/RG1.md),
+  transient-buffer consumer and broader R5/performance gates remain open; further
+  completion stages are tracked separately. → [review](render/render_graph/.review/RG1.md),
   [overview](render/render_graph/overview.md),
   [roadmap](render/render_graph/TODO.md#completion-program),
   [evidence](../.spec/journal/2026-11-28-render-graph-rg1.md)

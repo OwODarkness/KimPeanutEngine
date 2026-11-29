@@ -36,6 +36,9 @@ namespace kpengine::render
         std::string condition_expression;
         std::source_location source;
         std::vector<GraphMetricDescriptor> metrics;
+        std::string source_file;
+        std::string source_pointer;
+        std::string configuration_hash;
     };
 
     std::string MakeGraphInstanceId(std::string_view name);

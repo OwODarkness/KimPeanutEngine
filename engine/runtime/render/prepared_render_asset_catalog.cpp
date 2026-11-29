@@ -220,6 +220,41 @@ namespace kpengine::render
             }
         }
 
+        for (auto &pipeline : build.pipelines)
+        {
+            if (!pipeline.id.IsValid() || pipeline.id.type != asset::AssetType::KPAT_RenderPipeline ||
+                !pipeline.artifact || !pipeline.artifact->document || pipeline.artifact->definition_hash.empty() ||
+                pipeline.dependencies.size() != pipeline.artifact->dependencies.size())
+            {
+                diagnostic = "prepared pipeline has invalid identity, artifact or dependencies";
+                return std::nullopt;
+            }
+            auto declaration = pipeline.artifact->document->dependencies.begin();
+            if (pipeline.dependencies.size() != pipeline.artifact->document->dependencies.size())
+            {
+                diagnostic = "prepared pipeline dependency declarations do not match its artifact";
+                return std::nullopt;
+            }
+            for (size_t i = 0; i < pipeline.dependencies.size(); ++i, ++declaration)
+            {
+                const auto &dependency = pipeline.dependencies[i];
+                const auto found = catalog.records_.find(dependency.Pack());
+                if (found == catalog.records_.end() || found->second.id != dependency ||
+                    pipeline.artifact->dependencies[i].asset_identity != dependency.Pack() ||
+                    pipeline.artifact->dependencies[i].name != declaration->first ||
+                    dependency.type != (declaration->second.type == "shader_program" ? asset::AssetType::KPAT_ShaderProgram : asset::AssetType::KPAT_Material))
+                {
+                    diagnostic = "prepared pipeline references a missing or mismatched dependency";
+                    return std::nullopt;
+                }
+            }
+            if (!catalog.pipelines_.emplace(pipeline.id.Pack(), std::move(pipeline)).second)
+            {
+                diagnostic = "prepared pipeline contains a duplicate AssetID";
+                return std::nullopt;
+            }
+        }
+
         for (const auto &[packed_id, record] : catalog.records_)
         {
             (void)packed_id;
@@ -301,6 +336,12 @@ namespace kpengine::render
         }
         diagnostic.clear();
         return catalog;
+    }
+
+    std::shared_ptr<const data::PipelineArtifact> PreparedRenderAssetCatalog::GetPipeline(asset::AssetID id) const
+    {
+        const auto found = pipelines_.find(id.Pack());
+        return found != pipelines_.end() && found->second.id == id ? found->second.artifact : nullptr;
     }
 
     asset::AssetID PreparedRenderAssetCatalog::GetBuiltIn(BuiltInRenderAsset role) const noexcept

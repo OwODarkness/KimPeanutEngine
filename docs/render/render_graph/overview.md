@@ -12,8 +12,9 @@ linked component plans.
 RG2 scope/limits: [review](.review/RG2.md). Full
 acceptance is tracked in [RG1](.plan/RG1.md). Compiled graphs, typed
 bindings, pass execution, pooled targets and profiling exist. External pipeline
-declarations, transactional reload, framework draw batching, clustered lighting
-and an agent strategy interface are proposed. The [RG0 analysis](.review/RG0.md)
+declaration loading/typed lowering is in progress under [RG3](.plan/RG3.md);
+production authority migration remains open. Transactional reload, framework draw
+batching, clustered lighting and an agent strategy interface are proposed. The [RG0 analysis](.review/RG0.md)
 separates implemented behavior, reproduced gaps and unverified runtime paths.
 
 ## Three completion goals

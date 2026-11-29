@@ -10,6 +10,7 @@
 #include "asset/shader.h"
 #include "asset/shader_program.h"
 #include "asset/texture.h"
+#include "asset/pipeline.h"
 #include "render_asset_preparer.h"
 
 namespace
@@ -116,6 +117,18 @@ namespace
             };
             hooks.processed_shader_count = [this]() { return size_t{2}; };
             return hooks;
+        }
+
+        asset::AssetID AddPipeline()
+        {
+            const auto parsed = data::ParsePipelineDocument(R"({"schema_version":1,"id":"prepared",
+              "imports":{"color":{"kind":"texture","provider":"frame.scene_color"}},
+              "passes":[{"id":"pass","type":"test.pass","type_version":1}],
+              "exports":{"color":"$imports.color"},
+              "dependencies":{"program":{"type":"shader_program","path":"preparer-program.shader"}}})", "preparer.renderpipeline");
+            EXPECT_TRUE(parsed);
+            auto pipeline = std::make_shared<asset::PipelineResource>(); pipeline->document = parsed.document;
+            return AddAsset(asset::AssetType::KPAT_RenderPipeline, pipeline, {program_}, "preparer.renderpipeline");
         }
 
         asset::AssetID AddLevel(bool with_environment)
@@ -256,4 +269,20 @@ TEST(RenderAssetPreparerTest, RejectsFailedEnvironmentPreparationTransactionally
                                 ProcessingMode::InvalidEnvironment);
     EXPECT_FALSE(result);
     EXPECT_EQ(result.catalog, nullptr);
+}
+
+TEST(RenderAssetPreparerTest, PublishesPipelineArtifactsWithResolvedDependencyIdentity)
+{
+    PreparationFixture fixture;
+    const auto id = fixture.AddPipeline();
+    const auto result = runtime::RenderAssetPreparer(fixture.Hooks(GraphicsAPIType::GRAPHICS_API_VULKAN,
+        ProcessingMode::Ready)).Prepare(std::vector<asset::AssetID>{id}, GraphicsAPIType::GRAPHICS_API_VULKAN);
+    ASSERT_TRUE(result) << result.diagnostic;
+    const auto artifact = result.catalog->GetPipeline(id);
+    ASSERT_NE(artifact, nullptr);
+    EXPECT_EQ(artifact->document->id, "prepared");
+    ASSERT_EQ(artifact->dependencies.size(), 1U);
+    EXPECT_EQ(artifact->dependencies[0].asset_identity, fixture.Program().Pack());
+    EXPECT_FALSE(artifact->dependencies[0].content_revision);
+    EXPECT_EQ(result.catalog->GetPipeline(asset::AssetID{id.id, static_cast<uint16_t>(id.generation + 1), id.type}), nullptr);
 }

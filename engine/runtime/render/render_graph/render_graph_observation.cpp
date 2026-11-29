@@ -55,6 +55,14 @@ namespace kpengine::render
             result.source_file.erase(0, offset);
         result.source_symbol = desc.observation.source.function_name();
         result.source_line = desc.observation.source.line();
+        if (!desc.observation.source_file.empty())
+        {
+            result.source_file = desc.observation.source_file;
+            result.source_line = 0;
+            result.source_symbol = result.type_id;
+        }
+        result.source_pointer = desc.observation.source_pointer;
+        result.configuration_hash = desc.observation.configuration_hash;
         result.tags = desc.observation.tags;
         if (result.tags.empty()) result.tags.push_back("render");
         result.condition_expression = desc.observation.condition_expression;
@@ -80,6 +88,7 @@ namespace kpengine::render
         for (auto &pass : catalog.passes)
         {
             add(pass.instance_id); add(pass.type_id); add(std::to_string(pass.type_version));
+            if (!pass.configuration_hash.empty()) add(pass.configuration_hash);
             add(pass.enabled ? "enabled" : "disabled"); add(pass.live ? "live" : "culled");
             add(pass.external ? "external" : "renderer"); add(pass.required ? "required" : "optional");
             add(pass.side_effect ? "side_effect" : "pure");

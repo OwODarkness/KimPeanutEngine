@@ -16,6 +16,7 @@
 #include "base/type.h"
 #include "resource/environment_ibl_processor.h"
 #include "render/render_profile.h"
+#include "data/pipeline_declaration.h"
 
 namespace kpengine::runtime
 {
@@ -75,6 +76,13 @@ namespace kpengine::render
         resource::EnvironmentIblData data;
     };
 
+    struct PreparedPipelineRecord
+    {
+        asset::AssetID id;
+        std::shared_ptr<const data::PipelineArtifact> artifact;
+        std::vector<asset::AssetID> dependencies;
+    };
+
     struct PreparedRenderAssetCatalogBuild
     {
         GraphicsAPIType graphics_api = GraphicsAPIType::GRAPHICS_API_UNKNOW;
@@ -83,6 +91,7 @@ namespace kpengine::render
         std::vector<PreparedEnvironmentIbl> environment_ibl;
         std::size_t prepared_shader_count = 0;
         RenderProfileTextureMetrics texture_metrics;
+        std::vector<PreparedPipelineRecord> pipelines;
     };
 
     class PreparedRenderAssetCatalog final
@@ -120,6 +129,7 @@ namespace kpengine::render
         asset::AssetID ResolveDependency(asset::AssetID owner, size_t index,
                                          asset::AssetType expected_type) const noexcept;
         const PreparedEnvironmentIbl *FindEnvironmentIbl(asset::AssetID source_texture) const;
+        std::shared_ptr<const data::PipelineArtifact> GetPipeline(asset::AssetID id) const;
         std::size_t GetPreparedShaderCount() const noexcept { return prepared_shader_count_; }
         const RenderProfileTextureMetrics &GetTextureMetrics() const noexcept
         {
@@ -134,6 +144,7 @@ namespace kpengine::render
         std::unordered_map<uint64_t, PreparedEnvironmentIbl> environment_ibl_;
         std::size_t prepared_shader_count_ = 0;
         RenderProfileTextureMetrics texture_metrics_;
+        std::unordered_map<uint64_t, PreparedPipelineRecord> pipelines_;
     };
 }
 

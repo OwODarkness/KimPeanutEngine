@@ -17,6 +17,7 @@ namespace kpengine::asset
         KPAT_Mesh,
         KPAT_Material,
         KPAT_Level,
+        KPAT_RenderPipeline,
     };
 
     // AssetID reserves the low range for Asset-core types and a separate range
@@ -39,6 +40,7 @@ namespace kpengine::asset
         case AssetType::KPAT_Mesh:
         case AssetType::KPAT_Material:
         case AssetType::KPAT_Level:
+        case AssetType::KPAT_RenderPipeline:
             return true;
         case AssetType::Undefined:
             return false;

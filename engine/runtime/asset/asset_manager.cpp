@@ -19,6 +19,7 @@
 #include "miniaudio_audio_loader.h"
 #include "material_loader.h"
 #include "level_loader.h"
+#include "pipeline_loader.h"
 #include "data/texture_mipmap.h"
 #include "utility.h"
 #include "model.h"
@@ -544,6 +545,8 @@ namespace kpengine::asset
                register_type(AssetType::KPAT_ShaderProgram, "KPAT_ShaderProgram", {"shader"},
                              AssetLoaderConcurrency::Parallel) &&
                register_type(AssetType::KPAT_Material, "KPAT_Material", {"material"},
+                             AssetLoaderConcurrency::Parallel) &&
+               register_type(AssetType::KPAT_RenderPipeline, "KPAT_RenderPipeline", {"renderpipeline"},
                              AssetLoaderConcurrency::Parallel) &&
                register_type(AssetType::KPAT_Level, "KPAT_Level", {"level"},
                              AssetLoaderConcurrency::Parallel);
@@ -1602,6 +1605,10 @@ namespace kpengine::asset
         {
             assert(material_loader_);
             return material_loader_->Load(path, info);
+        }
+        else if (type == AssetType::KPAT_RenderPipeline)
+        {
+            return LoadPipelineAsset(path, info);
         }
         else if (type == AssetType::KPAT_Level)
         {

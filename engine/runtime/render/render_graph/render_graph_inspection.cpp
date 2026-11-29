@@ -52,7 +52,8 @@ namespace kpengine::render
         {
             Json result{{"id", pass.instance_id}, {"token", pass.token}, {"name", pass.name},
                 {"type", pass.type_id}, {"type_version", pass.type_version}, {"tags", pass.tags},
-                {"source", {{"file", pass.source_file}, {"line", pass.source_line}, {"symbol", pass.source_symbol}}},
+                {"source", {{"file", pass.source_file}, {"line", pass.source_line}, {"symbol", pass.source_symbol}, {"pointer", pass.source_pointer}}},
+                {"configuration_hash", pass.configuration_hash},
                 {"condition", pass.condition_expression}, {"enabled", pass.enabled}, {"live", pass.live},
                 {"owner", pass.external ? "external" : "renderer"}, {"required", pass.required},
                 {"terminal", pass.terminal}, {"side_effect", pass.side_effect},

@@ -1,0 +1,301 @@
+#include <gtest/gtest.h>
+#include <array>
+#include <nlohmann/json.hpp>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+
+#include "asset/asset_manager.h"
+#include "asset/pipeline.h"
+#include "asset/pipeline_loader.h"
+#include "resource/pipeline_processor.h"
+#include "render/render_graph/pipeline_compiler.h"
+#include "render/render_graph/render_graph_inspection.h"
+#include "render/passes/tone_map_pipeline_contract.h"
+#include "../../support/fake_render_backend.h"
+
+namespace
+{
+    using namespace kpengine;
+    using namespace kpengine::render;
+    using Json = nlohmann::json;
+
+    Json Source()
+    {
+        return Json::parse(R"({"schema_version":1,"id":"test_pipeline",
+          "imports":{"hdr":{"kind":"texture","provider":"test.hdr"},"color":{"kind":"texture","provider":"test.color"}},
+          "passes":[{"id":"tone_map","type":"render.tone_map","type_version":1,
+          "inputs":{"hdr":"$imports.hdr"},"outputs":{"color":{"resource":"$imports.color","load":"clear"}}}],
+          "exports":{"scene_color":"tone_map.color"}})");
+    }
+
+    std::shared_ptr<const data::PipelineArtifact> Artifact(const Json &source)
+    {
+        auto parsed = data::ParsePipelineDocument(source.dump(), "fixture.renderpipeline");
+        if (!parsed) return {};
+        return resource::PreparePipelineArtifact(parsed.document).artifact;
+    }
+
+    NativePipelinePassCatalog Catalog()
+    {
+        NativePipelinePassCatalog result;
+        std::string diagnostic;
+        EXPECT_TRUE(result.Register(DescribeToneMapPipelineContract(), diagnostic));
+        return result;
+    }
+
+    PipelineCompileEnvironment Environment()
+    {
+        PipelineCompileEnvironment result;
+        graphics::RenderTargetDesc hdr; hdr.width = hdr.height = 64;
+        hdr.color_attachments.push_back({TextureFormat::TEXTURE_FORMAT_RGBA16F});
+        result.providers["test.hdr"] = {data::PipelineResourceKind::Texture, hdr};
+        hdr.color_attachments[0].format = TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM;
+        result.providers["test.color"] = {data::PipelineResourceKind::Texture, hdr};
+        return result;
+    }
+}
+
+TEST(PipelineSourceTest, RejectsDuplicateKeysAndUnknownFieldsWithExactPointers)
+{
+    auto duplicate = data::ParsePipelineDocument(R"({"schema_version":1,"id":"x","passes":[{"id":"a","id":"b"}]})", "bad.renderpipeline");
+    ASSERT_FALSE(duplicate);
+    EXPECT_EQ(duplicate.diagnostics.front().pointer, "/passes/0/id");
+    EXPECT_EQ(duplicate.diagnostics.front().code, "duplicate_key");
+    auto unknown = Source(); unknown["passes"][0]["inputs"]["hdr"] = {{"source", "$imports.hdr"}, {"usage", "storage_write"}};
+    auto parsed = data::ParsePipelineDocument(unknown.dump(), "bad.renderpipeline");
+    ASSERT_FALSE(parsed);
+    EXPECT_EQ(parsed.diagnostics.front().pointer, "/passes/0/inputs/hdr/usage");
+}
+
+TEST(PipelineSourceTest, RejectsBoundsVersionsAndImplicitPreservingWrites)
+{
+    auto source = Source(); source["schema_version"] = 2;
+    EXPECT_FALSE(data::ParsePipelineDocument(source.dump(), "x"));
+    source = Source(); source["resources"]["too_large"] = {{"kind", "texture"}, {"format", "rgba16f"}, {"width", uint64_t{1} << 40}, {"height", 4}};
+    EXPECT_FALSE(data::ParsePipelineDocument(source.dump(), "x"));
+    source = Source(); source["passes"][0]["outputs"]["color"]["load"] = "load";
+    const auto missing = data::ParsePipelineDocument(source.dump(), "x");
+    ASSERT_FALSE(missing);
+    EXPECT_EQ(missing.diagnostics.front().pointer, "/passes/0/outputs/color/predecessor");
+    EXPECT_FALSE(data::ParsePipelineDocument(std::string(data::kMaxPipelineSourceBytes + 1, ' '), "x"));
+    source = Source(); Json expression = true;
+    for (int i = 0; i < 10; ++i) expression = {{"not", expression}};
+    source["passes"][0]["when"] = expression;
+    EXPECT_FALSE(data::ParsePipelineDocument(source.dump(), "x"));
+}
+
+TEST(PipelineSourceTest, NormalizesCanonicalSourceAndExplicitDependencyAvailability)
+{
+    const auto compact = data::ParsePipelineDocument(Source().dump(), "a");
+    const auto spaced = data::ParsePipelineDocument(Source().dump(4), "b");
+    ASSERT_TRUE(compact); ASSERT_TRUE(spaced);
+    const auto left = resource::PreparePipelineArtifact(compact.document);
+    const auto right = resource::PreparePipelineArtifact(spaced.document);
+    ASSERT_TRUE(left); ASSERT_TRUE(right);
+    EXPECT_EQ(left.artifact->definition_hash, right.artifact->definition_hash);
+    auto dependency = Source(); dependency["dependencies"]["shader"] = {{"type", "shader_program"}, {"path", "../shader/tone_map.shader"}};
+    const auto parsed = data::ParsePipelineDocument(dependency.dump(), "x");
+    ASSERT_TRUE(parsed);
+    EXPECT_FALSE(resource::PreparePipelineArtifact(parsed.document));
+    const auto resolved = resource::PreparePipelineArtifact(parsed.document, {{"shader", 42, {}}});
+    ASSERT_TRUE(resolved);
+    EXPECT_FALSE(resolved.artifact->dependencies.front().content_revision);
+    const auto revised = resource::PreparePipelineArtifact(parsed.document, {{"shader", 42, std::string("content-v2")}});
+    ASSERT_TRUE(revised);
+    EXPECT_NE(resolved.artifact->definition_hash, revised.artifact->definition_hash);
+}
+
+TEST(PipelineAssetTest, LoadsRegisteredNativeAssetWithoutRenderOrGpuBootstrap)
+{
+    auto &manager = asset::AssetManager::GetInstance();
+    const std::string path = std::string(KPENGINE_TEST_SOURCE_DIR) + "/resouce/pipeline/tone_map_fixture.renderpipeline";
+    const auto id = manager.LoadSync(path);
+    ASSERT_TRUE(id.IsValid());
+    EXPECT_EQ(id.type, asset::AssetType::KPAT_RenderPipeline);
+    auto *wrapper = manager.GetAsset(id);
+    ASSERT_NE(wrapper, nullptr);
+    const auto pipeline = wrapper->GetResource<asset::PipelineResource>();
+    ASSERT_NE(pipeline, nullptr);
+    EXPECT_EQ(pipeline->document->id, "fixture_tone_map");
+    EXPECT_EQ(pipeline->document->passes.size(), 1U);
+}
+
+TEST(PipelineCompilerTest, LowersTypedPortsAndExposesSourceFieldsThroughGraphInspection)
+{
+    const auto result = CompilePipelineArtifact(Artifact(Source()), Catalog(), Environment());
+    ASSERT_TRUE(result) << (result.diagnostics.empty() ? "missing artifact" : result.diagnostics[0].message);
+    const auto &graph = *result.pipeline->compilation.graph;
+    ASSERT_EQ(graph.Passes().size(), 1U);
+    const auto catalog = graph.ObservationCatalog();
+    EXPECT_EQ(catalog->passes.front().instance_id, "tone_map");
+    EXPECT_EQ(catalog->passes.front().source_file, "fixture.renderpipeline");
+    EXPECT_EQ(catalog->passes.front().source_pointer, "/passes/0");
+    RenderGraphExecutor executor;
+    ASSERT_TRUE(executor.BeginFrame(graph));
+    const auto snapshot = Json::parse(SerializeGraphObservation(executor.GetObservation()));
+    EXPECT_EQ(snapshot["passes"][0]["source"]["pointer"], "/passes/0");
+    std::string diagnostic;
+    EXPECT_FALSE(result.pipeline->Instantiate(diagnostic));
+    EXPECT_NE(diagnostic.find("no executable factory"), std::string::npos);
+}
+
+TEST(PipelineCompilerTest, RejectsUnknownTypesAbiPortsParametersAndMissingProviders)
+{
+    const auto check = [](const Json &source, const std::string &pointer, PipelineCompileEnvironment environment = Environment()) {
+        const auto result = CompilePipelineArtifact(Artifact(source), Catalog(), environment);
+        ASSERT_FALSE(result); ASSERT_FALSE(result.diagnostics.empty());
+        EXPECT_EQ(result.diagnostics.front().pointer, pointer);
+    };
+    auto source = Source(); source["passes"][0]["type"] = "unknown"; check(source, "/passes/0/type");
+    source = Source(); source["passes"][0]["type_version"] = 2; check(source, "/passes/0/type_version");
+    source = Source(); source["passes"][0]["inputs"]["typo"] = "$imports.hdr"; check(source, "/passes/0/inputs/typo");
+    source = Source(); source["passes"][0]["parameters"]["exposure"] = 1.0; check(source, "/passes/0/parameters/exposure");
+    source = Source(); auto environment = Environment(); environment.providers.erase("test.hdr"); check(source, "/imports/hdr/provider", environment);
+    source = Source(); source["passes"][0]["inputs"]["hdr"] = "$imports.color"; check(source, "/passes/0/inputs/hdr");
+}
+
+TEST(PipelineCompilerTest, ValidatesDisabledDefinitionsAndExplicitFallbackBranches)
+{
+    auto source = Source(); source["passes"][0]["when"] = {{"feature", "tone_mapping"}};
+    auto environment = Environment(); environment.features["tone_mapping"] = false;
+    auto result = CompilePipelineArtifact(Artifact(source), Catalog(), environment);
+    ASSERT_FALSE(result); EXPECT_EQ(result.diagnostics[0].code, "disabled_source");
+    source["exports"]["scene_color"] = {{"source", "tone_map.color"}, {"fallback", "$imports.color"}};
+    result = CompilePipelineArtifact(Artifact(source), Catalog(), environment);
+    ASSERT_TRUE(result);
+    EXPECT_TRUE(result.pipeline->compilation.graph->Passes().empty());
+    EXPECT_FALSE(result.pipeline->compilation.graph->ObservationCatalog()->passes.front().enabled);
+    source["passes"][0]["inputs"]["hdr"] = "missing.color";
+    result = CompilePipelineArtifact(Artifact(source), Catalog(), environment);
+    ASSERT_FALSE(result); EXPECT_EQ(result.diagnostics[0].pointer, "/passes/0/inputs/hdr");
+}
+
+TEST(PipelineCompilerTest, RejectsCyclesAndProhibitedPreservingLoad)
+{
+    auto source = Source(); source["passes"][0]["depends_on"] = {"tone_map"};
+    auto result = CompilePipelineArtifact(Artifact(source), Catalog(), Environment());
+    ASSERT_FALSE(result); EXPECT_EQ(result.diagnostics[0].code, "cycle");
+    source = Source(); auto &output = source["passes"][0]["outputs"]["color"];
+    output["load"] = "load"; output["predecessor"] = "$imports.color";
+    result = CompilePipelineArtifact(Artifact(source), Catalog(), Environment());
+    ASSERT_FALSE(result); EXPECT_EQ(result.diagnostics[0].pointer, "/passes/0/outputs/color/load");
+}
+
+TEST(PipelineCompilerTest, CompatibilityHashChangesForRelevantStateAndIgnoresUnusedFlags)
+{
+    auto environment = Environment(); const auto artifact = Artifact(Source());
+    const auto first = CompilePipelineArtifact(artifact, Catalog(), environment); ASSERT_TRUE(first);
+    environment.features["unused_feature"] = true;
+    const auto unused = CompilePipelineArtifact(artifact, Catalog(), environment); ASSERT_TRUE(unused);
+    EXPECT_EQ(first.pipeline->compatibility_hash, unused.pipeline->compatibility_hash);
+    environment.providers["test.color"].texture->width *= 2;
+    const auto resized = CompilePipelineArtifact(artifact, Catalog(), environment); ASSERT_TRUE(resized);
+    EXPECT_NE(first.pipeline->compatibility_hash, resized.pipeline->compatibility_hash);
+    environment.max_texture_bytes = 1;
+    EXPECT_FALSE(CompilePipelineArtifact(artifact, Catalog(), environment));
+}
+
+TEST(PipelineCompilerTest, RepeatedInstancesOwnIndependentStateAndUseCheckedExecution)
+{
+    NativePipelinePassCatalog catalog; NativePipelinePassContract contract;
+    contract.type = "test.counter"; contract.owner = "Test"; contract.side_effect = true;
+    PipelinePortContract input; input.kind = data::PipelineResourceKind::Buffer;
+    input.usage = RenderGraphUsage::StorageRead; input.stage = RenderGraphStage::ComputeShader;
+    contract.inputs["buffer"] = input;
+    contract.metrics = {{"records", GraphMetricUnit::Count, GraphMetricAggregation::Latest, "test.counter"}};
+    std::vector<std::shared_ptr<int>> states;
+    contract.create = [&](const PipelineInstanceBindings &bindings, std::string &) {
+        auto state = std::make_shared<int>(0); states.push_back(state);
+        const auto handle = std::get<GraphBufferHandle>(bindings.inputs.at("buffer"));
+        return [state, handle](const RenderGraphPassContext &context) {
+            return !context.ResolveBuffers(handle).empty() && context.RecordMetric("records", ++*state);
+        };
+    };
+    std::string error; ASSERT_TRUE(catalog.Register(std::move(contract), error));
+    const Json source = Json::parse(R"({"schema_version":1,"id":"repeated","imports":{"buffer":{"kind":"buffer","provider":"scene.buffer"}},
+      "passes":[{"id":"first","type":"test.counter","type_version":1,"inputs":{"buffer":"$imports.buffer"}},
+                {"id":"second","type":"test.counter","type_version":1,"inputs":{"buffer":"$imports.buffer"}}],"exports":{"buffer":"$imports.buffer"}})");
+    PipelineCompileEnvironment environment;
+    graphics::BufferDesc description; description.capacity_bytes = 64;
+    environment.providers["scene.buffer"] = {data::PipelineResourceKind::Buffer, {}, description};
+    auto result = CompilePipelineArtifact(Artifact(source), catalog, environment);
+    ASSERT_TRUE(result) << (result.diagnostics.empty() ? "artifact missing" : result.diagnostics[0].message);
+    ASSERT_TRUE(result.pipeline->Instantiate(error)) << error;
+    ASSERT_TRUE(result.pipeline->Instantiate(error));
+    ASSERT_EQ(states.size(), 2U); EXPECT_NE(states[0], states[1]);
+    auto probe = std::make_shared<test::BackendProbe>(); test::FakeBackend backend(probe);
+    RenderGraphBindings bindings;
+    const std::array<graphics::BufferHandle, 1> physical{{{91, 0}}};
+    ASSERT_TRUE(bindings.AddBuffers(std::get<GraphBufferHandle>(result.pipeline->resources.at("$imports.buffer")),
+        RenderFrameResourceRole::SceneGeometry, physical, error)) << error;
+    RenderGraphExecutor executor;
+    for (uint64_t frame = 1; frame <= 2; ++frame)
+    {
+        ASSERT_TRUE(executor.BeginFrame(*result.pipeline->compilation.graph, bindings, *backend.GetCommandRecorder(), nullptr, frame));
+        ASSERT_TRUE(executor.ExecuteRenderer({}, [&](const RenderGraphPassContext &context) {
+            return result.pipeline->Record(*context.GetPass().user_key, context);
+        }));
+        EXPECT_TRUE(executor.Finalize().Succeeded());
+        ASSERT_EQ(executor.GetObservation().passes.size(), 2U);
+        EXPECT_EQ(executor.GetObservation().passes[0].metrics[0].value, double(frame));
+        EXPECT_EQ(executor.GetObservation().passes[1].metrics[0].value, double(frame));
+        executor.Abort();
+    }
+    EXPECT_EQ(*states[0], 2); EXPECT_EQ(*states[1], 2);
+}
+
+TEST(PipelineCompilerTest, ResolvesForwardConnectionsAndExplicitPreservingLineage)
+{
+    NativePipelinePassCatalog catalog;
+    auto contract = DescribeToneMapPipelineContract(); contract.type = "test.copy";
+    contract.outputs["color"].formats = {TextureFormat::TEXTURE_FORMAT_RGBA16F};
+    contract.outputs["color"].loads.push_back(RenderGraphAttachmentOp::Load);
+    std::string error; ASSERT_TRUE(catalog.Register(std::move(contract), error));
+    auto environment = Environment(); environment.providers["test.color"].texture->color_attachments[0].format = TextureFormat::TEXTURE_FORMAT_RGBA16F;
+    auto source = Source(); source["passes"][0]["type"] = "test.copy"; source["passes"][0]["id"] = "after";
+    source["passes"][0]["inputs"]["hdr"] = "before.color";
+    source["resources"]["intermediate"] = {{"kind", "texture"}, {"format", "rgba16f"}, {"width", 64}, {"height", 64}};
+    auto before = source["passes"][0]; before["id"] = "before"; before["inputs"]["hdr"] = "$imports.hdr";
+    before["outputs"]["color"]["resource"] = "$resources.intermediate";
+    source["passes"].push_back(before); source["exports"]["scene_color"] = "after.color";
+    auto result = CompilePipelineArtifact(Artifact(source), catalog, environment);
+    ASSERT_TRUE(result) << (result.diagnostics.empty() ? "artifact missing" : result.diagnostics[0].message);
+    ASSERT_EQ(result.pipeline->compilation.graph->Passes().size(), 2U);
+    EXPECT_EQ(result.pipeline->compilation.graph->Passes()[0].name, "before");
+    EXPECT_EQ(result.pipeline->compilation.graph->Passes()[1].name, "after");
+
+    source["passes"][1]["outputs"]["color"]["resource"] = "$imports.color";
+    source["passes"][0]["inputs"]["hdr"] = "$imports.hdr";
+    source["passes"][0]["outputs"]["color"]["predecessor"] = "before.color";
+    source["passes"][0]["outputs"]["color"]["load"] = "load";
+    result = CompilePipelineArtifact(Artifact(source), catalog, environment);
+    ASSERT_TRUE(result) << (result.diagnostics.empty() ? "artifact missing" : result.diagnostics[0].message);
+    const auto &uses = result.pipeline->compilation.graph->Passes()[1].uses;
+    EXPECT_EQ(uses.back().attachment_op, RenderGraphAttachmentOp::Load);
+    source["passes"][0]["outputs"]["color"]["predecessor"] = "$imports.hdr";
+    result = CompilePipelineArtifact(Artifact(source), catalog, environment);
+    ASSERT_FALSE(result); EXPECT_EQ(result.diagnostics[0].code, "lineage");
+}
+
+TEST(PipelineCompilerTest, ValidatesParametersBeforeFactoriesAndSeparatesObservationWindows)
+{
+    auto contract = DescribeToneMapPipelineContract(); contract.type = "test.parameter";
+    contract.parameters["gain"] = {PipelineParameterContract::Kind::Number, 1.0, 0.0, 4.0};
+    int factories = 0;
+    contract.create = [&](const PipelineInstanceBindings &, std::string &) { ++factories; return PipelineRecordCallback([](const auto &) { return true; }); };
+    NativePipelinePassCatalog catalog; std::string error; ASSERT_TRUE(catalog.Register(std::move(contract), error));
+    auto source = Source(); source["passes"][0]["type"] = "test.parameter";
+    auto first = CompilePipelineArtifact(Artifact(source), catalog, Environment()); ASSERT_TRUE(first);
+    EXPECT_DOUBLE_EQ(std::get<double>(first.pipeline->instances.at(0).bindings.parameters.at("gain")), 1.0);
+    source["passes"][0]["parameters"]["gain"] = 2;
+    const auto second = CompilePipelineArtifact(Artifact(source), catalog, Environment()); ASSERT_TRUE(second);
+    EXPECT_DOUBLE_EQ(std::get<double>(second.pipeline->instances.at(0).bindings.parameters.at("gain")), 2.0);
+    EXPECT_NE(first.pipeline->compilation.graph->ObservationCatalog()->definition_hash, second.pipeline->compilation.graph->ObservationCatalog()->definition_hash);
+    source["passes"][0]["parameters"]["gain"] = 5.0;
+    const auto bad = CompilePipelineArtifact(Artifact(source), catalog, Environment());
+    ASSERT_FALSE(bad); EXPECT_EQ(bad.diagnostics[0].pointer, "/passes/0/parameters/gain");
+    EXPECT_EQ(factories, 0);
+    ASSERT_TRUE(first.pipeline->Instantiate(error));
+    EXPECT_EQ(factories, 1);
+}

@@ -7,6 +7,7 @@
 #include "asset/shader_program.h"
 #include "asset/texture.h"
 #include "render/prepared_render_asset_catalog.h"
+#include "resource/pipeline_processor.h"
 
 namespace
 {
@@ -153,4 +154,27 @@ TEST(PreparedRenderAssetCatalogTest, BuiltInRequirementRolesMatchTheirOrdinals)
         EXPECT_EQ(requirements[index].role,
                   static_cast<render::BuiltInRenderAsset>(index));
     }
+}
+
+TEST(PreparedRenderAssetCatalogTest, PinsPipelineArtifactsAndRejectsUnpreparedDependencies)
+{
+    const auto parsed = data::ParsePipelineDocument(R"({"schema_version":1,"id":"pipeline",
+      "imports":{"color":{"kind":"texture","provider":"frame.color"}},
+      "passes":[{"id":"pass","type":"test.pass","type_version":1}],"exports":{"color":"$imports.color"},
+      "dependencies":{"program":{"type":"shader_program","path":"test.shader"}}})", "test.renderpipeline");
+    ASSERT_TRUE(parsed);
+    const asset::AssetID pipeline_id{8, 1, asset::AssetType::KPAT_RenderPipeline};
+    const asset::AssetID program_id{3, 1, asset::AssetType::KPAT_ShaderProgram};
+    const auto prepared = resource::PreparePipelineArtifact(parsed.document, {{"program", program_id.Pack(), {}}});
+    ASSERT_TRUE(prepared);
+    auto build = MakeBuild(); build.pipelines.push_back({pipeline_id, prepared.artifact, {program_id}});
+    std::string error;
+    const auto catalog = render::PreparedRenderAssetCatalog::Create(build, error);
+    ASSERT_TRUE(catalog) << error;
+    EXPECT_EQ(catalog->GetPipeline(pipeline_id), prepared.artifact);
+    build.pipelines.push_back(build.pipelines.front());
+    EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(build, error));
+    build.pipelines.pop_back();
+    build.pipelines[0].dependencies[0] = {99, 1, asset::AssetType::KPAT_ShaderProgram};
+    EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(std::move(build), error));
 }

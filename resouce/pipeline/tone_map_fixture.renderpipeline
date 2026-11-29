@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "fixture_tone_map",
+  "imports": {
+    "hdr": {"kind": "texture", "provider": "fixture.hdr"},
+    "color": {"kind": "texture", "provider": "frame.scene_color"}
+  },
+  "passes": [{
+    "id": "tone_map",
+    "type": "render.tone_map",
+    "type_version": 1,
+    "inputs": {"hdr": "$imports.hdr"},
+    "outputs": {"color": {"resource": "$imports.color", "load": "clear"}}
+  }],
+  "exports": {"scene_color": "tone_map.color"}
+}

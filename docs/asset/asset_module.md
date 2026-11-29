@@ -54,7 +54,7 @@ remains available for codec experiments and diagnostics.
 enum class AssetType : uint16_t {
     Undefined, KPAT_Model, KPAT_Texture, KPAT_Audio,
     KPAT_Shader, KPAT_ShaderProgram, KPAT_Mesh, KPAT_Material,
-    KPAT_Level,
+    KPAT_Level, KPAT_RenderPipeline,
 };
 ```
 
@@ -69,6 +69,12 @@ reserved for stable module-owned custom types; values outside the exact
 built-in set and that custom range are not registerable. A new common
 `AssetType` belongs in the built-in set only when Asset core owns its identity,
 native suffix, loader contract, and baseline runtime behavior.
+
+`KPAT_RenderPipeline` is append-only value 9. Asset owns `.renderpipeline` loading,
+identity and typed dependency requests; neutral Data DTOs contain no Render or
+GPU objects. Resource prepares immutable artifacts and Render validates native
+ports/parameters. The [RG3 contract](../render/render_graph/.plan/RG3.md#initial-implemented-boundary)
+records the current CPU-only scope and remaining production migration.
 
 **The generation is not decoration.** Slots are recycled, so `(slot, generation)` is what distinguishes "the mesh that used to be at slot 3" from "the texture that is now at slot 3." A stale `AssetID` must resolve to `nullptr`, never to a different asset.
 
