@@ -10,6 +10,13 @@
   [usage](render/render_graph/activation.md),
   [evidence](../.spec/journal/2026-11-29-render-graph-rg4.md)
 
+- **Shader Sandbox (2026-11-29; overview only)** — Planned live graph input
+  capture, isolated shader/pass replay and saved GPU regression fixtures.
+  Implementation is deferred until the RG1--RG8 render graph completion program
+  closes, including RG8 integrated acceptance. →
+  [overview plan](render/.plan/shader-sandbox.md),
+  [roadmap](render/TODO.md#shader-sandbox)
+
 - **Footer GPU telemetry/layout (2026-11-29; scoped correctness verified)** —
   Process GPU utilization and local memory now flow from a cached Platform
   sampler through Graphics/Render to the footer, inspector and stats. GPU time

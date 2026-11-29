@@ -45,6 +45,11 @@ schedule while the coordinator owns scene preparation.
 
 ## Render-wide stage plans
 
+- [Shader Sandbox overview](.plan/shader-sandbox.md) — planned live-frame input
+  capture, isolated production-pass replay, shader iteration and saved GPU
+  regression fixtures. Implementation begins only after the RG1--RG8 render
+  graph completion program, including RG8 integrated acceptance, is closed.
+
 - [Render graph completion overview](render_graph/overview.md) — implemented RG1
   foundations and RG2 measurement/inspection, plus designs for external declarations, safe
   reload, draw scheduling, clustered lights and agent-usable strategies.

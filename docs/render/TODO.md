@@ -29,6 +29,18 @@ details and stage checklists belong in the linked submodule documents.
   recipes, coordinated with RG4 safe live activation. Supported source edits
   currently activate at startup.
 
+## Shader Sandbox
+
+- [x] **Overview planning (2026-11-29):** capture/replay workflow, ownership,
+  immutable fixtures, staged scope and acceptance recorded in the
+  [overview plan](.plan/shader-sandbox.md).
+- [ ] **Implementation deferred until render graph completion:** close the
+  [RG1--RG8 program](render_graph/TODO.md#completion-program), including
+  [RG8 acceptance](render_graph/.plan/RG8.md), before starting sandbox source work.
+  Then define a focused spec for stateless raster lighting capture/replay;
+  require baseline parity, skipped upstream passes and isolated writable state
+  before shader iteration, saved fixtures and live-scene verification.
+
 ## Submodule roadmaps
 
 - [Material System](material_system/TODO.md) — render-owned material templates,
