@@ -1,5 +1,6 @@
 add_executable(EditorUILifecycleTest
     editor_ui_lifecycle_test.cpp
+    editor_console_interaction_test.cpp
 )
 
 target_include_directories(EditorUILifecycleTest PRIVATE
@@ -10,6 +11,7 @@ target_include_directories(EditorUILifecycleTest PRIVATE
 
 target_link_libraries(EditorUILifecycleTest PRIVATE
     EditorUILib
+    UIWidgets UIBackendImGui
     KP::ImGui
     KP::GoogleTest
 )

@@ -90,22 +90,20 @@ namespace kpengine::runtime::command
         const ConsoleInputEvent event, const std::string_view text, const std::size_t cursor)
     {
         input_cursor_ = std::min(cursor, text.size());
-        if (event == ConsoleInputEvent::Edited)
+        if (event == ConsoleInputEvent::Edited || event == ConsoleInputEvent::Complete)
         {
             completion_candidates_.clear();
-            return std::nullopt;
-        }
-        if (event == ConsoleInputEvent::Complete)
-        {
             if (registry_ == nullptr) return std::nullopt;
             const auto [start, end] = TokenRange(text, input_cursor_);
             const std::string_view prefix = text.substr(start, input_cursor_ - start);
-            if (start == 0)
+            if (event == ConsoleInputEvent::Edited && prefix.empty()) return std::nullopt;
+            if (text.substr(0, start).find_first_not_of(" \t\r\n") == std::string_view::npos)
                 completion_candidates_ = registry_->CompleteCommandNames(prefix);
             else
                 completion_candidates_ = CommandParser::Complete(
                     text.substr(0, input_cursor_), registry_->List());
-            if (completion_candidates_.size() != 1) return std::nullopt;
+            if (event == ConsoleInputEvent::Edited || completion_candidates_.size() != 1)
+                return std::nullopt;
 
             std::string replaced(text);
             replaced.replace(start, end - start, completion_candidates_.front());

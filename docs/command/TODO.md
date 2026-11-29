@@ -97,6 +97,11 @@ direct access to Render/Graphics internals. **Landed 2026-08-29.**
 the same registry used by tests and agents, while the user frontend remains
 optional to Runtime. **Landed 2026-08-29.**
 
+**Completion correction (2026-11-29):** edits now populate trie-backed command
+suggestions immediately; input and bounded suggestions precede scrolling output.
+Tab/click and schema completion retain their existing owners. See the
+[regression evidence](../../.spec/journal/2026-11-29-command-console-completion.md).
+
 ## C6 — agent structured/headless access
 
 - [x] Define the agent endpoint separately from the user text-console endpoint.

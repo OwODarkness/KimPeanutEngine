@@ -14,6 +14,13 @@ provider.registration_ = std::move(registered.registration);
 For agent use, execute a structured call and poll a `Pending` request ID. The
 Editor `~` console is only a text frontend over that same registry.
 
+Typing a nonempty command prefix shows live matches from the registry's trie,
+including dotted names such as `render.graph.`. Typing leaves the input intact;
+Tab fills a unique match, or click a suggestion to replace the current token.
+Argument suggestions use the command schema. Up/Down browse history. At most
+eight suggestions are displayed; keep typing to narrow larger match sets. The
+input and suggestions sit above the scrolling command output.
+
 ```json
 {"op":"execute","command":"render.screenshot","arguments":{"path":"save/screenshots/validation/agent-debug.png","view":"scene_color"}}
 {"op":"poll","request_id":42}
