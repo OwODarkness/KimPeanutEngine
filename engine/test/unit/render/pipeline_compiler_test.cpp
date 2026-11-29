@@ -299,3 +299,26 @@ TEST(PipelineCompilerTest, ValidatesParametersBeforeFactoriesAndSeparatesObserva
     ASSERT_TRUE(first.pipeline->Instantiate(error));
     EXPECT_EQ(factories, 1);
 }
+
+TEST(PipelineCompilerTest, NativePortAliasesRedirectResourcesAndPropagateViolations)
+{
+    RenderGraphBuilder graph;
+    const auto first = graph.ImportBuffer("first");
+    const auto second = graph.ImportBuffer("second");
+    auto pass = graph.AddPass({"read", RenderGraphPassCondition::Always, true, true});
+    pass.Read(first, RenderGraphUsage::StorageRead).Read(second, RenderGraphUsage::StorageRead);
+    const auto plan = graph.Compile(); ASSERT_TRUE(plan.Succeeded());
+    auto probe = std::make_shared<test::BackendProbe>(); test::FakeBackend backend(probe);
+    RenderGraphBindings bindings; std::string error;
+    const std::array<graphics::BufferHandle, 1> a{{{41, 0}}}, b{{{42, 0}}};
+    ASSERT_TRUE(bindings.AddBuffers(first, RenderFrameResourceRole::SceneGeometry, a, error));
+    ASSERT_TRUE(bindings.AddBuffers(second, RenderFrameResourceRole::SceneInstances, b, error));
+    RenderGraphPassContext parent(plan.graph->Passes()[0], bindings, *backend.GetCommandRecorder());
+    const std::array<RenderGraphPortAlias, 1> aliases{{{RenderFrameResourceRole::SceneGeometry, RenderGraphAccess::Read, second}}};
+    RenderGraphPassContext adapter(parent, aliases);
+    ASSERT_EQ(adapter.ResolveBuffers(RenderFrameResourceRole::SceneGeometry).size(), 1U);
+    EXPECT_EQ(adapter.ResolveBuffers(RenderFrameResourceRole::SceneGeometry).front(), b.front());
+    EXPECT_TRUE(parent.IsClean());
+    EXPECT_TRUE(adapter.ResolveBuffers(RenderFrameResourceRole::SceneInstances).empty());
+    EXPECT_FALSE(parent.IsClean());
+}

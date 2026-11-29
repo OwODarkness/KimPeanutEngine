@@ -3,14 +3,15 @@
   "id": "fixture_tone_map",
   "imports": {
     "hdr": {"kind": "texture", "provider": "fixture.hdr"},
+    "selection": {"kind": "texture", "provider": "fixture.gbuffer"},
     "color": {"kind": "texture", "provider": "frame.scene_color"}
   },
   "passes": [{
     "id": "tone_map",
-    "type": "render.tone_map",
+    "type": "render.raster_tone_map",
     "type_version": 1,
-    "inputs": {"hdr": "$imports.hdr"},
-    "outputs": {"color": {"resource": "$imports.color", "load": "clear"}}
+    "inputs": {"hdr": "$imports.hdr", "selection": "$imports.selection"},
+    "outputs": {"color": {"resource": "$imports.color", "load": "native"}}
   }],
   "exports": {"scene_color": "tone_map.color"}
 }

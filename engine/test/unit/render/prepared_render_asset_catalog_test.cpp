@@ -1,3 +1,4 @@
+#include "../../support/production_pipeline_fixture.h"
 #include <gtest/gtest.h>
 
 #include <memory>
@@ -67,6 +68,7 @@ namespace
                            : normal_id)
                     : program_id;
         }
+        test::AddProductionPipeline(build);
         if (duplicate_record)
         {
             build.records.push_back(build.records.front());
@@ -175,6 +177,6 @@ TEST(PreparedRenderAssetCatalogTest, PinsPipelineArtifactsAndRejectsUnpreparedDe
     build.pipelines.push_back(build.pipelines.front());
     EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(build, error));
     build.pipelines.pop_back();
-    build.pipelines[0].dependencies[0] = {99, 1, asset::AssetType::KPAT_ShaderProgram};
+    build.pipelines.back().dependencies[0] = {99, 1, asset::AssetType::KPAT_ShaderProgram};
     EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(std::move(build), error));
 }

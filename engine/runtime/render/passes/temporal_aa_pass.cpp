@@ -163,19 +163,17 @@ namespace kpengine::render
     }
 
     bool TemporalAaPass::Record(
-        FrameContext &frame_context, RenderTarget &scene_hdr, RenderTarget &gbuffer,
+        FrameContext &frame_context, RenderTarget &scene_hdr, RenderTarget &gbuffer, RenderTarget &history_input,
         const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder,
-        bool camera_history_valid, Vector2f current_jitter)
+        bool camera_history_valid, Vector2f current_jitter, float history_weight_scale)
     {
-        RenderTarget *const history = HistoryTarget(ReadIndex());
-        RenderTarget *const output = HistoryTarget(WriteIndex());
+        RenderTarget *const history = &history_input;
         if (!pipeline_.IsValid() || !scene_hdr.IsValid() || !gbuffer.IsValid() ||
-            history == nullptr || output == nullptr || !history->IsValid() ||
-            !output->IsValid() || !fullscreen.Mesh().IsValid() ||
+            history == nullptr || !history->IsValid() || !fullscreen.Mesh().IsValid() ||
             !fullscreen.LinearSampler().IsValid())
             return false;
         const Vector4f options{history_valid_ && camera_history_valid ? 1.0f : 0.0f,
-                               settings_.history_weight,
+                               settings_.history_weight * history_weight_scale,
                                current_jitter.x_, current_jitter.y_};
         const UniformAllocation allocation = frame_context.AllocateUniform(options);
         if (!allocation.IsValid())

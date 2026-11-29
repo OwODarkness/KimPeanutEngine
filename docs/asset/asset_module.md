@@ -73,8 +73,10 @@ native suffix, loader contract, and baseline runtime behavior.
 `KPAT_RenderPipeline` is append-only value 9. Asset owns `.renderpipeline` loading,
 identity and typed dependency requests; neutral Data DTOs contain no Render or
 GPU objects. Resource prepares immutable artifacts and Render validates native
-ports/parameters. The [RG3 contract](../render/render_graph/.plan/RG3.md#initial-implemented-boundary)
-records the current CPU-only scope and remaining production migration.
+ports/parameters. The required built-in `pipeline/production.renderpipeline`
+flows through RenderAssetPreparer; Render never opens the source file. The
+[RG3 contract](../render/render_graph/.plan/RG3.md#production-migration-boundary)
+records the production authority and restart activation boundary.
 
 **The generation is not decoration.** Slots are recycled, so `(slot, generation)` is what distinguishes "the mesh that used to be at slot 3" from "the texture that is now at slot 3." A stale `AssetID` must resolve to `nullptr`, never to a different asset.
 

@@ -269,6 +269,15 @@ namespace kpengine::render
     RenderTarget *RenderGraphPassContext::ResolveTexture(
         RenderFrameResourceRole role, RenderGraphAccess access) const
     {
+        if (!aliases_.empty())
+        {
+            for (const auto &alias : aliases_)
+                if (alias.role == role && alias.access == access)
+                    if (const auto *handle = std::get_if<GraphTextureHandle >(&alias.handle))
+                        return ResolveTexture(*handle, access);
+            *violation_sink_ = "Native adapter requested an unbound port";
+            return {};
+        }
         for (const RenderGraphPhysicalResource &resource : bindings_.Resources())
         {
             if (resource.role != role)
@@ -278,7 +287,7 @@ namespace kpengine::render
             if (const auto *target = std::get_if<RenderTarget *>(&resource.physical))
                 return *target;
         }
-        violation_ = "Pass requested texture role " +
+        *violation_sink_ = "Pass requested texture role " +
             std::to_string(static_cast<unsigned>(role)) + " with access " +
             std::to_string(static_cast<unsigned>(access)) +
             " that is not declared or physically bound";
@@ -288,6 +297,15 @@ namespace kpengine::render
     std::span<const graphics::BufferHandle> RenderGraphPassContext::ResolveBuffers(
         RenderFrameResourceRole role, RenderGraphAccess access) const
     {
+        if (!aliases_.empty())
+        {
+            for (const auto &alias : aliases_)
+                if (alias.role == role && alias.access == access)
+                    if (const auto *handle = std::get_if<GraphBufferHandle >(&alias.handle))
+                        return ResolveBuffers(*handle, access);
+            *violation_sink_ = "Native adapter requested an unbound port";
+            return {};
+        }
         for (const RenderGraphPhysicalResource &resource : bindings_.Resources())
         {
             if (resource.role != role)
@@ -298,7 +316,7 @@ namespace kpengine::render
                     std::get_if<std::vector<graphics::BufferHandle>>(&resource.physical))
                 return *buffers;
         }
-        violation_ = "Pass requested buffer role " +
+        *violation_sink_ = "Pass requested buffer role " +
             std::to_string(static_cast<unsigned>(role)) + " with access " +
             std::to_string(static_cast<unsigned>(access)) +
             " that is not declared or physically bound";
@@ -309,6 +327,15 @@ namespace kpengine::render
     RenderGraphPassContext::ResolveAccelerationStructures(
         RenderFrameResourceRole role, RenderGraphAccess access) const
     {
+        if (!aliases_.empty())
+        {
+            for (const auto &alias : aliases_)
+                if (alias.role == role && alias.access == access)
+                    if (const auto *handle = std::get_if<GraphAccelerationStructureHandle >(&alias.handle))
+                        return ResolveAccelerationStructures(*handle, access);
+            *violation_sink_ = "Native adapter requested an unbound port";
+            return {};
+        }
         for (const RenderGraphPhysicalResource &resource : bindings_.Resources())
         {
             if (resource.role != role)
@@ -319,7 +346,7 @@ namespace kpengine::render
                     std::vector<graphics::AccelerationStructureHandle>>(&resource.physical))
                 return *structures;
         }
-        violation_ = "Pass requested acceleration-structure role " +
+        *violation_sink_ = "Pass requested acceleration-structure role " +
             std::to_string(static_cast<unsigned>(role)) + " with access " +
             std::to_string(static_cast<unsigned>(access)) +
             " that is not declared or physically bound";
@@ -331,7 +358,7 @@ namespace kpengine::render
     {
         if (Declares(handle, access))
             return bindings_.ResolveTexture(handle);
-        violation_ = "Pass requested an undeclared texture handle or access intent";
+        *violation_sink_ = "Pass requested an undeclared texture handle or access intent";
         return nullptr;
     }
 
@@ -340,7 +367,7 @@ namespace kpengine::render
     {
         if (Declares(handle, access))
             return bindings_.ResolveBuffers(handle);
-        violation_ = "Pass requested an undeclared buffer handle or access intent";
+        *violation_sink_ = "Pass requested an undeclared buffer handle or access intent";
         return {};
     }
 
@@ -350,7 +377,7 @@ namespace kpengine::render
     {
         if (Declares(handle, access))
             return bindings_.ResolveAccelerationStructures(handle);
-        violation_ = "Pass requested an undeclared acceleration-structure handle or access intent";
+        *violation_sink_ = "Pass requested an undeclared acceleration-structure handle or access intent";
         return {};
     }
 

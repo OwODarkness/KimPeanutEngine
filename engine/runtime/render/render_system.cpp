@@ -793,7 +793,7 @@ namespace kpengine::render
     graphics::RenderTargetView RenderSystem::GetSceneRenderTargetView() const
     {
         return deferred_renderer_ && !deferred_renderer_->HasFrameRecordingFailure()
-                   ? deferred_renderer_->GetSceneRenderTarget().GetView()
+                   ? deferred_renderer_->GetViewportRenderTargetView(CaptureView::SceneColor)
                                    : graphics::RenderTargetView{};
     }
 

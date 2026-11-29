@@ -1,0 +1,733 @@
+{
+  "schema_version": 1,
+  "id": "production",
+  "imports": {
+    "color": {
+      "kind": "texture",
+      "provider": "frame.scene_color"
+    },
+    "gbuffer": {
+      "kind": "texture",
+      "provider": "frame.gbuffer"
+    },
+    "directional": {
+      "kind": "texture",
+      "provider": "shadow.directional"
+    },
+    "spot": {
+      "kind": "texture",
+      "provider": "shadow.spot"
+    },
+    "point": {
+      "kind": "texture",
+      "provider": "shadow.point"
+    },
+    "capture": {
+      "kind": "texture",
+      "provider": "frame.capture"
+    },
+    "debug": {
+      "kind": "texture",
+      "provider": "frame.debug"
+    },
+    "pt_output": {
+      "kind": "texture",
+      "provider": "path_trace.output"
+    },
+    "pt_history": {
+      "kind": "texture",
+      "provider": "path_trace.history"
+    },
+    "pt_guide": {
+      "kind": "texture",
+      "provider": "path_trace.guide"
+    },
+    "taa_history": {
+      "kind": "texture",
+      "provider": "taa.history"
+    },
+    "taa_output": {
+      "kind": "texture",
+      "provider": "taa.output"
+    },
+    "geometry": {
+      "kind": "buffer",
+      "provider": "scene.geometry"
+    },
+    "instances": {
+      "kind": "buffer",
+      "provider": "scene.instances"
+    },
+    "scratch": {
+      "kind": "buffer",
+      "provider": "scene.scratch"
+    },
+    "blas": {
+      "kind": "acceleration_structure",
+      "provider": "scene.blas"
+    },
+    "tlas": {
+      "kind": "acceleration_structure",
+      "provider": "scene.tlas"
+    }
+  },
+  "resources": {
+    "hdr": {
+      "kind": "texture",
+      "format": "rgba16f",
+      "extent": "frame"
+    },
+    "ao_raw": {
+      "kind": "texture",
+      "format": "r8_unorm",
+      "extent": "frame"
+    },
+    "ao_filtered": {
+      "kind": "texture",
+      "format": "r8_unorm",
+      "extent": "frame"
+    }
+  },
+  "passes": [
+    {
+      "id": "directional_shadow",
+      "type": "render.directional_shadow",
+      "type_version": 1,
+      "when": {
+        "any": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "diagnostic_capture"
+          },
+          {
+            "feature": "debug_view"
+          }
+        ]
+      },
+      "inputs": {},
+      "outputs": {
+        "depth": {
+          "resource": "$imports.directional",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "spot_shadow",
+      "type": "render.spot_shadow",
+      "type_version": 1,
+      "when": {
+        "any": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "diagnostic_capture"
+          },
+          {
+            "feature": "debug_view"
+          }
+        ]
+      },
+      "inputs": {},
+      "outputs": {
+        "depth": {
+          "resource": "$imports.spot",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "point_shadow",
+      "type": "render.point_shadow",
+      "type_version": 1,
+      "when": {
+        "any": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "diagnostic_capture"
+          },
+          {
+            "feature": "debug_view"
+          }
+        ]
+      },
+      "inputs": {},
+      "outputs": {
+        "depth": {
+          "resource": "$imports.point",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "g_buffer",
+      "type": "render.gbuffer",
+      "type_version": 1,
+      "when": {
+        "any": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "diagnostic_capture"
+          },
+          {
+            "feature": "debug_view"
+          }
+        ]
+      },
+      "inputs": {},
+      "outputs": {
+        "gbuffer": {
+          "resource": "$imports.gbuffer",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "ssao_estimate",
+      "type": "render.ssao_estimate",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "feature": "ssao"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      },
+      "inputs": {
+        "gbuffer": "g_buffer.gbuffer"
+      },
+      "outputs": {
+        "ao": {
+          "resource": "$resources.ao_raw",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "ssao_filter",
+      "type": "render.ssao_filter",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "feature": "ssao"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      },
+      "inputs": {
+        "raw": "ssao_estimate.ao",
+        "gbuffer": "g_buffer.gbuffer"
+      },
+      "outputs": {
+        "ao": {
+          "resource": "$resources.ao_filtered",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "deferred_lighting",
+      "type": "render.deferred_lighting",
+      "type_version": 1,
+      "when": {
+        "not": {
+          "feature": "path_trace"
+        }
+      },
+      "inputs": {
+        "gbuffer": "g_buffer.gbuffer",
+        "directional": "directional_shadow.depth",
+        "spot": "spot_shadow.depth",
+        "point": "point_shadow.depth",
+        "ao": {
+          "source": "ssao_filter.ao",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        },
+        "tlas": {
+          "source": "ray_tracing_tlas_build.tlas",
+          "fallback": "$imports.tlas",
+          "when": {
+            "feature": "ray_query_shadow"
+          }
+        }
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$resources.hdr",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "height_fog",
+      "type": "render.height_fog",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "feature": "height_fog"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      },
+      "inputs": {
+        "gbuffer": "g_buffer.gbuffer"
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$resources.hdr",
+          "predecessor": "deferred_lighting.hdr",
+          "load": "load"
+        }
+      }
+    },
+    {
+      "id": "temporal_aa_resolve",
+      "type": "render.temporal_aa",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "feature": "taa"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      },
+      "inputs": {
+        "hdr": {
+          "source": "height_fog.hdr",
+          "fallback": "deferred_lighting.hdr"
+        },
+        "gbuffer": "g_buffer.gbuffer",
+        "history": "$imports.taa_history"
+      },
+      "outputs": {
+        "color": {
+          "resource": "$imports.taa_output",
+          "load": "native"
+        }
+      },
+      "parameters": {
+        "history_weight_scale": 1.0
+      }
+    },
+    {
+      "id": "ray_tracing_path_trace",
+      "type": "render.path_trace",
+      "type_version": 1,
+      "when": {
+        "feature": "path_trace"
+      },
+      "inputs": {
+        "history": "$imports.pt_history",
+        "geometry": "$imports.geometry",
+        "tlas": {
+          "source": "ray_tracing_tlas_build.tlas",
+          "fallback": "$imports.tlas"
+        }
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$imports.pt_output",
+          "load": "native"
+        },
+        "guide": {
+          "resource": "$imports.pt_guide",
+          "load": "native"
+        }
+      },
+      "depends_on": [
+        {
+          "pass": "ray_tracing_tlas_build",
+          "when": {
+            "feature": "tlas_build"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tone_map",
+      "type": "render.raster_tone_map",
+      "type_version": 1,
+      "when": {
+        "not": {
+          "feature": "path_trace"
+        }
+      },
+      "inputs": {
+        "hdr": {
+          "source": "temporal_aa_resolve.color",
+          "fallback": {
+            "source": "height_fog.hdr",
+            "fallback": "deferred_lighting.hdr"
+          }
+        },
+        "selection": "g_buffer.gbuffer"
+      },
+      "outputs": {
+        "color": {
+          "resource": "$imports.color",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "ray_tracing_tone_map",
+      "type": "render.path_trace_tone_map",
+      "type_version": 1,
+      "when": {
+        "feature": "path_trace"
+      },
+      "inputs": {
+        "hdr": "ray_tracing_path_trace.hdr",
+        "guide": "ray_tracing_path_trace.guide"
+      },
+      "outputs": {
+        "color": {
+          "resource": "$imports.color",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "capture_view",
+      "type": "render.capture_view",
+      "type_version": 1,
+      "when": {
+        "feature": "diagnostic_capture"
+      },
+      "inputs": {
+        "gbuffer": "g_buffer.gbuffer",
+        "directional": "directional_shadow.depth",
+        "spot": "spot_shadow.depth",
+        "point": "point_shadow.depth",
+        "ao_raw": {
+          "source": "ssao_estimate.ao",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "ao_filtered": {
+          "source": "ssao_filter.ao",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "hdr": {
+          "source": "height_fog.hdr",
+          "when": {
+            "all": [
+              {
+                "feature": "height_fog"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "color": {
+          "resource": "$imports.capture",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "debug_view",
+      "type": "render.debug_view",
+      "type_version": 1,
+      "when": {
+        "feature": "debug_view"
+      },
+      "inputs": {
+        "gbuffer": "g_buffer.gbuffer",
+        "directional": "directional_shadow.depth",
+        "spot": "spot_shadow.depth",
+        "point": "point_shadow.depth",
+        "ao_raw": {
+          "source": "ssao_estimate.ao",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "ao_filtered": {
+          "source": "ssao_filter.ao",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "hdr": {
+          "source": "height_fog.hdr",
+          "when": {
+            "all": [
+              {
+                "feature": "height_fog"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "color": {
+          "resource": "$imports.debug",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "editor_composite",
+      "type": "render.editor_composite",
+      "type_version": 1,
+      "when": true,
+      "inputs": {
+        "color": {
+          "source": "ray_tracing_tone_map.color",
+          "fallback": "tone_map.color"
+        },
+        "capture": {
+          "source": "capture_view.color",
+          "when": {
+            "feature": "diagnostic_capture"
+          }
+        },
+        "debug": {
+          "source": "debug_view.color",
+          "when": {
+            "feature": "debug_view"
+          }
+        }
+      },
+      "outputs": {},
+      "depends_on": [
+        {
+          "pass": "ray_tracing_blas_build",
+          "when": {
+            "all": [
+              {
+                "feature": "blas_build"
+              },
+              {
+                "not": {
+                  "feature": "ray_query_shadow"
+                }
+              },
+              {
+                "not": {
+                  "feature": "tlas_build"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "pass": "ray_tracing_tlas_build",
+          "when": {
+            "all": [
+              {
+                "feature": "tlas_build"
+              },
+              {
+                "not": {
+                  "feature": "ray_query_shadow"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ray_tracing_blas_build",
+      "type": "render.blas_build",
+      "type_version": 1,
+      "when": {
+        "feature": "blas_build"
+      },
+      "inputs": {
+        "geometry": "$imports.geometry"
+      },
+      "outputs": {
+        "scratch": {
+          "resource": "$imports.scratch",
+          "load": "native"
+        },
+        "blas": {
+          "resource": "$imports.blas",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "ray_tracing_tlas_build",
+      "type": "render.tlas_build",
+      "type_version": 1,
+      "when": {
+        "feature": "tlas_build"
+      },
+      "inputs": {
+        "blas": {
+          "source": "ray_tracing_blas_build.blas",
+          "fallback": "$imports.blas"
+        },
+        "instances": "$imports.instances"
+      },
+      "outputs": {
+        "scratch": {
+          "resource": "$imports.scratch",
+          "load": "native",
+          "predecessor": {
+            "source": "ray_tracing_blas_build.scratch",
+            "fallback": "$imports.scratch"
+          }
+        },
+        "tlas": {
+          "resource": "$imports.tlas",
+          "load": "native"
+        }
+      },
+      "depends_on": [
+        {
+          "pass": "ray_tracing_blas_build",
+          "when": {
+            "feature": "blas_build"
+          }
+        }
+      ]
+    }
+  ],
+  "exports": {
+    "scene_color": {
+      "source": "ray_tracing_tone_map.color",
+      "fallback": "tone_map.color"
+    },
+    "capture": {
+      "source": "capture_view.color",
+      "when": {
+        "feature": "diagnostic_capture"
+      }
+    },
+    "debug": {
+      "source": "debug_view.color",
+      "when": {
+        "feature": "debug_view"
+      }
+    }
+  }
+}

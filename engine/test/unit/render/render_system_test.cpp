@@ -1,3 +1,4 @@
+#include "../../support/production_pipeline_fixture.h"
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -560,7 +561,8 @@ namespace
     }
 
     std::shared_ptr<const render::PreparedRenderAssetCatalog> BuildPreparedCatalog(
-        const std::vector<asset::AssetID> &extra_textures = {})
+        const std::vector<asset::AssetID> &extra_textures = {},
+        std::shared_ptr<const data::PipelineArtifact> pipeline = {})
     {
         render::PreparedRenderAssetCatalogBuild build;
         build.graphics_api = GraphicsAPIType::GRAPHICS_API_OPENGL;
@@ -637,6 +639,8 @@ namespace
                            : normal_id)
                     : program_id;
         }
+        test::AddProductionPipeline(build);
+        if (pipeline) build.pipelines.back().artifact = std::move(pipeline);
         std::string diagnostic;
         auto catalog = render::PreparedRenderAssetCatalog::Create(std::move(build), diagnostic);
         return catalog ? std::make_shared<const render::PreparedRenderAssetCatalog>(std::move(*catalog))
@@ -971,6 +975,33 @@ TEST(RenderSystemLifecycleTest, DebugViewConsumersCanReleaseWithoutCancellingEac
     ASSERT_TRUE(system.BeginFrame(1.0f / 60.0f));
     EXPECT_EQ(system.GetDebugView(), render::CaptureView::WorldNormal);
     ASSERT_TRUE(system.EndFrame());
+    system.Shutdown();
+}
+
+TEST(RenderSystemLifecycleTest, PresentsDeclaredTransientExportOnlyDuringItsLease)
+{
+    auto source = test::LoadProductionPipeline()->document->canonical_source;
+    const std::string before = "$imports.color", after = "$resources.presentation";
+    for (size_t position = 0; (position = source.find(before, position)) != std::string::npos; position += after.size())
+        source.replace(position, before.size(), after);
+    const std::string resources = "\"resources\":{";
+    const auto position = source.find(resources); ASSERT_NE(position, std::string::npos);
+    source.insert(position + resources.size(), "\"presentation\":{\"kind\":\"texture\",\"format\":\"rgba8_srgb\",\"extent\":\"frame\"},");
+    const auto parsed = data::ParsePipelineDocument(source, "transient-presentation.renderpipeline");
+    ASSERT_TRUE(parsed);
+    const auto artifact = resource::PreparePipelineArtifact(parsed.document); ASSERT_TRUE(artifact);
+    const auto probe = std::make_shared<BackendProbe>();
+    InitFixtures fixtures;
+    auto info = fixtures.Info([probe](GraphicsAPIType) { return std::make_unique<FakeBackend>(probe); });
+    info.prepared_assets = BuildPreparedCatalog({}, artifact.artifact);
+    render::RenderSystem system; ASSERT_TRUE(system.Initialize(info));
+    EXPECT_FALSE(system.GetSceneRenderTargetView().IsValid());
+    ASSERT_TRUE(system.BeginFrame(1.0f / 60.0f));
+    EXPECT_TRUE(system.GetSceneRenderTargetView().IsValid());
+    EXPECT_EQ(system.GetSceneRenderTargetView().native_image_view, system.GetDebugRenderTargetView().native_image_view);
+    ASSERT_TRUE(system.ExecuteEditorCompositePass([] {}));
+    ASSERT_TRUE(system.EndFrame());
+    EXPECT_FALSE(system.GetSceneRenderTargetView().IsValid());
     system.Shutdown();
 }
 
@@ -1765,8 +1796,8 @@ TEST(TemporalAaPassTest, SubmitsHistoryOnlyAfterAcceptanceAndPassesCurrentRecons
     FrameContext frame;
     frame.Initialize(backend, 4096);
     frame.Begin(0, {}, {320, 200});
-    ASSERT_TRUE(pass.Record(frame, hdr, gbuffer, fullscreen, *backend.GetCommandRecorder(),
-                            true, {0.01f, -0.02f}));
+    ASSERT_TRUE(pass.Record(frame, hdr, gbuffer, *pass.HistoryTarget(pass.ReadIndex()), fullscreen, *backend.GetCommandRecorder(),
+                            true, {0.01f, -0.02f}, 0.5f));
     EXPECT_FALSE(pass.HistoryValid());
     EXPECT_EQ(pass.ReadIndex(), 0U);
     const auto &bindings = probe->resource_binding_snapshots.back().bindings;
@@ -1777,11 +1808,12 @@ TEST(TemporalAaPassTest, SubmitsHistoryOnlyAfterAcceptanceAndPassesCurrentRecons
         backend.MapUniformBuffer(uniform->buffer, frame.GetUniformCapacity()));
     std::memcpy(&options, bytes + uniform->offset, sizeof(options));
     EXPECT_NEAR(options.z_, 0.01f, 1e-6f);
+    EXPECT_NEAR(options.y_, render::TemporalAaSettings{}.history_weight * 0.5f, 1e-6f);
     EXPECT_NEAR(options.w_, -0.02f, 1e-6f);
     pass.CommitSubmittedFrame(false);
     EXPECT_EQ(pass.ReadIndex(), 0U);
     EXPECT_FALSE(pass.HistoryValid());
-    ASSERT_TRUE(pass.Record(frame, hdr, gbuffer, fullscreen, *backend.GetCommandRecorder(), true, {}));
+    ASSERT_TRUE(pass.Record(frame, hdr, gbuffer, *pass.HistoryTarget(pass.ReadIndex()), fullscreen, *backend.GetCommandRecorder(), true, {}));
     pass.CommitSubmittedFrame(true);
     EXPECT_EQ(pass.ReadIndex(), 1U);
     EXPECT_TRUE(pass.HistoryValid());
@@ -1791,7 +1823,7 @@ TEST(TemporalAaPassTest, SubmitsHistoryOnlyAfterAcceptanceAndPassesCurrentRecons
     EXPECT_TRUE(pass.HistoryValid());
     EXPECT_EQ(probe->pipeline_destroy_count, 0);
     probe->fail_pipeline_creation = false;
-    ASSERT_TRUE(pass.Record(frame, hdr, gbuffer, fullscreen, *backend.GetCommandRecorder(), true, {}));
+    ASSERT_TRUE(pass.Record(frame, hdr, gbuffer, *pass.HistoryTarget(pass.ReadIndex()), fullscreen, *backend.GetCommandRecorder(), true, {}));
     pass.Invalidate("camera_cut");
     pass.CommitSubmittedFrame(true);
     EXPECT_EQ(pass.ReadIndex(), 1U);
@@ -1799,7 +1831,7 @@ TEST(TemporalAaPassTest, SubmitsHistoryOnlyAfterAcceptanceAndPassesCurrentRecons
     ASSERT_TRUE(pass.PrepareResources(backend, *BuildPreparedCatalog()));
     EXPECT_STREQ(pass.ResetReason(), "shader_reloaded");
     EXPECT_EQ(probe->pipeline_destroy_count, 1);
-    ASSERT_TRUE(pass.Record(frame, hdr, gbuffer, fullscreen, *backend.GetCommandRecorder(), true, {}));
+    ASSERT_TRUE(pass.Record(frame, hdr, gbuffer, *pass.HistoryTarget(pass.ReadIndex()), fullscreen, *backend.GetCommandRecorder(), true, {}));
     probe->fail_render_target = true;
     EXPECT_FALSE(pass.EnsureHistoryTargets(backend, 640, 400));
     pass.CommitSubmittedFrame(true);

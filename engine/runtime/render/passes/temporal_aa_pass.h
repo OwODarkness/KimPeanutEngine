@@ -50,9 +50,9 @@ namespace kpengine::render
         void CommitSubmittedFrame(bool submitted) noexcept;
         void SetSettings(TemporalAaSettings settings) noexcept;
         bool Record(FrameContext &frame_context, RenderTarget &scene_hdr,
-                    RenderTarget &gbuffer, const FullscreenPassResources &fullscreen,
+                    RenderTarget &gbuffer, RenderTarget &history_input, const FullscreenPassResources &fullscreen,
                     graphics::CommandRecorder &recorder, bool camera_history_valid,
-                    Vector2f current_jitter);
+                      Vector2f current_jitter, float history_weight_scale = 1.0f);
 
         bool HistoryValid() const noexcept { return history_valid_; }
         uint32_t ReadIndex() const noexcept { return read_index_; }

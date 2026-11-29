@@ -48,6 +48,8 @@ namespace kpengine::data
         std::string source;
         std::optional<std::string> fallback;
         std::string pointer;
+        std::shared_ptr<const PipelineInputDeclaration> fallback_input;
+        PipelinePredicate when;
     };
 
     struct PipelineOutputDeclaration
@@ -56,6 +58,13 @@ namespace kpengine::data
         std::optional<std::string> predecessor;
         std::string load = "clear";
         std::string pointer;
+        std::optional<PipelineInputDeclaration> predecessor_input;
+    };
+
+    struct PipelinePassDependency
+    {
+        std::string pass, pointer;
+        PipelinePredicate when;
     };
 
     struct PipelinePassDeclaration
@@ -68,6 +77,7 @@ namespace kpengine::data
         std::map<std::string, PipelineParameter> parameters;
         std::vector<std::string> depends_on;
         std::string pointer;
+        std::vector<PipelinePassDependency> conditional_dependencies;
     };
 
     struct PipelineDependencyDeclaration

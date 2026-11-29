@@ -2,7 +2,7 @@
 
 **Status: RG1 foundation changes implemented with scoped correctness evidence;
 RG2 current-consumer measurement/inspection is implemented (2026-11-29); RG3's
-initial CPU declaration path is in progress; RG4--RG8 remain proposed.**
+production declaration migration is verified; RG4--RG8 remain proposed.**
 Read the [completion overview](overview.md) for the current component map and
 [RG0 analysis](.review/RG0.md) for source-backed capability and correctness gaps.
 The R3 design below is preserved as foundation/history; its stage non-goals and

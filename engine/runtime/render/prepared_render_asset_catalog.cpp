@@ -41,6 +41,8 @@ namespace kpengine::render
                  asset::AssetType::KPAT_Texture},
                 {BuiltInRenderAsset::DefaultFlatNormalTexture,
                  "texture/default/default_flat_normal.png", asset::AssetType::KPAT_Texture},
+                {BuiltInRenderAsset::FramePipeline, "pipeline/production.renderpipeline",
+                 asset::AssetType::KPAT_RenderPipeline},
             }};
 
         bool PayloadMatchesType(const PreparedRenderPayload &payload, asset::AssetType type)
@@ -306,6 +308,9 @@ namespace kpengine::render
                 return std::nullopt;
             }
             const auto record = catalog.records_.find(id.Pack());
+            if (requirement.expected_type == asset::AssetType::KPAT_RenderPipeline &&
+                id.IsValid() && id.type == requirement.expected_type && catalog.pipelines_.contains(id.Pack()))
+            { catalog.built_ins_[index] = id; continue; }
             if (!id.IsValid() || id.type != requirement.expected_type ||
                 record == catalog.records_.end() || !(record->second.id == id))
             {

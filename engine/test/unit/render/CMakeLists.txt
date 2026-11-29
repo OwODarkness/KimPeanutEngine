@@ -69,19 +69,13 @@ add_executable(RenderGraphTest
     render_graph_bindings_test.cpp
     render_graph_executor_test.cpp
     render_graph_observation_test.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_pass_declaration.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_observation.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_inspection.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_frame.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_bindings.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_graph/render_graph_executor.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/renderer_frame_targets.cpp
-    ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_target.cpp)
+)
 target_include_directories(RenderGraphTest PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/runtime
     ${CMAKE_SOURCE_DIR}/engine/runtime/core)
-target_link_libraries(RenderGraphTest PRIVATE Graphics KP::GoogleTest KP::NlohmannJson)
+target_link_libraries(RenderGraphTest PRIVATE Render Resource KP::GoogleTest KP::NlohmannJson)
+target_compile_definitions(RenderGraphTest PRIVATE KPENGINE_TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_custom_command(TARGET RenderGraphTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/third_party/assimp/bin/assimp-vc143-mt.dll $<TARGET_FILE_DIR:RenderGraphTest>)
 include(GoogleTest)
 gtest_discover_tests(RenderGraphTest PROPERTIES LABELS "render")
 

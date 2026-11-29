@@ -1,7 +1,7 @@
 # RG3 — Pipeline Declarations Outside C++
 
-- Status: in progress; initial source/artifact/catalog/lowering slice implemented,
-  scoped CPU validation passed (2026-11-29). Production authority migration remains open.
+- Status: production migration verified (2026-11-29), with scoped parity, runtime
+  and same-executable restart evidence. RG4 live activation remains separate.
 - Checkpoint: [RG3 review and open exits](../.review/RG3.md).
 - Execution: [contract](../../../../.spec/specs/render-graph-rg3.md),
   [journal](../../../../.spec/journal/2026-11-29-render-graph-rg3.md).
@@ -124,16 +124,65 @@ an effect and reconnects a legal compatible route in one running process.
 Record executable identity unchanged, definition revision advanced, expected
 plan/outputs changed and image checks passed. No C++ rebuild between edits.
 
-- [ ] External data is the single composition authority after migration.
+- [x] External data is the single composition authority after migration.
 - [ ] Invalid edits are diagnosed before activation with exact source fields.
-- [ ] Built-in raster/hybrid/PT/capture behavior retains its accepted contracts.
-- [ ] Supported topology/parameter edits demonstrably need no C++ compilation.
+- [x] Built-in raster/hybrid/PT/capture behavior retains its accepted contracts (scoped evidence).
+- [x] Supported topology/parameter edits demonstrably need no engine C++ compilation (restart).
 
 Risks: opaque native port behavior, dependency cycles in DTO placement, hidden
 history rules and schema drift. A general-purpose scripting language, plugin
 marketplace and arbitrary runtime native module loading are outside this stage.
 
+## Production migration boundary
+
+`asset/pipeline/production.renderpipeline` is the required built-in scene
+pipeline. RenderAssetPreparer loads it through Asset and publishes its Resource
+artifact. Missing or invalid source fails preparation/compilation; there is no
+embedded C++ topology fallback. Native catalog entries describe algorithm access,
+attachment layouts, capabilities and owner capacity, without edges or conditions.
+The asset owns predicates, explicit SSA lineage, dependencies and exports.
+
+The frame adapter supplies typed physical import providers and callbacks to the
+existing target/history/AS owners. Native legacy semantic arguments are mapped
+to each instance's resolved ports; their physical role does not choose the input.
+TAA's history input and tone-map HDR input now follow those ports. Presentation
+and capture resolve the selected exports. Graph transients use the compiled
+descriptions and existing Graphics pool/lease lifetime.
+
+Production owners with frame/history state support one enabled instance per
+native type. Capacity violations fail semantic validation. Generic independent
+factories still support repeated instances. A new native algorithm or independent
+history owner needs C++; reconnecting compatible ports does not.
+
+Source v1 additionally supports `when` on optional inputs/exports, nested fallback
+references (depth eight), conditional `depends_on` entries `{pass, when}`, and
+buffer/AS output writes. `load="native"` retains native/default attachment
+operations and is the required non-attachment write form; it does not promise a
+discard override. `load="load"` still requires explicit same-root predecessor
+lineage. TAA supports bounded `parameters.history_weight_scale` (0–1, default 1),
+multiplying the current Render setting without changing the shader ABI.
+
+Compilation/instantiation is cached per immutable artifact/catalog and selected
+frame condition set, on first use. No source parse or full graph compile runs on
+an unchanged frame. RG3 activates source edits on restart; transactional in-process
+publication and retirement remain RG4.
+
+Offline tools share the production native catalog:
+
+```powershell
+build/engine/runtime/render/Debug/KimPeanutPipeline.exe --catalog
+build/engine/runtime/render/Debug/KimPeanutPipeline.exe asset/pipeline/production.renderpipeline raster
+build/engine/runtime/render/Debug/KimPeanutPipeline.exe asset/pipeline/production.renderpipeline hybrid
+build/engine/runtime/render/Debug/KimPeanutPipeline.exe asset/pipeline/production.renderpipeline path-tracing
+```
+
+The validator remains GPU-free. Its selected mode supplies capability/feature
+inputs for analysis; a valid offline graph does not certify GPU preparation.
+
 ## Initial implemented boundary
+
+This section records the historical CPU-only checkpoint. The production boundary
+above and current tool usage below supersede its migration limitations.
 
 The loadable fixture is `resouce/pipeline/tone_map_fixture.renderpipeline`.
 Its schema differs from the illustrative target above: `parameters.exposure`
@@ -187,7 +236,7 @@ Current source v1 accepts:
 Graph inspection exposes each external instance's source file/JSON pointer and
 configuration fingerprint; parameter edits separate observation windows.
 
-### Offline validation tool
+## Offline validation tool
 
 ```powershell
 cmake --build build --config Debug --target KimPeanutPipeline -- /m:1
@@ -195,24 +244,27 @@ build/engine/runtime/render/Debug/KimPeanutPipeline.exe --catalog
 build/engine/runtime/render/Debug/KimPeanutPipeline.exe resouce/pipeline/tone_map_fixture.renderpipeline
 ```
 
-The tool invokes Asset/Resource and native Render semantics without launching the
-engine or allocating GPU objects. It outputs structured JSON diagnostics and graph
-inspection on stdout (subsystem logs go to stderr), returns 0 for valid data/1 for
-invalid data/2 for CLI misuse, and labels
-the result `validation_only=true`, `production_authority=false`. Its initial native
-catalog exposes `render.tone_map`, with `can_instantiate=false` until the renderer's
-frame-context/fixed-role adapter migrates. Current validation providers are
-`fixture.hdr` and `frame.scene_color`. Generic per-instance factories and checked
-execution are exercised with the test native contracts, not claimed as migrated
-production algorithms.
+The tool invokes Asset/Resource and the same 17 production native contracts
+without launching the engine or allocating GPU objects. It outputs structured
+JSON diagnostics and graph inspection on stdout, with subsystem logs on stderr.
+It returns 0 for valid data, 1 for invalid data and 2 for CLI misuse, and labels
+reports `validation_only=true`, `native_catalog="production"`. Factories are
+absent in the offline catalog; runtime installs the recording adapters. The
+explicit raster/hybrid/path-tracing mode uses the renderer's scene-frame compiler,
+including presentation/export requirements (`validation_scope="scene_frame"`).
+Without that argument the tool validates a generic typed graph
+(`validation_scope="typed_graph"`), which also supports isolated fixtures. The
+single-pass fixture now uses `render.raster_tone_map`, its required selection
+port, and the `fixture.hdr`/`fixture.gbuffer` analysis providers. The former bare
+`render.tone_map` fixture contract remains a unit-test helper, not an extra
+runtime-native type exposed by this tool.
 
-### Remaining RG3 exit work
+## Remaining RG3 exit work
 
-Convert each native pass owner to resolved ports/parameter snapshots, register the
-full catalog, and perform raster/hybrid/PT/capture/history parity across reachable
-variants. Then make packaged source the single production authority and remove
-the duplicate C++ composition. Buffer/AS writes, complete source-field witnesses
-for graph-level constraint failures and shader/content ABI provenance need their
-corresponding owners. RG4 must prove same-executable runtime edits, physical
-preparation, coherent publication and failed-candidate recovery. The stage exit
-checkboxes above remain open until those gates pass.
+Some graph-level constraint failures still map to a pass rather than an exact
+source edge. Dependency content revisions and shader/content ABI provenance need
+their owning services; diagnostic fingerprints are not safety certificates.
+General transient-buffer allocation remains consumer-gated. RG4 must implement
+same-process candidate preparation, coherent publication, rollback and serial-safe
+retirement. RG3 source edits currently activate on restart. Broader visual fixture
+and performance acceptance belong to their existing stage gates.

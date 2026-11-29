@@ -43,6 +43,7 @@ namespace
             white_ = AddTexture("preparer-white.png");
             normal_ = AddTexture("preparer-normal.png");
             level_ = AddLevel(false);
+            pipeline_ = AddPipeline();
         }
 
         ~PreparationFixture()
@@ -60,6 +61,7 @@ namespace
             runtime::RenderAssetPreparationHooks hooks;
             hooks.load_sync = [this](const std::string &path)
             {
+                if (path.ends_with("production.renderpipeline")) return pipeline_;
                 if (path.find("default_white") != std::string::npos)
                 {
                     return white_;
@@ -205,6 +207,7 @@ namespace
         std::vector<asset::AssetID> assets_;
         asset::AssetID vertex_;
         asset::AssetID fragment_;
+        asset::AssetID pipeline_;
         asset::AssetID program_;
         asset::AssetID white_;
         asset::AssetID normal_;

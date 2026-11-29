@@ -19,6 +19,9 @@ namespace kpengine::render
         std::vector<TextureFormat> formats;
         std::vector<uint32_t> samples{1};
         std::vector<RenderGraphAttachmentOp> loads{RenderGraphAttachmentOp::Clear};
+        std::optional<RenderFrameResourceRole> frame_role;
+        std::optional<graphics::RenderTargetDesc> layout;
+        std::string required_provider;
     };
 
     struct PipelineParameterContract
@@ -35,6 +38,7 @@ namespace kpengine::render
         std::string id;
         std::map<std::string, RenderGraphResourceHandle> inputs, outputs;
         std::map<std::string, data::PipelineParameter> parameters;
+        std::vector<RenderGraphPortAlias> aliases;
     };
 
     using PipelineRecordCallback = std::function<bool(const RenderGraphPassContext &)>;
@@ -50,6 +54,8 @@ namespace kpengine::render
         bool side_effect = false, external = false, terminal = false;
         bool retained_external_reads = false;
         RenderGraphPassFailurePolicy failure_policy = RenderGraphPassFailurePolicy::Required;
+        std::optional<uint64_t> native_key;
+        uint32_t max_instances = 0;
         // Creation is explicit after validation; each closure owns its instance state.
         std::function<PipelineRecordCallback(const PipelineInstanceBindings &, std::string &)> create;
     };
@@ -70,6 +76,8 @@ namespace kpengine::render
         std::optional<graphics::RenderTargetDesc> texture;
         std::optional<graphics::BufferDesc> buffer;
         bool frame_extent = false;
+        std::string name;
+        bool writable = true;
     };
 
     struct PipelineCompileEnvironment
@@ -92,6 +100,7 @@ namespace kpengine::render
         RenderGraphCompileResult compilation;
         std::map<uint64_t, Instance> instances;
         std::map<std::string, RenderGraphResourceHandle> resources;
+        std::map<std::string, RenderGraphResourceHandle> exports;
         std::string compatibility_hash;
         bool Instantiate(std::string &diagnostic);
         bool Record(uint64_t key, const RenderGraphPassContext &context) const;

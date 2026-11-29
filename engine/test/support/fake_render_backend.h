@@ -325,7 +325,7 @@ namespace kpengine::test
         }
 
         graphics::RenderTargetHandle AcquireTransientRenderTarget(
-            const graphics::RenderTargetDesc &) override
+            const graphics::RenderTargetDesc &desc) override
         {
             // The fake backend models no GPU storage, so a transient target is
             // simply a fresh handle. The events let a test see that a caller
@@ -337,7 +337,9 @@ namespace kpengine::test
             {
                 return {};
             }
-            return MakeHandle<graphics::RenderTargetHandle>();
+            const auto handle = MakeHandle<graphics::RenderTargetHandle>();
+            target_extents_[handle.id] = {desc.width, desc.height};
+            return handle;
         }
 
         void FinalizeProfileConfigurationForTest() noexcept

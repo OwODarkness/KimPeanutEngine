@@ -18,6 +18,7 @@
 #include "render_graph/render_graph_frame.h"
 #include "render_graph/render_graph_bindings.h"
 #include "render_graph/render_graph_executor.h"
+#include "render_graph/pipeline_compiler.h"
 #include "render_pass_declaration.h"
 #include "render/passes/scene_draw_recorder.h"
 #include "render/passes/fullscreen_pass_resources.h"
@@ -136,8 +137,8 @@ namespace kpengine::render
             uint64_t key, const graphics::Extent2D &extent) const;
         void ConfigureFramePlans();
         const CompiledRenderFramePlan *GetCompiledFramePlan(
-            RenderFrameConditions conditions) const;
-        const CompiledRenderGraph *GetFramePlan(RenderFrameConditions conditions) const;
+            RenderFrameConditions conditions);
+        const CompiledRenderGraph *GetFramePlan(RenderFrameConditions conditions);
         bool RecordDirectionalShadowPass();
         bool RecordSpotShadowPass();
         bool RecordPointShadowPass();
@@ -150,8 +151,9 @@ namespace kpengine::render
         bool RecordToneMapPass();
         bool RecordRayTracingPathTracePass();
         bool RecordCaptureViewPass(CaptureView view, RenderTargetName output_target);
-        bool ExecutePass(FixedRenderPassId id, const std::vector<Light> &lights,
-                         const RenderGraphPassContext &context);
+        bool RecordLightingWithShadows();
+        std::optional<uint64_t> FindNativePassKey(FixedRenderPassId id) const;
+        const RenderTarget *ResolvePipelineExport(std::string_view name) const;
         bool PrepareDeferredLightingPassResources();
         void ApplyPendingSceneRenderTargetExtent();
         void AddProfileDraws(uint64_t draw_calls, uint64_t sections);
@@ -164,6 +166,13 @@ namespace kpengine::render
         // One compiled plan per frame-start condition set, each compiled once.
         // The compiled plan is now the only authority for pass order.
         std::array<std::optional<CompiledRenderFramePlan>, kRenderFrameVariantCount> frame_plans_;
+        NativePipelinePassCatalog pass_catalog_;
+        std::shared_ptr<const data::PipelineArtifact> pipeline_artifact_;
+        const CompiledRenderFramePlan *active_frame_plan_ = nullptr;
+        const CompiledRenderFramePlan *presentation_plan_ = nullptr;
+        const std::vector<Light> *active_lights_ = nullptr;
+        const PipelineInstanceBindings *active_instance_ = nullptr;
+        RenderFrameConditions prepared_conditions_;
         RenderGraphExecutor graph_executor_;
         // The frame's pooled transient, wrapped around a pool-owned handle.
         // RenderTarget is not movable, so the wrapper is held by pointer.

@@ -137,6 +137,9 @@ namespace kpengine::render
         pending_scene_render_target_extent_ = {};
         graph_executor_.Abort();
         frame_bindings_.Clear();
+        presentation_plan_ = nullptr;
+        pipeline_artifact_.reset();
+        pass_catalog_ = {};
         for (std::optional<CompiledRenderFramePlan> &plan : frame_plans_)
         {
             plan.reset();
@@ -188,6 +191,27 @@ namespace kpengine::render
             requested_path_trace_settings_.path_tracing_enabled, path_tracing_pass_.Available(),
             scene.top_level.IsValid(), !scene.instances.empty(), path_tracing_pass_.CanTraceScene(scene),
             temporal_aa_settings_.enabled, screen_space_ao_settings_.enabled, height_fog_settings_.Active()});
+        const auto converts = [](const auto &view) { return view && RequiresCaptureViewConversionPass(*view); };
+        const auto ao_view = [](const auto &view) { return view == CaptureView::ScreenSpaceAoRaw || view == CaptureView::ScreenSpaceAoFiltered; };
+        prepared_conditions_ = {
+            converts(input.pending_capture),
+            requested_path_trace_settings_.hybrid_ray_query_shadows_enabled && ray_tracing_enabled_ &&
+                backend_->GetCapabilities().SupportsRayQueryShadows() && scene.top_level.IsValid() &&
+                !scene.instances.empty() && deferred_lighting_pass_.HasRayQueryPipeline(),
+            scene.blas_build_required, scene.tlas_build_required, frame_mode_.path_tracing,
+            converts(input.debug_view), frame_mode_.screen_space_ao,
+            ao_view(input.pending_capture) || ao_view(input.debug_view), frame_mode_.temporal_aa, frame_mode_.height_fog};
+        const auto *prepared_plan = GetCompiledFramePlan(prepared_conditions_);
+        if (!prepared_plan) return false;
+        const auto live = [&](FixedRenderPassId id) {
+            for (const auto &pass : prepared_plan->compilation.graph->Passes())
+                if (prepared_plan->pipeline->instances.at(*pass.user_key).contract->native_key == static_cast<uint64_t>(id)) return true;
+            return false;
+        };
+        frame_mode_.path_tracing = live(FixedRenderPassId::RayTracingPathTrace);
+        frame_mode_.temporal_aa = live(FixedRenderPassId::TemporalAaResolve);
+        frame_mode_.screen_space_ao = live(FixedRenderPassId::ScreenSpaceAoEstimate);
+        frame_mode_.height_fog = live(FixedRenderPassId::HeightFog);
         path_tracing_pass_.SetActive(frame_mode_.path_tracing);
         const RenderTarget *const target = frame_targets_.GetTarget(RenderTargetName::SceneColor);
         bool ready = target && target->IsValid();
@@ -216,6 +240,7 @@ namespace kpengine::render
     const RenderTarget &DeferredRenderer::GetSceneRenderTarget() const
     {
         static const RenderTarget empty_target;
+        if (const auto *output = ResolvePipelineExport("scene_color")) return *output;
         const RenderTarget *const scene_target =
             frame_targets_.GetTarget(RenderTargetName::SceneColor);
         return scene_target ? *scene_target : empty_target;
@@ -236,19 +261,13 @@ namespace kpengine::render
     graphics::RenderTargetView DeferredRenderer::GetViewportRenderTargetView(
         CaptureView view) const
     {
-        const RenderTargetName target_name = view == CaptureView::SceneColor
-                                                 ? RenderTargetName::SceneColor
-                                                 : RenderTargetName::DebugViewOutput;
-        const RenderTarget *const target = frame_targets_.GetTarget(target_name);
+        const auto *target = ResolvePipelineExport(view == CaptureView::SceneColor ? "scene_color" : "debug");
         return target ? target->GetView() : graphics::RenderTargetView{};
     }
 
     graphics::RenderTargetHandle DeferredRenderer::GetCaptureTarget(CaptureView view) const
     {
-        const RenderTargetName target_name = view == CaptureView::SceneColor
-                                                 ? RenderTargetName::SceneColor
-                                                 : RenderTargetName::CaptureOutput;
-        const RenderTarget *const target = frame_targets_.GetTarget(target_name);
+        const auto *target = ResolvePipelineExport(view == CaptureView::SceneColor ? "scene_color" : "capture");
         return target ? target->GetHandle() : graphics::RenderTargetHandle{};
     }
 
@@ -605,13 +624,8 @@ namespace kpengine::render
                 profile_.path_trace_history_reset_reason = reset_reason;
             profile_.path_trace_samples = path_tracing_pass_.SampleCount();
         }
-        const RenderFrameConditions frame_conditions{
-            is_deferred_capture, ray_query_shadow, rt_scene.blas_build_required,
-            rt_scene.tlas_build_required, ray_tracing_path_trace,
-            active_debug_view_.has_value(), profile_.screen_space_ao_effective,
-            screen_space_ao_diagnostic, profile_.temporal_aa_effective, frame_mode_.height_fog};
         const CompiledRenderFramePlan *const compiled_frame_plan =
-            GetCompiledFramePlan(frame_conditions);
+            GetCompiledFramePlan(prepared_conditions_);
         const CompiledRenderGraph *const frame_plan =
             compiled_frame_plan != nullptr && compiled_frame_plan->compilation.graph.has_value()
                 ? &*compiled_frame_plan->compilation.graph
@@ -624,13 +638,10 @@ namespace kpengine::render
             result.normal_recording_completed = false;
             return result;
         }
-        const auto has_graph_pass = [frame_plan](FixedRenderPassId id) {
-            return std::any_of(frame_plan->Passes().begin(), frame_plan->Passes().end(),
-                               [id](const CompiledRenderGraph::Pass &pass) {
-                                   return pass.user_key.has_value() &&
-                                          *pass.user_key == static_cast<uint64_t>(id);
-                               });
-        };
+        active_frame_plan_ = compiled_frame_plan;
+        presentation_plan_ = compiled_frame_plan;
+        active_lights_ = &input.lights;
+        const auto has_graph_pass = [this](FixedRenderPassId id) { return FindNativePassKey(id).has_value(); };
         const bool needs_shadow_maps =
             has_graph_pass(FixedRenderPassId::DirectionalShadow) ||
             has_graph_pass(FixedRenderPassId::SpotShadow) ||
@@ -693,13 +704,13 @@ namespace kpengine::render
             TextureFootprint ao;
             if (frame_mode_.screen_space_ao)
             {
-                for (const auto key : {RenderFrameTransient::ScreenSpaceAoRaw,
-                                       RenderFrameTransient::ScreenSpaceAoFiltered})
-                {
-                    const RenderTarget *const target = graph_executor_.ResolveTransient(
-                        static_cast<uint64_t>(key));
-                    ao += target ? target->GetColorFootprint() : TextureFootprint{0, std::nullopt};
-                }
+                for (const auto id : {FixedRenderPassId::ScreenSpaceAoEstimate, FixedRenderPassId::ScreenSpaceAoFilter})
+                    if (const auto key = FindNativePassKey(id))
+                    {
+                        const auto &output = active_frame_plan_->pipeline->instances.at(*key).bindings.outputs.at("ao");
+                        const auto *target = frame_bindings_.ResolveTexture(std::get<GraphTextureHandle>(output));
+                        ao += target ? target->GetColorFootprint() : TextureFootprint{0, std::nullopt};
+                    }
             }
             RecordRasterTextureFootprints(profile_, frame_targets_.TemporalGuideFootprint(),
                 frame_mode_.temporal_aa ? temporal_aa_pass_.HistoryFootprint() : TextureFootprint{}, ao);
@@ -730,7 +741,8 @@ namespace kpengine::render
             [this](const CompiledRenderGraph::Pass &pass) {
                 if (!pass.user_key.has_value())
                     return RenderGraphPassDisposition::Fail;
-                const auto pass_id = static_cast<FixedRenderPassId>(*pass.user_key);
+                const auto native_key = active_frame_plan_->pipeline->instances.at(*pass.user_key).contract->native_key;
+                const auto pass_id = native_key ? static_cast<FixedRenderPassId>(*native_key) : FixedRenderPassId::Count;
                 if (pass_id == FixedRenderPassId::DirectionalShadow &&
                     shadow_pass_.DirectionalCacheHit())
                     return RenderGraphPassDisposition::ReusePreviousOutput;
@@ -741,23 +753,9 @@ namespace kpengine::render
                 }
                 return RenderGraphPassDisposition::Record;
             },
-            [this, &input](const RenderGraphPassContext &context) {
-                const CompiledRenderGraph::Pass &pass = context.GetPass();
-                if (!pass.user_key.has_value())
-                    return false;
-                const auto pass_id = static_cast<FixedRenderPassId>(*pass.user_key);
-                struct ScopedPassContext
-                {
-                    const RenderGraphPassContext *&slot;
-                    explicit ScopedPassContext(const RenderGraphPassContext *&target,
-                                               const RenderGraphPassContext &context)
-                        : slot(target)
-                    {
-                        slot = &context;
-                    }
-                    ~ScopedPassContext() { slot = nullptr; }
-                } scoped_context(active_pass_context_, context);
-                return ExecutePass(pass_id, input.lights, context);
+            [this](const RenderGraphPassContext &context) {
+                const auto key = context.GetPass().user_key;
+                return key && active_frame_plan_->pipeline->Record(*key, context);
             });
         profile_.cpu_graph_execute_ms +=
             std::chrono::duration<double, std::milli>(
@@ -771,7 +769,7 @@ namespace kpengine::render
                 input.pending_capture.value() == CaptureView::SceneColor ||
                 !RequiresCaptureViewConversionPass(*input.pending_capture) ||
                 graph_executor_.GetOutcome(
-                    static_cast<uint64_t>(FixedRenderPassId::CaptureView)) ==
+                    FindNativePassKey(FixedRenderPassId::CaptureView).value_or(UINT64_MAX)) ==
                     RenderGraphPassOutcome::Executed;
         }
         const MaterialProfileCounters material_profile =
@@ -794,95 +792,63 @@ namespace kpengine::render
         return result;
     }
 
-    bool DeferredRenderer::ExecutePass(FixedRenderPassId id, const std::vector<Light> &lights,
-                                       const RenderGraphPassContext &context)
+    bool DeferredRenderer::RecordLightingWithShadows()
     {
-        bool succeeded = false;
-        switch (id)
+        if (!active_lights_ || !active_frame_context_) return false;
+        ResolvedLightShadowBindings resolved_shadows;
+        if (shadow_pass_.DirectionalFrame().has_value())
         {
-        case FixedRenderPassId::DirectionalShadow:
-            succeeded = RecordDirectionalShadowPass();
-            break;
-        case FixedRenderPassId::SpotShadow:
-            succeeded = RecordSpotShadowPass();
-            break;
-        case FixedRenderPassId::PointShadow:
-            succeeded = RecordPointShadowPass();
-            break;
-        case FixedRenderPassId::GBuffer:
-            succeeded = RecordGBufferPass();
-            break;
-        case FixedRenderPassId::ScreenSpaceAoEstimate:
-            succeeded = RecordScreenSpaceAoEstimatePass();
-            break;
-        case FixedRenderPassId::ScreenSpaceAoFilter:
-            succeeded = RecordScreenSpaceAoFilterPass();
-            break;
-        case FixedRenderPassId::DeferredLighting:
+            const DirectionalShadowFrame &shadow = *shadow_pass_.DirectionalFrame();
+            resolved_shadows.push_back({shadow.job.source_light, shadow.shadow,
+                                        shadow.job.kind, shadow.job.binding_slot});
+        }
+        if (shadow_pass_.SpotFrame().has_value() && shadow_pass_.SpotRecorded())
         {
-            ResolvedLightShadowBindings resolved_shadows;
-            if (shadow_pass_.DirectionalFrame().has_value())
-            {
-                const DirectionalShadowFrame &shadow = *shadow_pass_.DirectionalFrame();
-                resolved_shadows.push_back({shadow.job.source_light, shadow.shadow,
-                                            shadow.job.kind, shadow.job.binding_slot});
-            }
-            if (shadow_pass_.SpotFrame().has_value() && shadow_pass_.SpotRecorded())
-            {
-                const SpotShadowFrame &shadow = *shadow_pass_.SpotFrame();
-                resolved_shadows.push_back({shadow.job.source_light, shadow.shadow,
-                                            shadow.job.kind, shadow.job.binding_slot});
-            }
-            if (shadow_pass_.PointFrame().has_value() && shadow_pass_.PointRecorded())
-            {
-                const PointShadowFrame &shadow = *shadow_pass_.PointFrame();
-                resolved_shadows.push_back({shadow.job.source_light, shadow.shadow,
-                                            shadow.job.kind, shadow.job.binding_slot});
-            }
-            deferred_lighting_pass_.SetFrameLightingBinding(active_frame_context_->CreateLightingBinding(
-                BuildLightGpuFrameData(lights, resolved_shadows)));
-            succeeded = RecordDeferredLightingPass();
-            break;
+            const SpotShadowFrame &shadow = *shadow_pass_.SpotFrame();
+            resolved_shadows.push_back({shadow.job.source_light, shadow.shadow,
+                                        shadow.job.kind, shadow.job.binding_slot});
         }
-        case FixedRenderPassId::HeightFog:
-            succeeded = RecordHeightFogPass();
-            break;
-        case FixedRenderPassId::TemporalAaResolve:
-            succeeded = RecordTemporalAaResolvePass();
-            break;
-        case FixedRenderPassId::ToneMap:
-            succeeded = RecordToneMapPass();
-            break;
-        case FixedRenderPassId::RayTracingToneMap:
-            succeeded = RecordToneMapPass();
-            break;
-        case FixedRenderPassId::RayTracingPathTrace:
-            succeeded = RecordRayTracingPathTracePass();
-            break;
-        case FixedRenderPassId::CaptureView:
-            succeeded = active_pending_capture_.has_value() &&
-                        RecordCaptureViewPass(*active_pending_capture_,
-                                              RenderTargetName::CaptureOutput);
-            break;
-        case FixedRenderPassId::DebugView:
-            succeeded = active_debug_view_.has_value() &&
-                        RecordCaptureViewPass(*active_debug_view_,
-                                              RenderTargetName::DebugViewOutput);
-            break;
-        case FixedRenderPassId::EditorComposite:
-            succeeded = false;
-            break;
-        case FixedRenderPassId::RayTracingBlasBuild:
-            succeeded = ray_tracing_scene_.RecordBlasBuild(context);
-            break;
-        case FixedRenderPassId::RayTracingTlasBuild:
-            succeeded = ray_tracing_scene_.RecordTlasBuild(context);
-            break;
-        case FixedRenderPassId::Count:
-            succeeded = false;
-            break;
+        if (shadow_pass_.PointFrame().has_value() && shadow_pass_.PointRecorded())
+        {
+            const PointShadowFrame &shadow = *shadow_pass_.PointFrame();
+            resolved_shadows.push_back({shadow.job.source_light, shadow.shadow,
+                                        shadow.job.kind, shadow.job.binding_slot});
         }
-        return succeeded;
+        deferred_lighting_pass_.SetFrameLightingBinding(active_frame_context_->CreateLightingBinding(
+            BuildLightGpuFrameData(*active_lights_, resolved_shadows)));
+        return RecordDeferredLightingPass();
+    }
+
+
+    std::optional<uint64_t> DeferredRenderer::FindNativePassKey(FixedRenderPassId id) const
+    {
+        if (!active_frame_plan_ || !active_frame_plan_->pipeline) return {};
+        for (const auto &pass : active_frame_plan_->compilation.graph->Passes())
+            if (pass.user_key && active_frame_plan_->pipeline->instances.at(*pass.user_key).contract->native_key == static_cast<uint64_t>(id))
+                return pass.user_key;
+        return {};
+    }
+
+    const RenderTarget *DeferredRenderer::ResolvePipelineExport(std::string_view name) const
+    {
+        const auto &initial = frame_plans_[RenderFrameVariantIndex({})];
+        const auto *plan = active_frame_plan_ ? active_frame_plan_ :
+            (presentation_plan_ ? presentation_plan_ : (initial ? &*initial : nullptr));
+        if (!plan || !plan->pipeline) return nullptr;
+        const auto &exports = plan->pipeline->exports;
+        const auto found = exports.find(std::string(name));
+        if (found == exports.end()) return nullptr;
+        const auto *texture = std::get_if<GraphTextureHandle>(&found->second);
+        if (!texture) return nullptr;
+        if (const auto *bound = frame_bindings_.ResolveTexture(*texture)) return bound;
+        // Persistent imports remain borrowable outside recording; leases do not.
+        for (const auto &resource : plan->resources) if (resource.handle == found->second && !resource.transient_key)
+        {
+            if (resource.role == RenderFrameResourceRole::SceneColor) return frame_targets_.GetTarget(RenderTargetName::SceneColor);
+            if (resource.role == RenderFrameResourceRole::CaptureOutput) return frame_targets_.GetTarget(RenderTargetName::CaptureOutput);
+            if (resource.role == RenderFrameResourceRole::DebugViewOutput) return frame_targets_.GetTarget(RenderTargetName::DebugViewOutput);
+        }
+        return nullptr;
     }
 
     bool DeferredRenderer::ExecuteEditorCompositePass(const std::function<void()> &record_pass)
@@ -1021,6 +987,9 @@ namespace kpengine::render
         active_frame_context_ = nullptr;
         render_world_ = nullptr;
         active_pass_context_ = nullptr;
+        active_instance_ = nullptr;
+        active_lights_ = nullptr;
+        active_frame_plan_ = nullptr;
         active_pending_capture_.reset();
         active_debug_view_.reset();
         deferred_lighting_pass_.ClearFrameLightingBinding();
@@ -1082,19 +1051,7 @@ namespace kpengine::render
                 switch (import.role)
                 {
                 case RenderFrameResourceRole::SceneHdr:
-                    target = path_tracing_pass_.Active()
-                                 ? path_tracing_pass_.HistoryTarget(
-                                       path_tracing_pass_.WriteIndex())
-                                 : graph_executor_.ResolveTransient(
-                                       static_cast<uint64_t>(RenderFrameTransient::SceneHdr));
-                    break;
-                case RenderFrameResourceRole::ScreenSpaceAoRaw:
-                    target = graph_executor_.ResolveTransient(
-                        static_cast<uint64_t>(RenderFrameTransient::ScreenSpaceAoRaw));
-                    break;
-                case RenderFrameResourceRole::ScreenSpaceAoFiltered:
-                    target = graph_executor_.ResolveTransient(
-                        static_cast<uint64_t>(RenderFrameTransient::ScreenSpaceAoFiltered));
+                    target = path_tracing_pass_.HistoryTarget(path_tracing_pass_.WriteIndex());
                     break;
                 case RenderFrameResourceRole::PathTraceHistory:
                     target = path_tracing_pass_.HistoryTarget(
@@ -1133,6 +1090,7 @@ namespace kpengine::render
                 default:
                     break;
                 }
+                if (import.transient_key) target = graph_executor_.ResolveTransient(import.transient_key);
                 if (!frame_bindings_.AddTexture(import.handle, import.role, target, error))
                 {
                     KP_LOG("RenderLog", LOG_LEVEL_ERROR, "Texture binding failed: %s", error.c_str());
@@ -1251,65 +1209,84 @@ namespace kpengine::render
     std::optional<graphics::RenderTargetDesc> DeferredRenderer::DescribeFrameTransient(
         uint64_t key, const graphics::Extent2D &extent) const
     {
-        if (key == static_cast<uint64_t>(RenderFrameTransient::SceneHdr))
-        {
-            return RendererFrameTargets::DescribeSceneHdr(extent.width, extent.height);
-        }
-        if (key == static_cast<uint64_t>(RenderFrameTransient::ScreenSpaceAoRaw) ||
-            key == static_cast<uint64_t>(RenderFrameTransient::ScreenSpaceAoFiltered))
-        {
-            return RendererFrameTargets::DescribeScreenSpaceAo(extent.width, extent.height);
-        }
-        return std::nullopt;
+        if (!active_frame_plan_) return {};
+        const auto &graph = *active_frame_plan_->compilation.graph;
+        for (const auto &transient : graph.Transients()) if (transient.key == key)
+            for (const auto &resource : graph.Resources()) if (resource.name == transient.name && resource.texture)
+            {
+                auto description = *resource.texture;
+                if (resource.frame_extent) { description.width = extent.width; description.height = extent.height; }
+                return description;
+            }
+        return {};
     }
 
     void DeferredRenderer::ConfigureFramePlans()
     {
-        // The declaration is static, so each condition variant is compiled once
-        // here and reused for every frame that selects it.
-        frame_plan_valid_ = true;
+        pipeline_artifact_ = prepared_assets_->GetPipeline(prepared_assets_->GetBuiltIn(BuiltInRenderAsset::FramePipeline));
+        if (!pipeline_artifact_) { frame_plan_valid_ = false; return; }
+        using Callback = PipelineRecordCallback;
+        const std::map<FixedRenderPassId, Callback> callbacks{
+            {FixedRenderPassId::DirectionalShadow, [this](const auto &) { return RecordDirectionalShadowPass(); }},
+            {FixedRenderPassId::SpotShadow, [this](const auto &) { return RecordSpotShadowPass(); }},
+            {FixedRenderPassId::PointShadow, [this](const auto &) { return RecordPointShadowPass(); }},
+            {FixedRenderPassId::GBuffer, [this](const auto &) { return RecordGBufferPass(); }},
+            {FixedRenderPassId::ScreenSpaceAoEstimate, [this](const auto &) { return RecordScreenSpaceAoEstimatePass(); }},
+            {FixedRenderPassId::ScreenSpaceAoFilter, [this](const auto &) { return RecordScreenSpaceAoFilterPass(); }},
+            {FixedRenderPassId::DeferredLighting, [this](const auto &) { return RecordLightingWithShadows(); }},
+            {FixedRenderPassId::HeightFog, [this](const auto &) { return RecordHeightFogPass(); }},
+            {FixedRenderPassId::TemporalAaResolve, [this](const auto &) { return RecordTemporalAaResolvePass(); }},
+            {FixedRenderPassId::ToneMap, [this](const auto &) { return RecordToneMapPass(); }},
+            {FixedRenderPassId::RayTracingToneMap, [this](const auto &) { return RecordToneMapPass(); }},
+            {FixedRenderPassId::RayTracingPathTrace, [this](const auto &) { return RecordRayTracingPathTracePass(); }},
+            {FixedRenderPassId::CaptureView, [this](const auto &) { return active_pending_capture_ && RecordCaptureViewPass(*active_pending_capture_, RenderTargetName::CaptureOutput); }},
+            {FixedRenderPassId::DebugView, [this](const auto &) { return active_debug_view_ && RecordCaptureViewPass(*active_debug_view_, RenderTargetName::DebugViewOutput); }},
+            {FixedRenderPassId::RayTracingBlasBuild, [this](const auto &context) { return ray_tracing_scene_.RecordBlasBuild(context); }},
+            {FixedRenderPassId::RayTracingTlasBuild, [this](const auto &context) { return ray_tracing_scene_.RecordTlasBuild(context); }},
+        };
+        pass_catalog_ = CreateRenderFramePassCatalog([this, callbacks](FixedRenderPassId id, const auto &bindings, std::string &error) -> Callback {
+            const auto found = callbacks.find(id);
+            if (found == callbacks.end()) { error = "No native recording callback"; return {}; }
+            return [this, bindings, record = found->second](const RenderGraphPassContext &parent) {
+                RenderGraphPassContext context(parent, bindings.aliases);
+                struct Scope
+                {
+                    DeferredRenderer &renderer;
+                    ~Scope() { renderer.active_pass_context_ = nullptr; renderer.active_instance_ = nullptr; }
+                } scope{*this};
+                active_pass_context_ = &context; active_instance_ = &bindings;
+                return record(context);
+            };
+        });
         frame_plan_compile_ms_ = 0.0;
-        for (uint32_t condition_bits = 0; condition_bits < frame_plans_.size();
-             ++condition_bits)
+        frame_plan_valid_ = true;
+        frame_plan_valid_ = GetCompiledFramePlan({}) != nullptr;
+    }
+
+    const CompiledRenderFramePlan *DeferredRenderer::GetCompiledFramePlan(RenderFrameConditions conditions)
+    {
+        auto &plan = frame_plans_[RenderFrameVariantIndex(conditions)];
+        if (!plan)
         {
-            const auto conditions = DecodeRenderFrameVariant(condition_bits);
-            const std::size_t slot = condition_bits;
+            auto environment = CreateRenderFrameEnvironment(conditions);
+            environment.capabilities["ray_tracing"] = ray_tracing_enabled_ && backend_->GetCapabilities().SupportsRayQueryShadows();
+            environment.capabilities["path_tracing"] = path_tracing_pass_.Available();
             const auto started = std::chrono::steady_clock::now();
-            frame_plans_[slot] = CompileRenderFramePlan(conditions);
-            frame_plan_compile_ms_ += std::chrono::duration<double, std::milli>(
-                                          std::chrono::steady_clock::now() - started)
-                                          .count();
-            if (frame_plans_[slot]->compilation.graph.has_value())
-            {
-                continue;
-            }
-            frame_plan_valid_ = false;
-            for (const RenderGraphDiagnostic &diagnostic :
-                 frame_plans_[slot]->compilation.diagnostics)
-            {
-                KP_LOG("RenderLog", LOG_LEVEL_ERROR, "Render graph declaration is invalid: %s",
-                       diagnostic.message.c_str());
-            }
+            plan = CompileRenderFramePlan(pipeline_artifact_, pass_catalog_, environment);
+            std::string error;
+            if (plan->Succeeded() && !plan->pipeline->Instantiate(error))
+                plan->compilation.diagnostics.push_back({RenderGraphDiagnosticCode::InvalidDeclaration, error});
+            frame_plan_compile_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+            for (const auto &diagnostic : plan->compilation.diagnostics)
+                KP_LOG("RenderLog", LOG_LEVEL_ERROR, "Pipeline rejected: %s", diagnostic.message.c_str());
         }
+        return plan->Succeeded() ? &*plan : nullptr;
     }
 
-    const CompiledRenderFramePlan *DeferredRenderer::GetCompiledFramePlan(
-        RenderFrameConditions conditions) const
+    const CompiledRenderGraph *DeferredRenderer::GetFramePlan(RenderFrameConditions conditions)
     {
-        const std::optional<CompiledRenderFramePlan> &plan =
-            frame_plans_[RenderFrameVariantIndex(conditions)];
-        if (!plan.has_value() || !plan->compilation.graph.has_value())
-        {
-            return nullptr;
-        }
-        return &*plan;
-    }
-
-    const CompiledRenderGraph *DeferredRenderer::GetFramePlan(
-        RenderFrameConditions conditions) const
-    {
-        const CompiledRenderFramePlan *const plan = GetCompiledFramePlan(conditions);
-        return plan != nullptr ? &*plan->compilation.graph : nullptr;
+        const auto *plan = GetCompiledFramePlan(conditions);
+        return plan ? &*plan->compilation.graph : nullptr;
     }
 
     bool DeferredRenderer::RecordDirectionalShadowPass()
@@ -1434,7 +1411,7 @@ namespace kpengine::render
         RenderTarget *const hdr_target = ResolveFrameTexture(
             RenderFrameResourceRole::SceneHdr, RenderGraphAccess::Write);
         RenderTarget *const gbuffer_target = ResolveFrameTexture(RenderFrameResourceRole::GBuffer);
-        const bool screen_space_ao_enabled = profile_.screen_space_ao_effective;
+        const bool screen_space_ao_enabled = active_instance_ && active_instance_->inputs.contains("ao");
         RenderTarget *const screen_space_ao = screen_space_ao_enabled
             ? ResolveFrameTexture(RenderFrameResourceRole::ScreenSpaceAoFiltered)
             : gbuffer_target;
@@ -1450,7 +1427,7 @@ namespace kpengine::render
 
         graphics::AccelerationStructureHandle scene_tlas{};
         const bool ray_query_requested =
-            effective_path_trace_settings_.hybrid_ray_query_shadows_enabled && ray_tracing_enabled_;
+            active_instance_ && active_instance_->inputs.contains("tlas");
         if (ray_query_requested)
         {
             const auto handles = active_pass_context_->ResolveAccelerationStructures(
@@ -1503,13 +1480,15 @@ namespace kpengine::render
         RenderTarget *const output = ResolveFrameTexture(
             RenderFrameResourceRole::TemporalAaOutput, RenderGraphAccess::Write);
         if (hdr_target == nullptr || gbuffer_target == nullptr || output == nullptr ||
+            ResolveFrameTexture(RenderFrameResourceRole::TemporalAaHistoryRead) == nullptr ||
             !fullscreen_pass_resources_.Initialize(*backend_))
             return false;
         const bool recorded = temporal_aa_pass_.Record(
             *active_frame_context_, *hdr_target, *gbuffer_target,
+            *ResolveFrameTexture(RenderFrameResourceRole::TemporalAaHistoryRead),
             fullscreen_pass_resources_, active_pass_context_->GetRecorder(),
             profile_.temporal_aa_history_valid,
-            current_temporal_jitter_);
+            current_temporal_jitter_, static_cast<float>(std::get<double>(active_instance_->parameters.at("history_weight_scale"))));
         if (recorded)
             AddProfileDraws(1, 1);
         return recorded;
@@ -1556,27 +1535,24 @@ namespace kpengine::render
         if (active_frame_context_ == nullptr || active_pass_context_ == nullptr ||
             backend_ == nullptr || prepared_assets_ == nullptr)
             return false;
-        RenderTarget *const hdr_target = path_tracing_pass_.Active()
-            ? ResolveFrameTexture(RenderFrameResourceRole::SceneHdr)
-            : (profile_.temporal_aa_effective
-                   ? ResolveFrameTexture(RenderFrameResourceRole::TemporalAaOutput)
-                   : ResolveFrameTexture(RenderFrameResourceRole::SceneHdr));
-        RenderTarget *const gbuffer_target = path_tracing_pass_.Active()
+        const bool path_tracing = active_instance_ && active_instance_->inputs.contains("guide");
+        RenderTarget *const hdr_target = ResolveFrameTexture(RenderFrameResourceRole::SceneHdr);
+        RenderTarget *const gbuffer_target = path_tracing
             ? nullptr : ResolveFrameTexture(RenderFrameResourceRole::GBuffer);
-        RenderTarget *const guide_target = path_tracing_pass_.Active()
+        RenderTarget *const guide_target = path_tracing
             ? ResolveFrameTexture(RenderFrameResourceRole::PathTraceGuide) : nullptr;
         RenderTarget *const scene_target = ResolveFrameTexture(
             RenderFrameResourceRole::SceneColor, RenderGraphAccess::Write);
         if (hdr_target == nullptr || scene_target == nullptr ||
-            (!path_tracing_pass_.Active() && gbuffer_target == nullptr) ||
-            (path_tracing_pass_.Active() && guide_target == nullptr) ||
+            (!path_tracing && gbuffer_target == nullptr) ||
+            (path_tracing && guide_target == nullptr) ||
             !fullscreen_pass_resources_.Initialize(*backend_) ||
             !tone_map_pass_.PrepareResources(*backend_, *prepared_assets_))
             return false;
         const bool recorded = tone_map_pass_.Record(
             *active_frame_context_, *hdr_target, gbuffer_target, guide_target, *scene_target,
             fullscreen_pass_resources_, active_pass_context_->GetRecorder(),
-            path_tracing_pass_.Active(), effective_path_trace_settings_,
+            path_tracing, effective_path_trace_settings_,
             path_tracing_pass_.SampleCount());
         if (recorded)
             AddProfileDraws(1, 1);

@@ -1,11 +1,12 @@
 # Project Status
 
-- **Render graph RG3 (2026-11-29; initial CPU path, stage still open)** — Strict
-  `.renderpipeline` assets, immutable Resource artifacts, prepared-catalog handoff,
-  native contracts and typed lowering now exist. The GPU-free validator accepted
-  source-only topology edits with an unchanged executable and reports source-field
-  errors. 53 affected cases have passing evidence. Full native pass migration,
-  production single authority and RG4 live activation remain open. →
+- **Render graph RG3 (2026-11-29; production migration verified)** — The required
+  external asset now composes raster, hybrid, PT, histories and diagnostics;
+  the former C++ topology and dispatch switch are removed. All 1,024 condition
+  variants retain native access semantics. 136 affected cases have passing
+  evidence, with Debug Vulkan/OpenGL rendering and PT failure/recovery. A source-
+  only restart added an observed SSAO instance and changed a TAA parameter with
+  the engine executable unchanged. RG4 live publication remains open. →
   [checkpoint](render/render_graph/.review/RG3.md),
   [evidence](../.spec/journal/2026-11-29-render-graph-rg3.md)
 

@@ -50,7 +50,14 @@ namespace kpengine::render
                 default: formats.push_back("native_format_" + std::to_string(static_cast<int>(format))); break;
                 }
             }
+            Json layout;
+            if (port.layout)
+            {
+                layout = {{"colors", Json::array()}, {"depth", port.layout->depth ? Json(port.layout->depth->format) : Json()}};
+                for (const auto &attachment : port.layout->color_attachments) layout["colors"].push_back(attachment.format);
+            }
             return {{"kind", port.kind}, {"usage", port.usage}, {"stage", port.stage}, {"optional", port.optional},
+                {"frame_role", port.frame_role ? Json(*port.frame_role) : Json()}, {"layout", layout}, {"required_provider", port.required_provider},
                 {"kind_name", kinds[static_cast<size_t>(port.kind)]}, {"usage_name", usages[static_cast<size_t>(port.usage)]},
                 {"stage_name", stages[static_cast<size_t>(port.stage)]}, {"format_names", formats},
                 {"formats", port.formats}, {"samples", port.samples}, {"loads", port.loads},
@@ -73,6 +80,7 @@ namespace kpengine::render
             if (name == "rgba8_unorm") return TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM;
             if (name == "rgba8_srgb") return TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB;
             if (name == "rgba16f") return TextureFormat::TEXTURE_FORMAT_RGBA16F;
+            if (name == "r8_unorm") return TextureFormat::TEXTURE_FORMAT_R8_UNORM;
             Fail(pointer, "unsupported transient texture format", "format");
         }
 
@@ -95,7 +103,9 @@ namespace kpengine::render
                 for (size_t i = 0; i < document_.passes.size(); ++i) if (enabled_[i]) ResolvePass(i);
                 for (const auto &[name, output] : document_.exports)
                 {
+                    if (!Evaluate(output.when)) continue;
                     const auto handle = ResolveInput(output);
+                    result_->exports[name] = handle;
                     std::visit([&](const auto &typed) {
                         using T = std::decay_t<decltype(typed)>;
                         if constexpr (std::is_same_v<T, GraphTextureHandle>) graph_.ExportTexture(typed, name);
@@ -197,6 +207,10 @@ namespace kpengine::render
                     validate_ports(pass.outputs, contracts_.back()->outputs, "outputs");
                 }
                 states_.resize(document_.passes.size());
+                std::map<std::string, uint32_t> counts;
+                for (size_t i = 0; i < contracts_.size(); ++i)
+                    if (enabled_[i] && contracts_[i]->max_instances && ++counts[contracts_[i]->type] > contracts_[i]->max_instances)
+                        Fail(document_.passes[i].pointer + "/type", "native owner instance capacity exceeded", "instance_capacity");
             }
 
             void CheckDescription(const PipelineImportProvider &provider, const std::string &pointer)
@@ -215,7 +229,7 @@ namespace kpengine::render
                         Fail(pointer, "conservative texture budget exceeded", "capacity");
                     texture_bytes_ += bound;
                 }
-                if (provider.kind == Kind::Buffer && (!provider.buffer || !provider.buffer->capacity_bytes))
+                if (provider.kind == Kind::Buffer && provider.buffer && !provider.buffer->capacity_bytes)
                     Fail(pointer, "buffer provider requires a nonempty description", "provider");
             }
 
@@ -231,7 +245,8 @@ namespace kpengine::render
                     else
                     {
                         CheckDescription(provider->second, declaration.pointer);
-                        auto handle = DeclareResource("$imports." + id, provider->second, true, 0);
+                        auto description = provider->second; description.name = declaration.provider;
+                        auto handle = DeclareResource("$imports." + id, description, true, 0);
                         imported_.emplace(declaration.provider, handle);
                     }
                 }
@@ -277,8 +292,8 @@ namespace kpengine::render
                 else if (description.kind == Kind::Buffer)
                 {
                     auto buffer = imported ? graph_.ImportBuffer(id) : graph_.CreateBuffer(id);
-                    graph_.DescribeBuffer(buffer, *description.buffer); handle = buffer;
-                    resource_signature_[id] = {{"kind", description.kind}, {"bytes", description.buffer->capacity_bytes}};
+                    if (description.buffer) graph_.DescribeBuffer(buffer, *description.buffer); handle = buffer;
+                    resource_signature_[id] = {{"kind", description.kind}, {"bytes", description.buffer ? description.buffer->capacity_bytes : 0}};
                 }
                 else { handle = graph_.ImportAccelerationStructure(id); resource_signature_[id] = {{"kind", description.kind}}; }
                 descriptions_[std::visit([](const auto &value) { return std::make_pair(static_cast<uint32_t>(RenderGraphResourceHandle{value}.index()), value.resource); }, handle)] = description;
@@ -331,20 +346,43 @@ namespace kpengine::render
                     const auto &pass = document_.passes[index]; const auto &contract = *contracts_[index];
                     for (const auto &[name, input] : pass.inputs)
                     {
-                        CheckPort(ReferenceRoot(input.source, input.pointer), contract.inputs.at(name), input.pointer);
-                        if (input.fallback) CheckPort(ReferenceRoot(*input.fallback, input.pointer + "/fallback"), contract.inputs.at(name), input.pointer + "/fallback");
+                        ValidateInput(input, &contract.inputs.at(name));
+                        if (!contract.inputs.at(name).optional && !Evaluate(input.when))
+                            Fail(input.pointer + "/when", "required port cannot be disabled", "port");
                     }
                     for (const auto &[name, output] : pass.outputs)
                     {
                         if (!output.resource.starts_with('$')) Fail(output.pointer + "/resource", "output requires a resource root", "reference");
                         CheckPort(ReferenceRoot(output.resource, output.pointer + "/resource"), contract.outputs.at(name), output.pointer);
+                        const auto root = ReferenceRoot(output.resource, output.pointer + "/resource");
+                        const auto key = std::visit([](const auto &value) { return std::make_pair(static_cast<uint32_t>(RenderGraphResourceHandle{value}.index()), value.resource); }, root);
+                        if (!descriptions_.at(key).writable) Fail(output.pointer + "/resource", "provider is read-only", "provider_access");
                         if (output.predecessor) ReferenceRoot(*output.predecessor, output.pointer + "/predecessor");
+                        if (output.predecessor_input) ValidateInput(*output.predecessor_input, nullptr);
                     }
                     for (size_t i = 0; i < pass.depends_on.size(); ++i)
                         if (!indices_.contains(pass.depends_on[i])) Fail(pass.pointer + "/depends_on/" + std::to_string(i), "unknown dependency", "reference");
+                    for (const auto &dependency : pass.conditional_dependencies)
+                    {
+                        if (!indices_.contains(dependency.pass)) Fail(dependency.pointer + "/pass", "unknown dependency", "reference");
+                        Evaluate(dependency.when);
+                    }
                 }
                 for (const auto &[name, output] : document_.exports)
-                { (void)name; ReferenceRoot(output.source, output.pointer); if (output.fallback) ReferenceRoot(*output.fallback, output.pointer + "/fallback"); }
+                { (void)name; ValidateInput(output, nullptr); }
+            }
+
+            void ValidateInput(const data::PipelineInputDeclaration &input, const PipelinePortContract *port)
+            {
+                Evaluate(input.when);
+                const auto root = ReferenceRoot(input.source, input.pointer);
+                if (port) CheckPort(root, *port, input.pointer);
+                if (input.fallback)
+                {
+                    const auto fallback = ReferenceRoot(*input.fallback, input.pointer + "/fallback");
+                    if (port) CheckPort(fallback, *port, input.pointer + "/fallback");
+                }
+                if (input.fallback_input) ValidateInput(*input.fallback_input, port);
             }
 
             void CheckPort(const RenderGraphResourceHandle &handle, const PipelinePortContract &port, const std::string &pointer)
@@ -353,9 +391,22 @@ namespace kpengine::render
                 if (kind != port.kind) Fail(pointer, "port/resource kind mismatch", "port_kind");
                 const auto key = std::visit([](const auto &value) { return std::make_pair(static_cast<uint32_t>(RenderGraphResourceHandle{value}.index()), value.resource); }, handle);
                 const auto &description = descriptions_.at(key);
+                if (!port.required_provider.empty() && description.name != port.required_provider)
+                    Fail(pointer, "stateful native port requires provider '" + port.required_provider + "'", "port_provider");
                 if (kind == Kind::Texture)
                 {
                     const auto &desc = *description.texture;
+                    if (port.layout)
+                    {
+                        const auto &expected = *port.layout;
+                        if (desc.color_attachments.size() != expected.color_attachments.size() || desc.depth.has_value() != expected.depth.has_value())
+                            Fail(pointer, "native attachment layout mismatch", "port_layout");
+                        for (size_t i = 0; i < desc.color_attachments.size(); ++i)
+                            if (desc.color_attachments[i].format != expected.color_attachments[i].format)
+                                Fail(pointer, "native color attachment format mismatch", "port_layout");
+                        if (desc.depth && desc.depth->format != expected.depth->format)
+                            Fail(pointer, "native depth attachment format mismatch", "port_layout");
+                    }
                     if (std::find(port.samples.begin(), port.samples.end(), desc.sample_count) == port.samples.end()) Fail(pointer, "unsupported port sample count", "port_samples");
                     if (!port.formats.empty())
                     {
@@ -391,6 +442,8 @@ namespace kpengine::render
                 const auto source = indices_.find(input.source.substr(0, dot));
                 if (!input.source.starts_with('$') && source != indices_.end() && !enabled_[source->second] && input.fallback)
                     return Resolve(*input.fallback, input.pointer + "/fallback");
+                if (!input.source.starts_with('$') && source != indices_.end() && !enabled_[source->second] && input.fallback_input)
+                    return ResolveInput(*input.fallback_input);
                 return Resolve(input.source, input.pointer);
             }
 
@@ -401,6 +454,13 @@ namespace kpengine::render
                 if (states_[index] == 1) Fail(pass.pointer, "cycle in explicit port/predecessor dependencies", "cycle");
                 states_[index] = 1;
                 auto &bindings = result_->instances[index].bindings; const auto &contract = *contracts_[index];
+                for (const auto &dependency : pass.conditional_dependencies)
+                {
+                    if (!Evaluate(dependency.when)) continue;
+                    const auto target = indices_.at(dependency.pass);
+                    if (!enabled_[target]) Fail(dependency.pointer, "dependency is disabled", "dependency");
+                    ResolvePass(target); graph_.AddDependency(refs_[index].Id(), refs_[target].Id());
+                }
                 for (size_t i = 0; i < pass.depends_on.size(); ++i)
                 {
                     const auto found = indices_.find(pass.depends_on[i]);
@@ -409,6 +469,7 @@ namespace kpengine::render
                 }
                 for (const auto &[name, input] : pass.inputs)
                 {
+                    if (!Evaluate(input.when)) continue;
                     auto handle = ResolveInput(input); const auto &port = contract.inputs.at(name); CheckPort(handle, port, input.pointer);
                     const bool accepted = std::visit([&](const auto &typed) {
                         using T = std::decay_t<decltype(typed)>;
@@ -418,22 +479,31 @@ namespace kpengine::render
                     }, handle);
                     if (!accepted) Fail(input.pointer, "native read contract was rejected", "access");
                     bindings.inputs[name] = handle;
+                    if (port.frame_role) bindings.aliases.push_back({*port.frame_role, RenderGraphAccess::Read, handle});
                 }
                 for (const auto &[name, output] : pass.outputs)
                 {
                     if (!output.resource.starts_with("$imports.") && !output.resource.starts_with("$resources.")) Fail(output.pointer + "/resource", "output requires a declared physical resource root", "reference");
                     const auto root = Resolve(output.resource, output.pointer + "/resource");
-                    const auto previous = output.predecessor ? Resolve(*output.predecessor, output.pointer + "/predecessor") : root;
+                    const auto previous = output.predecessor ? Resolve(*output.predecessor, output.pointer + "/predecessor") :
+                        (output.predecessor_input ? ResolveInput(*output.predecessor_input) : root);
                     const bool same = std::visit([&](const auto &value) { const auto *other = std::get_if<std::decay_t<decltype(value)>>(&previous); return other && other->resource == value.resource; }, root);
                     if (!same) Fail(output.pointer + "/predecessor", "predecessor belongs to another resource", "lineage");
                     const auto &port = contract.outputs.at(name); CheckPort(previous, port, output.pointer);
-                    const auto operation = output.load == "load" ? RenderGraphAttachmentOp::Load : RenderGraphAttachmentOp::Clear;
+                    const auto operation = output.load == "load" ? RenderGraphAttachmentOp::Load :
+                        (output.load == "native" ? RenderGraphAttachmentOp::None : RenderGraphAttachmentOp::Clear);
                     if (std::find(port.loads.begin(), port.loads.end(), operation) == port.loads.end()) Fail(output.pointer + "/load", "native contract prohibits this load operation", "access");
-                    const auto *texture = std::get_if<GraphTextureHandle>(&previous);
-                    if (!texture) Fail(output.pointer, "buffer/AS output authoring awaits native provider migration", "unsupported");
-                    const auto written = graph_.WriteTexture(refs_[index].Id(), *texture, port.usage, operation, port.scope, port.stage);
-                    if (!written) Fail(output.pointer, "invalid write or predecessor version", "lineage");
-                    bindings.outputs[name] = *written;
+                    const auto write = [&](const auto &typed) -> RenderGraphResourceHandle {
+                        using T = std::decay_t<decltype(typed)>;
+                        std::optional<T> written;
+                        if constexpr (std::is_same_v<T, GraphTextureHandle>) written = graph_.WriteTexture(refs_[index].Id(), typed, port.usage, operation, port.scope, port.stage);
+                        else if constexpr (std::is_same_v<T, GraphBufferHandle>) written = graph_.WriteBuffer(refs_[index].Id(), typed, port.usage, operation, port.stage);
+                        else written = graph_.WriteAccelerationStructure(refs_[index].Id(), typed, port.usage);
+                        if (!written) Fail(output.pointer, "invalid write or predecessor version", "lineage");
+                        return *written;
+                    };
+                    bindings.outputs[name] = std::visit(write, previous);
+                    if (port.frame_role) bindings.aliases.push_back({*port.frame_role, RenderGraphAccess::Write, bindings.outputs.at(name)});
                 }
                 states_[index] = 2;
             }
@@ -497,6 +567,8 @@ namespace kpengine::render
             result.push_back({{"type", type}, {"version", contract->version}, {"owner", contract->owner}, {"inputs", inputs}, {"outputs", outputs}, {"parameters", parameters},
                 {"capabilities", contract->required_capabilities}, {"tags", contract->tags}, {"external", contract->external}, {"terminal", contract->terminal},
                 {"side_effect", contract->side_effect}, {"failure_policy", contract->failure_policy}, {"retained_external_reads", contract->retained_external_reads}, {"can_instantiate", bool(contract->create)}});
+            result.back()["max_instances"] = contract->max_instances;
+            result.back()["native_key"] = contract->native_key ? Json(*contract->native_key) : Json();
             result.back()["metrics"] = Json::array();
             for (const auto &metric : contract->metrics) result.back()["metrics"].push_back({{"id", metric.id}, {"unit", metric.unit}, {"aggregation", metric.aggregation}, {"producer", metric.producer}});
         }

@@ -36,6 +36,13 @@ namespace kpengine::render
         }
     };
 
+    struct RenderGraphPortAlias
+    {
+        RenderFrameResourceRole role;
+        RenderGraphAccess access;
+        RenderGraphResourceHandle handle;
+    };
+
     class RenderGraphPassContext
     {
     public:
@@ -46,6 +53,15 @@ namespace kpengine::render
                                const GraphObservationPass *definition = nullptr) noexcept
             : pass_(pass), bindings_(bindings), recorder_(recorder),
               observation_(observation), definition_(definition) {}
+
+        // Native adapters translate legacy semantic arguments to resolved ports.
+        RenderGraphPassContext(const RenderGraphPassContext &parent,
+                               std::span<const RenderGraphPortAlias> aliases) noexcept
+            : pass_(parent.pass_), bindings_(parent.bindings_), recorder_(parent.recorder_),
+              observation_(parent.observation_), definition_(parent.definition_),
+              aliases_(aliases), violation_sink_(parent.violation_sink_) {}
+        RenderGraphPassContext(const RenderGraphPassContext &) = delete;
+        RenderGraphPassContext &operator=(const RenderGraphPassContext &) = delete;
 
         const CompiledRenderGraph::Pass &GetPass() const noexcept { return pass_; }
         graphics::CommandRecorder &GetRecorder() const noexcept { return recorder_; }
@@ -68,8 +84,8 @@ namespace kpengine::render
             GraphAccelerationStructureHandle handle,
             RenderGraphAccess access = RenderGraphAccess::Read) const;
         bool RecordMetric(std::string_view id, double value) const;
-        bool IsClean() const noexcept { return violation_.empty(); }
-        const std::string &GetViolation() const noexcept { return violation_; }
+        bool IsClean() const noexcept { return violation_sink_->empty(); }
+        const std::string &GetViolation() const noexcept { return *violation_sink_; }
 
     private:
         bool Declares(const RenderFrameGraphResourceHandle &handle,
@@ -80,6 +96,8 @@ namespace kpengine::render
         GraphPassObservation *observation_ = nullptr;
         const GraphObservationPass *definition_ = nullptr;
         mutable std::string violation_;
+        std::span<const RenderGraphPortAlias> aliases_;
+        std::string *violation_sink_ = &violation_;
     };
 
     // Owns the active graph cursor for exactly one frame. The renderer supplies

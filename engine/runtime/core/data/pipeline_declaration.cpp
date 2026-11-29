@@ -95,12 +95,18 @@ namespace kpengine::data
             return result;
         }
 
-        PipelineInputDeclaration Input(const Json &value, const std::string &at)
+        PipelineInputDeclaration Input(const Json &value, const std::string &at, size_t depth = 0)
         {
+            if (depth > 8) Fail(at, "reference fallback depth exceeds eight", "capacity");
             if (value.is_string()) return {Text(value, at), {}, at};
-            Object(value, at, {"source", "fallback"});
+            Object(value, at, {"source", "fallback", "when"});
             PipelineInputDeclaration result{Text(Required(value, "source", at), Field(at, "source")), {}, at};
-            if (value.contains("fallback")) result.fallback = Text(value.at("fallback"), Field(at, "fallback"));
+            if (value.contains("fallback"))
+            {
+                if (value.at("fallback").is_string()) result.fallback = Text(value.at("fallback"), Field(at, "fallback"));
+                else result.fallback_input = std::make_shared<const PipelineInputDeclaration>(Input(value.at("fallback"), Field(at, "fallback"), depth + 1));
+            }
+            if (value.contains("when")) result.when = Predicate(value.at("when"), Field(at, "when"));
             return result;
         }
 
@@ -218,10 +224,14 @@ namespace kpengine::data
                             Object(entry, field, {"resource", "predecessor", "load"});
                             PipelineOutputDeclaration output; output.pointer = field;
                             output.resource = Text(Required(entry, "resource", field), Field(field, "resource"));
-                            if (entry.contains("predecessor")) output.predecessor = Text(entry.at("predecessor"), Field(field, "predecessor"));
+                            if (entry.contains("predecessor"))
+                            {
+                                if (entry.at("predecessor").is_string()) output.predecessor = Text(entry.at("predecessor"), Field(field, "predecessor"));
+                                else output.predecessor_input = Input(entry.at("predecessor"), Field(field, "predecessor"));
+                            }
                             if (entry.contains("load")) output.load = Text(entry.at("load"), Field(field, "load"));
-                            if (output.load != "load" && output.load != "clear") Fail(Field(field, "load"), "supported load operations are clear and load");
-                            if (output.load == "load" && !output.predecessor) Fail(Field(field, "predecessor"), "preserving write requires an explicit predecessor");
+                            if (output.load != "load" && output.load != "clear" && output.load != "native") Fail(Field(field, "load"), "supported load operations are clear, load and native");
+                            if (output.load == "load" && !output.predecessor && !output.predecessor_input) Fail(Field(field, "predecessor"), "preserving write requires an explicit predecessor");
                             pass.outputs.emplace(name, std::move(output));
                         }
                         else
@@ -242,7 +252,20 @@ namespace kpengine::data
                     const auto &dependencies = value.at("depends_on");
                     if (!dependencies.is_array() || dependencies.size() > 256) Fail(Field(at, "depends_on"), "expected bounded dependency array");
                     for (size_t j = 0; j < dependencies.size(); ++j)
-                    { const auto field = Field(at, "depends_on") + "/" + std::to_string(j); auto name = Text(dependencies[j], field); Name(name, field); pass.depends_on.push_back(std::move(name)); }
+                    {
+                        const auto field = Field(at, "depends_on") + "/" + std::to_string(j);
+                        if (dependencies[j].is_string())
+                        { auto name = Text(dependencies[j], field); Name(name, field); pass.depends_on.push_back(std::move(name)); }
+                        else
+                        {
+                            Object(dependencies[j], field, {"pass", "when"});
+                            PipelinePassDependency dependency; dependency.pointer = field;
+                            dependency.pass = Text(Required(dependencies[j], "pass", field), Field(field, "pass"));
+                            Name(dependency.pass, Field(field, "pass"));
+                            dependency.when = Predicate(Required(dependencies[j], "when", field), Field(field, "when"));
+                            pass.conditional_dependencies.push_back(std::move(dependency));
+                        }
+                    }
                 }
                 document->passes.push_back(std::move(pass));
             }

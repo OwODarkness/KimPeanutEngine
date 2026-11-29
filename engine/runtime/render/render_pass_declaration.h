@@ -2,6 +2,10 @@
 #define KPENGINE_RUNTIME_RENDER_RENDER_PASS_DECLARATION_H
 
 #include <array>
+#include <functional>
+#include <memory>
+#include <string_view>
+#include "data/pipeline_declaration.h"
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -13,25 +17,6 @@
 
 namespace kpengine::render
 {
-    enum class RenderPassResource : uint8_t
-    {
-        SceneColor,
-        SceneHdr,
-        GBuffer,
-        DirectionalShadow,
-        SpotShadow,
-        PointShadow,
-        CaptureOutput,
-        DebugViewOutput,
-        PathTraceHistory,
-        PathTraceGuide,
-        ScreenSpaceAoRaw,
-        ScreenSpaceAoFiltered,
-        TemporalAaHistoryRead,
-        TemporalAaOutput,
-        Count,
-    };
-
     // Render-owned meaning for a physical frame resource. These roles are
     // attached while the graph is authored; execution never discovers them by
     // comparing resource names.
@@ -66,22 +51,20 @@ namespace kpengine::render
     {
         RenderFrameResourceRole role = RenderFrameResourceRole::SceneColor;
         RenderFrameGraphResourceHandle handle;
+        uint64_t transient_key = 0;
     };
+
+    struct CompiledPipeline;
 
     struct CompiledRenderFramePlan
     {
         RenderGraphCompileResult compilation;
+        std::shared_ptr<CompiledPipeline> pipeline;
         // Includes each graph-sanctioned version used by an enabled pass, plus
         // the initial imported handle for roles supplied by a frame owner.
         std::vector<RenderFrameResourceImport> resources;
 
         bool Succeeded() const noexcept { return compilation.Succeeded(); }
-    };
-
-    enum class RenderPassAccess : uint8_t
-    {
-        Read,
-        Write,
     };
 
     enum class FixedRenderPassId : uint8_t
@@ -104,56 +87,6 @@ namespace kpengine::render
         RayTracingBlasBuild,
         RayTracingTlasBuild,
         Count,
-    };
-
-    enum class RenderPassExecutionOwner : uint8_t
-    {
-        Renderer,
-        External,
-    };
-
-    enum class RenderPassCondition : uint8_t
-    {
-        Always,
-        DiagnosticCaptureRequested,
-        DebugViewRequested,
-        ExternalRequest,
-        RayTracingBuildRequested,
-        RayTracingPathTrace,
-        RasterDiagnostic,
-        RasterFrame,
-        ScreenSpaceAoEnabled,
-        ScreenSpaceAoDiagnosticRequested,
-        TemporalAaEnabled,
-        TemporalAaDisabled,
-        HeightFogEnabled,
-    };
-
-    struct RenderPassResourceUse
-    {
-        RenderPassResource resource = RenderPassResource::SceneColor;
-        RenderPassAccess access = RenderPassAccess::Read;
-        // The portable state the pass requires. Declared with the graph's own
-        // usage vocabulary rather than a mirrored enum, so there is one encoding
-        // of it in the module.
-        RenderGraphUsage usage = RenderGraphUsage::Undefined;
-        // Which attachments of a composite target the pass touches. The G-buffer
-        // has multiple colour attachments plus depth and consumers read a
-        // subset, so a whole-target claim would both schedule transitions that
-        // are not needed and describe reads that do not happen.
-        RenderGraphAttachmentScope scope{};
-        RenderPassCondition condition = RenderPassCondition::Always;
-        RenderGraphAttachmentOp attachment_op = RenderGraphAttachmentOp::None;
-    };
-
-    struct FixedRenderPassEntry
-    {
-        FixedRenderPassId id = FixedRenderPassId::DirectionalShadow;
-        std::string name;
-        std::vector<RenderPassResourceUse> resources;
-        RenderPassExecutionOwner owner = RenderPassExecutionOwner::Renderer;
-        RenderPassCondition condition = RenderPassCondition::Always;
-        bool terminal = false;
     };
 
     // The frame-start condition set. It is resolved once, before any pass runs,
@@ -202,26 +135,20 @@ namespace kpengine::render
         return conditions;
     }
 
-    // Caller-owned keys for resources the graph plans but does not own. The
-    // graph never interprets them; the renderer maps a key to the description
-    // its provider needs.
-    enum class RenderFrameTransient : uint64_t
-    {
-        SceneHdr = 1,
-        ScreenSpaceAoRaw = 2,
-        ScreenSpaceAoFiltered = 3,
-    };
+    struct CompiledPipeline;
+    class NativePipelinePassCatalog;
+    struct PipelineCompileEnvironment;
+    struct PipelineInstanceBindings;
+    class RenderGraphPassContext;
+    using RenderFramePassFactory = std::function<std::function<bool(const RenderGraphPassContext &)>(
+        FixedRenderPassId, const PipelineInstanceBindings &, std::string &)>;
 
-    // The one authored raster declaration. The compiled plan is derived from it
-    // and is the only authority for pass order and resource flow.
-    const std::vector<FixedRenderPassEntry> &GetRenderFramePassEntries();
-
-    // Declares the authored passes into a compiled graph for these conditions.
-    // A disabled optional pass is culled, so its key is absent from the plan.
-    CompiledRenderFramePlan CompileRenderFramePlan(RenderFrameConditions conditions);
-
-    // Compatibility adapter for callers that only need the graph result.
-    RenderGraphCompileResult CompileRenderFrameGraph(RenderFrameConditions conditions);
+    NativePipelinePassCatalog CreateRenderFramePassCatalog(const RenderFramePassFactory &factory = {});
+    PipelineCompileEnvironment CreateRenderFrameEnvironment(RenderFrameConditions conditions);
+    CompiledRenderFramePlan CompileRenderFramePlan(
+        std::shared_ptr<const data::PipelineArtifact> artifact,
+        const NativePipelinePassCatalog &catalog, const PipelineCompileEnvironment &environment);
+    std::optional<RenderFrameResourceRole> FindRenderFrameProviderRole(std::string_view provider);
 }
 
 #endif
