@@ -19,6 +19,7 @@ namespace kpengine::editor
         virtual const char *Name() const = 0;
         // Refresh from the source and return the formatted value for this frame.
         virtual std::string Sample() = 0;
+        virtual float ValueWidthPx() const noexcept { return 84.0F; }
 
         bool HasPlot() const { return history_capacity_ > 0; }
         const std::vector<float> &History() const { return history_; }
@@ -39,15 +40,18 @@ namespace kpengine::editor
         using PlotSampler = std::function<float()>;
 
         EditorFuncMetric(const char *name, ValueSampler value_sampler,
-                         PlotSampler plot_sampler = {}, size_t history_capacity = 0);
+                         PlotSampler plot_sampler = {}, size_t history_capacity = 0,
+                         float value_width_px = 84.0F);
 
         const char *Name() const override;
         std::string Sample() override;
+        float ValueWidthPx() const noexcept override { return value_width_px_; }
 
     private:
         std::string name_;
         ValueSampler value_sampler_;
         PlotSampler plot_sampler_;
+        float value_width_px_;
     };
 }
 

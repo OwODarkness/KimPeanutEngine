@@ -1075,7 +1075,8 @@ namespace kpengine::render
                                                   prepared_assets_->GetPreparedShaderCount())
                                             : 0U;
         metrics.triangle_count = deferred_renderer_ ? deferred_renderer_->GetTriangleCount() : 0U;
-        metrics.gpu_usage_percent = backend_ ? backend_->GetGpuUsagePercent() : std::nullopt;
+        metrics.gpu_stats = backend_ ? backend_->GetGpuStats() : GpuStats{};
+        metrics.gpu_usage_percent = metrics.gpu_stats.usage_percent;
         metrics.profile = profile_;
         if (lifecycle_state_ == RenderSystemLifecycleState::FrameActive &&
             profile_frame_start_ != std::chrono::steady_clock::time_point{})
@@ -1103,7 +1104,8 @@ namespace kpengine::render
                                                    prepared_assets_->GetPreparedShaderCount())
                                              : 0U;
         metrics->triangle_count = deferred_renderer_ ? deferred_renderer_->GetTriangleCount() : 0U;
-        metrics->gpu_usage_percent = backend_ ? backend_->GetGpuUsagePercent() : std::nullopt;
+        metrics->gpu_stats = backend_ ? backend_->GetGpuStats() : GpuStats{};
+        metrics->gpu_usage_percent = metrics->gpu_stats.usage_percent;
         metrics->profile = profile_;
         std::shared_ptr<const RenderSystemMetrics> published = std::move(metrics);
         published_metrics_.store(std::move(published), std::memory_order_release);

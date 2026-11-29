@@ -24,6 +24,7 @@
 #include "render_target_readback.h"
 #include "sampler.h"
 #include "texture.h"
+#include "platform/gpu_stats_sampler.h"
 
 namespace kpengine::graphics
 {
@@ -228,9 +229,9 @@ namespace kpengine::graphics
         {
             return TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM;
         }
-        // Optional backend telemetry. A value is a percentage in [0, 100];
-        // nullopt means that this backend cannot provide GPU utilization.
-        virtual std::optional<float> GetGpuUsagePercent() const { return std::nullopt; }
+        // Current process: busiest engine utilization and OS local memory usage/budget.
+        virtual GpuStats GetGpuStats() const { return gpu_stats_sampler_ ? gpu_stats_sampler_->Sample() : GpuStats{}; }
+        virtual std::optional<float> GetGpuUsagePercent() const { return GetGpuStats().usage_percent; }
         // Call only at a render-system ownership boundary before replacing GPU
         // resources shared by previously submitted frames.
         virtual void WaitIdle() = 0;
@@ -289,6 +290,8 @@ namespace kpengine::graphics
         RenderBackend &operator=(const RenderBackend &) = delete;
 
     protected:
+        void InitializeGpuTelemetry();
+        std::unique_ptr<GpuStatsSampler> gpu_stats_sampler_;
         int width_ = 0;
         int height_ = 0;
         GraphicsCapabilities capabilities_{};

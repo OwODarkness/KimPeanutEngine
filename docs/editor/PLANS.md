@@ -31,6 +31,14 @@ Existing behavior, build targets, threading, and known boundary debt are in
 [editor_module.md](editor_module.md). The current acceptance ledger is
 [TODO.md](TODO.md); working rules are in [AGENTS.md](AGENTS.md).
 
+The footer consumes completed Render snapshots for GPU time and hardware
+readouts. Platform owns cached process GPU utilization/local memory sampling;
+Graphics owns the sampler lifetime and Render publishes its copied values to
+Editor and command consumers. GPU time follows the graph-native observation,
+including newly registered instances. Editor reserves metric/table cells before
+sampling text, with separate sparkline cells and a compact two-row layout.
+See the [footer telemetry evidence](../../.spec/journal/2026-11-29-footer-gpu-telemetry.md).
+
 ## Stage designs
 
 | Stage | Design boundary |

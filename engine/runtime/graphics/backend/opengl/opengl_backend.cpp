@@ -57,6 +57,7 @@ namespace kpengine::graphics
 
     void OpenglBackend::Initialize(WindowHandle native_window)
     {
+        InitializeGpuTelemetry();
         editor_presentation_bridge_.BindBackend(*this);
         FinalizeGpuProfilePassConfiguration();
         if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))

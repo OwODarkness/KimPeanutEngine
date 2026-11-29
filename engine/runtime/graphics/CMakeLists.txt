@@ -7,6 +7,7 @@ set(GRAPHICS_COMMON_SOURCES
     backend/common/buffer_types.cpp
     backend/common/bindless_texture.cpp
     backend/common/render_backend.cpp
+    backend/common/gpu_telemetry.cpp
     backend/common/render_target_validation.cpp
     backend/common/pipeline_validation.cpp
     backend/common/texture_manager.cpp
@@ -75,7 +76,7 @@ target_include_directories(Graphics
 
 target_link_libraries(Graphics
     PUBLIC Core
-    PRIVATE Data Asset KP::Glfw KP::Glad KP::Vulkan
+    PRIVATE Data Asset Platform KP::Glfw KP::Glad KP::Vulkan
 )
 
 target_compile_definitions(Graphics PRIVATE

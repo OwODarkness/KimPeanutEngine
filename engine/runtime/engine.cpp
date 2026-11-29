@@ -436,7 +436,8 @@ namespace kpengine
                              frame.frame_pacing_ms, frame.game_tick_work_ms,
                              frame.game_tick_pacing_ms},
                             metrics.triangle_count,
-                            metrics.gpu_usage_percent};
+                            metrics.gpu_usage_percent,
+                            metrics.gpu_stats};
                     });
                 if (!registration.IsSuccess())
                 {

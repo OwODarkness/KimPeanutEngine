@@ -42,23 +42,14 @@ namespace kpengine::editor
             "GPU",
             [render_system]
             {
-                const auto profile = render_system->GetMetrics().profile;
-                double total = 0.0;
-                bool measured = false;
-                for (const auto &pass : profile.passes)
-                {
-                    if (pass.gpu_time_ms.has_value())
-                    {
-                        total += *pass.gpu_time_ms;
-                        measured = true;
-                    }
-                }
-                if (!measured)
+                const auto profile = render_system->GetPublishedMetrics().profile;
+                const auto total = profile.graph ? render::SumGraphGpuTimes(*profile.graph) : std::nullopt;
+                if (!total)
                 {
                     return std::string{"N/A"};
                 }
                 char value[32]{};
-                std::snprintf(value, sizeof(value), "%.2f ms", total);
+                std::snprintf(value, sizeof(value), "%.2f ms", *total);
                 return std::string{value};
             }));
         metrics.push_back(std::make_unique<EditorFuncMetric>(
@@ -80,7 +71,7 @@ namespace kpengine::editor
             "GPU use",
             [render_system]
             {
-                const auto usage = render_system->GetMetrics().gpu_usage_percent;
+                const auto usage = render_system->GetPublishedMetrics().gpu_usage_percent;
                 if (!usage.has_value())
                 {
                     return std::string{"N/A"};
@@ -88,7 +79,17 @@ namespace kpengine::editor
                 char value[24]{};
                 std::snprintf(value, sizeof(value), "%.0f%%", *usage);
                 return std::string{value};
-            }));
+            }, EditorFuncMetric::PlotSampler{}, 0, 48.0F));
+        metrics.push_back(std::make_unique<EditorFuncMetric>(
+            "VRAM",
+            [render_system]
+            {
+                const auto memory = render_system->GetPublishedMetrics().gpu_stats.local_usage_bytes;
+                if (!memory) return std::string{"N/A"};
+                char value[32]{};
+                std::snprintf(value, sizeof(value), "%.0f MiB", static_cast<double>(*memory) / (1024.0 * 1024.0));
+                return std::string{value};
+            }, EditorFuncMetric::PlotSampler{}, 0, 92.0F));
         metrics.push_back(std::make_unique<EditorMemoryMetric>(
             [memory_sampler]() -> EditorMemoryMetric::Stats
             {

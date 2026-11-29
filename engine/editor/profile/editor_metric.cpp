@@ -20,11 +20,11 @@ namespace kpengine::editor
     }
 
     EditorFuncMetric::EditorFuncMetric(const char *name, ValueSampler value_sampler,
-                                       PlotSampler plot_sampler, size_t history_capacity)
+                                       PlotSampler plot_sampler, size_t history_capacity, float value_width_px)
         : EditorMetric(history_capacity),
           name_(name),
           value_sampler_(std::move(value_sampler)),
-          plot_sampler_(std::move(plot_sampler))
+          plot_sampler_(std::move(plot_sampler)), value_width_px_(value_width_px)
     {
     }
 

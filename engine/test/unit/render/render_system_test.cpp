@@ -851,6 +851,27 @@ TEST(RenderSystemLifecycleTest, RejectsInvalidStateAndMakesShutdownIdempotent)
     EXPECT_EQ(system.GetLifecycleState(), render::RenderSystemLifecycleState::ShutDown);
 }
 
+TEST(RenderSystemLifecycleTest, PublishesCachedProcessGpuStatsAndClearsUnavailableValues)
+{
+    auto probe = std::make_shared<BackendProbe>();
+    probe->gpu_stats = {25.5F, uint64_t{512} * 1024 * 1024, uint64_t{8} * 1024 * 1024 * 1024, 9};
+    InitFixtures fixtures;
+    render::RenderSystem system;
+    ASSERT_TRUE(system.InitializePresentation(fixtures.Info(
+        [probe](GraphicsAPIType) { return std::make_unique<FakeBackend>(probe); })));
+    ASSERT_TRUE(system.BeginFrame(1.0F / 60.0F)); ASSERT_TRUE(system.EndFrame());
+    system.RecordPresentationTime(0.0);
+    const auto metrics = system.GetPublishedMetrics();
+    EXPECT_EQ(metrics.gpu_usage_percent, 25.5F);
+    EXPECT_EQ(metrics.gpu_stats.local_usage_bytes, uint64_t{512} * 1024 * 1024);
+    EXPECT_EQ(metrics.gpu_stats.sample_sequence, 9);
+    probe->gpu_stats = {};
+    ASSERT_TRUE(system.BeginFrame(1.0F / 60.0F)); ASSERT_TRUE(system.EndFrame());
+    system.RecordPresentationTime(0.0);
+    EXPECT_FALSE(system.GetPublishedMetrics().gpu_usage_percent.has_value());
+    EXPECT_FALSE(system.GetPublishedMetrics().gpu_stats.local_usage_bytes.has_value());
+}
+
 TEST(RenderSystemLifecycleTest, SeparatesPresentationInitializationFromScenePromotion)
 {
     auto probe = std::make_shared<BackendProbe>();

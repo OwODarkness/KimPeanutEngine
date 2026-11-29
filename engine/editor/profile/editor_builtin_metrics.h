@@ -15,6 +15,7 @@ namespace kpengine::editor
 
         const char *Name() const override;
         std::string Sample() override;
+        float ValueWidthPx() const noexcept override { return 56.0F; }
 
     private:
         std::function<int()> fps_sampler_;
@@ -48,6 +49,7 @@ namespace kpengine::editor
 
         const char *Name() const override;
         std::string Sample() override;
+        float ValueWidthPx() const noexcept override { return 184.0F; }
 
     private:
         std::function<Stats()> stats_sampler_;

@@ -9,6 +9,7 @@
 
 #include "command/command_registry.h"
 #include "render/render_profile.h"
+#include "platform/gpu_stats_sampler.h"
 
 namespace kpengine::runtime
 {
@@ -28,6 +29,7 @@ namespace kpengine::runtime
         PerformanceStatsFrameMetrics frame_loop;
         uint64_t triangle_count = 0;
         std::optional<float> gpu_usage_percent;
+        GpuStats gpu_stats;
     };
 
     using PerformanceStatsSnapshotProvider = std::function<PerformanceStatsSnapshot()>;

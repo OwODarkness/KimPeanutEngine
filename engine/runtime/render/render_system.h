@@ -31,6 +31,7 @@
 #include "render_profile.h"
 #include "path_trace_probe_mode.h"
 #include "path_trace_settings.h"
+#include "platform/gpu_stats_sampler.h"
 
 namespace kpengine::graphics
 {
@@ -232,6 +233,7 @@ namespace kpengine::render
             uint64_t triangle_count = 0;
             std::optional<float> gpu_usage_percent;
             RenderProfileSnapshot profile;
+            GpuStats gpu_stats;
         };
         RenderSystemMetrics GetMetrics() const;
         // Returns the last fully completed frame without racing the render thread.

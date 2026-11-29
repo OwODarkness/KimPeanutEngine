@@ -357,6 +357,10 @@ namespace kpengine::runtime
             data["viewport_height"] = static_cast<uint64_t>(profile.viewport_height);
             data["present_mode"] = profile.present_mode;
             data["triangles"] = snapshot.triangle_count;
+            data["gpu_usage_scope"] = std::string{"process_busiest_engine"};
+            AddOptional(data, "gpu_local_memory_usage_bytes", snapshot.gpu_stats.local_usage_bytes);
+            AddOptional(data, "gpu_local_memory_budget_bytes", snapshot.gpu_stats.local_budget_bytes);
+            data["gpu_telemetry_sample"] = snapshot.gpu_stats.sample_sequence;
             if (snapshot.gpu_usage_percent.has_value())
             {
                 data["gpu_usage_percent"] = static_cast<double>(*snapshot.gpu_usage_percent);

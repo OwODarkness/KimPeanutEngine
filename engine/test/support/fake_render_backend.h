@@ -38,6 +38,7 @@ namespace kpengine::test
 
     struct BackendProbe
     {
+        GpuStats gpu_stats;
         bool fail_initialize = false;
         bool fail_submission = false;
         bool fail_pipeline_creation = false;
@@ -490,6 +491,7 @@ namespace kpengine::test
         }
 
         uint32_t GetCurrentFrameIndex() const override { return 0; }
+        GpuStats GetGpuStats() const override { return probe_->gpu_stats; }
         uint32_t GetFramesInFlight() const override { return 1; }
         size_t GetUniformBufferAlignment() const override { return 16; }
         graphics::Extent2D GetRenderExtent() const override { return probe_->render_extent; }

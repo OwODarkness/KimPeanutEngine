@@ -49,6 +49,7 @@ namespace kpengine::graphics
 
     void VulkanBackend::Initialize(WindowHandle native_window)
     {
+        InitializeGpuTelemetry();
         FinalizeGpuProfilePassConfiguration();
         profile_frames_.resize(VulkanFrameContext::MAX_FRAMES_IN_FLIGHT);
         // The native window (WindowHandle = void*) is cast back to GLFW here — the

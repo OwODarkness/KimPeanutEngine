@@ -50,6 +50,27 @@ namespace kpengine::runtime
         }
     }
 
+    TEST(PerformanceStatsCommandProviderTest, ReportsProcessGpuMemoryAndKeepsMissingValuesNull)
+    {
+        PerformanceStatsSnapshot snapshot;
+        snapshot.profile.frame_number = 1;
+        snapshot.gpu_usage_percent = 37.5F;
+        snapshot.gpu_stats = {37.5F, uint64_t{768} * 1024 * 1024, uint64_t{4} * 1024 * 1024 * 1024, 7};
+        command::CommandRegistry registry;
+        const auto registration = RegisterPerformanceStatsCommands(registry, [&snapshot] { return snapshot; });
+        ASSERT_TRUE(registration.IsSuccess());
+        auto result = registry.Execute({"stats.gpu", {}}, {command::CommandOrigin::Test, command::CommandThread::Game});
+        ASSERT_TRUE(result.IsSuccess());
+        EXPECT_EQ(std::get<uint64_t>(result.data.at("gpu_local_memory_usage_bytes")), uint64_t{768} * 1024 * 1024);
+        EXPECT_EQ(std::get<std::string>(result.data.at("gpu_usage_scope")), "process_busiest_engine");
+        EXPECT_EQ(std::get<uint64_t>(result.data.at("gpu_telemetry_sample")), 7);
+        snapshot.gpu_stats = {}; snapshot.gpu_usage_percent.reset();
+        result = registry.Execute({"stats.gpu", {}}, {command::CommandOrigin::Test, command::CommandThread::Game});
+        ASSERT_TRUE(result.IsSuccess());
+        EXPECT_TRUE(std::holds_alternative<std::monostate>(result.data.at("gpu_local_memory_usage_bytes")));
+        EXPECT_TRUE(std::holds_alternative<std::monostate>(result.data.at("gpu_usage_percent")));
+    }
+
     TEST(PerformanceStatsCommandProviderTest, RegistersThreeCommandsAndSupportsJsonFlag)
     {
         PerformanceStatsSnapshot expected{};

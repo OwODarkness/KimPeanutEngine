@@ -288,7 +288,9 @@ namespace kpengine::render::editor
             Row(ui, "GPU total p50 / p95",
                 Milliseconds(profile.summary.gpu_total_p50_ms) + " / " +
                     Milliseconds(profile.summary.gpu_total_p95_ms));
-            Row(ui, "GPU utilization", Percent(metrics.gpu_usage_percent));
+            Row(ui, "Process GPU utilization", Percent(metrics.gpu_usage_percent));
+            Row(ui, "Process VRAM / OS budget", metrics.gpu_stats.local_usage_bytes && metrics.gpu_stats.local_budget_bytes
+                ? Bytes(*metrics.gpu_stats.local_usage_bytes) + " / " + Bytes(*metrics.gpu_stats.local_budget_bytes) : "N/A");
             Row(ui, "Viewport", std::to_string(profile.viewport_width) + " x " +
                                    std::to_string(profile.viewport_height));
             Row(ui, "Draw calls / triangles", std::to_string(profile.draw_calls) + " / " +

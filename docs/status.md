@@ -1,5 +1,13 @@
 # Project Status
 
+- **Footer GPU telemetry/layout (2026-11-29; scoped correctness verified)** —
+  Process GPU utilization and local memory now flow from a cached Platform
+  sampler through Graphics/Render to the footer, inspector and stats. GPU time
+  reads the completed graph snapshot; reserved cells prevent changing values
+  from moving labels or overlapping sparklines. Native geometry tests and visible
+  Vulkan/OpenGL checks passed. These follow-up fixes are separate from RG3.6
+  commit 983c923. → [evidence](../.spec/journal/2026-11-29-footer-gpu-telemetry.md)
+
 - **Render graph RG3.6 (2026-11-29; CPU workflow verified)** — Offline component
   discovery/consumer indexing, impact metadata, exact-input caching, immutable
   overlays and bounded background graph checks share one CLI/native-command/MCP
