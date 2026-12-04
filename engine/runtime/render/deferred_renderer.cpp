@@ -821,8 +821,8 @@ namespace kpengine::render
             resolved_shadows.push_back({shadow.job.source_light, shadow.shadow,
                                         shadow.job.kind, shadow.job.binding_slot});
         }
-        deferred_lighting_pass_.SetFrameLightingBinding(active_frame_context_->CreateLightingBinding(
-            BuildLightGpuFrameData(*active_lights_, resolved_shadows)));
+        deferred_lighting_pass_.SetFrameLightingRecords(
+            BuildLightGpuRecords(*active_lights_, resolved_shadows, kClusterMaxLights));
         return RecordDeferredLightingPass();
     }
 
@@ -1443,7 +1443,7 @@ namespace kpengine::render
     bool DeferredRenderer::RecordDeferredLightingPass()
     {
         if (!active_frame_context_ || !active_pass_context_ ||
-            !deferred_lighting_pass_.FrameLighting().IsValid() || backend_ == nullptr)
+            backend_ == nullptr)
             return false;
         RenderTarget *const hdr_target = ResolveFrameTexture(
             RenderFrameResourceRole::SceneHdr, RenderGraphAccess::Write);
@@ -1485,10 +1485,28 @@ namespace kpengine::render
             shadow_pass_.PointFrame() ? &*shadow_pass_.PointFrame() : nullptr,
             shadow_pass_.PointRecorded(), shadow_pass_.DirectionalSampler(),
             shadow_pass_.SpotSampler(), shadow_pass_.PointSampler(), scene_tlas,
-            ray_query_requested};
+            ray_query_requested,
+            {std::get<bool>(active_instance_->parameters.at("clustered_lighting")),
+             static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_tile_size"))),
+             static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_depth_slices"))),
+             static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_max_lights"))),
+             static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_index_budget")))}};
         const DeferredLightingRecordResult result = deferred_lighting_pass_.RecordLighting(
             *active_frame_context_, scene_camera_, inputs,
             fullscreen_pass_resources_, active_pass_context_->GetRecorder());
+        active_pass_context_->RecordMetric("clustered_lighting", result.clustered);
+        active_pass_context_->RecordMetric("admitted_lights", result.admitted_lights);
+        active_pass_context_->RecordMetric("light_admission_omitted", static_cast<double>(active_lights_->size() - result.admitted_lights));
+        active_pass_context_->RecordMetric("cluster_count", result.cluster_count);
+        active_pass_context_->RecordMetric("cluster_overflow", result.overflowed_clusters);
+        active_pass_context_->RecordMetric("cluster_max_list", result.max_list);
+        active_pass_context_->RecordMetric("cluster_mean_list", result.mean_list);
+        active_pass_context_->RecordMetric("cluster_p95_list", result.p95_list);
+        active_pass_context_->RecordMetric("cluster_assignment_reused", result.assignment_reused);
+        active_pass_context_->RecordMetric("cluster_storage_fallback", result.storage_fallback);
+        active_pass_context_->RecordMetric("cluster_storage_bytes", static_cast<double>(result.storage_bytes));
+        active_pass_context_->RecordMetric("cluster_assignment_cpu_ms", result.assignment_cpu_ms);
+        active_pass_context_->RecordMetric("cluster_upload_cpu_ms", result.upload_cpu_ms);
         profile_.ray_query_shadows_active = result.ray_query_shadows_active;
         AddProfileDraws(result.draw_calls, result.sections);
         return result.succeeded;

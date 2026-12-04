@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "api.h"
+#include "buffer_types.h"
 
 namespace kpengine::graphics
 {
@@ -29,6 +30,27 @@ namespace kpengine::graphics
         SamplerHandle sampler;
     };
 
+    // Read-only shader storage; writable storage retains its separate RT contract.
+    struct StorageBufferBinding
+    {
+        uint32_t set = 0;
+        uint32_t binding = 0;
+        BufferHandle buffer;
+        size_t offset = 0;
+        size_t range = 0;
+    };
+
+    inline bool ValidateStorageBufferBinding(const StorageBufferBinding &binding,
+                                            const BufferDesc &desc, size_t alignment,
+                                            size_t max_range) noexcept
+    {
+        return binding.buffer.IsValid() && desc.role == BufferRole::Storage &&
+               alignment != 0 && binding.offset % alignment == 0 &&
+               binding.range != 0 && binding.range <= max_range &&
+               binding.offset <= desc.capacity_bytes &&
+               binding.range <= desc.capacity_bytes - binding.offset;
+    }
+
     struct AccelerationStructureBinding
     {
         uint32_t set = 0;
@@ -37,7 +59,7 @@ namespace kpengine::graphics
     };
 
     using ResourceBinding = std::variant<UniformBufferBinding, SampledTextureBinding,
-                                         AccelerationStructureBinding>;
+                                         AccelerationStructureBinding, StorageBufferBinding>;
 
     struct ResourceBindingSetDesc
     {

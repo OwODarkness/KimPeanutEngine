@@ -25,6 +25,7 @@ render_capture_service.cpp
 light/light_source_registry.cpp
 light/light_world.cpp
 light/light_gpu_data.cpp
+light/clustered_lighting.cpp
 render_resource_resolver.cpp
 material/material_system.cpp
 material/material_asset_resolver.cpp

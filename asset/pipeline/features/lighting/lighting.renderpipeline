@@ -32,6 +32,36 @@
       "hdr": {
         "kind": "texture"
       }
+    },
+    "parameters": {
+      "clustered_lighting": {
+        "type": "boolean",
+        "default": true
+      },
+      "cluster_tile_size": {
+        "type": "integer",
+        "default": 64,
+        "minimum": 16,
+        "maximum": 256
+      },
+      "cluster_depth_slices": {
+        "type": "integer",
+        "default": 16,
+        "minimum": 1,
+        "maximum": 32
+      },
+      "cluster_max_lights": {
+        "type": "integer",
+        "default": 128,
+        "minimum": 0,
+        "maximum": 1024
+      },
+      "cluster_index_budget": {
+        "type": "integer",
+        "default": 1048576,
+        "minimum": 0,
+        "maximum": 1048576
+      }
     }
   },
   "passes": [
@@ -39,6 +69,23 @@
       "id": "deferred_lighting",
       "type": "render.deferred_lighting",
       "type_version": 1,
+      "parameters": {
+        "clustered_lighting": {
+          "parameter": "clustered_lighting"
+        },
+        "cluster_tile_size": {
+          "parameter": "cluster_tile_size"
+        },
+        "cluster_depth_slices": {
+          "parameter": "cluster_depth_slices"
+        },
+        "cluster_max_lights": {
+          "parameter": "cluster_max_lights"
+        },
+        "cluster_index_budget": {
+          "parameter": "cluster_index_budget"
+        }
+      },
       "when": {
         "not": {
           "feature": "path_trace"

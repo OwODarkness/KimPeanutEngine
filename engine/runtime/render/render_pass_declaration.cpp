@@ -104,6 +104,21 @@ namespace kpengine::render
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(2, true));
         c.outputs["ao"] = Texture(Role::ScreenSpaceAoFiltered, Usage::ColorAttachment); add(FixedRenderPassId::ScreenSpaceAoFilter, std::move(c));
         c = {}; c.type = "render.deferred_lighting"; c.owner = "Render/DeferredLightingPass";
+        c.parameters["clustered_lighting"] = {PipelineParameterContract::Kind::Boolean, data::PipelineParameter{true}};
+        c.parameters["cluster_tile_size"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{64}}, 16.0, 256.0};
+        c.parameters["cluster_depth_slices"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{16}}, 1.0, 32.0};
+        c.parameters["cluster_max_lights"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{128}}, 0.0, 1024.0};
+        c.parameters["cluster_index_budget"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{1048576}}, 0.0, 1048576.0};
+        for (auto &[name, parameter] : c.parameters)
+            parameter.impact = PipelineParameterContract::Impact::RecordingOnly;
+        for (const auto *metric : {"clustered_lighting", "admitted_lights", "light_admission_omitted",
+                                  "cluster_count", "cluster_overflow", "cluster_max_list",
+                                  "cluster_mean_list", "cluster_p95_list", "cluster_assignment_reused",
+                                  "cluster_storage_fallback"})
+            c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Sum, "ClusteredLighting"});
+        c.metrics.push_back({"cluster_storage_bytes", GraphMetricUnit::Bytes, GraphMetricAggregation::Sum, "ClusteredLighting"});
+        for (const auto *metric : {"cluster_assignment_cpu_ms", "cluster_upload_cpu_ms"})
+            c.metrics.push_back({metric, GraphMetricUnit::Milliseconds, GraphMetricAggregation::Sum, "ClusteredLighting"});
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(7, true));
         c.inputs["directional"] = Texture(Role::DirectionalShadow); c.inputs["spot"] = Texture(Role::SpotShadow); c.inputs["point"] = Texture(Role::PointShadow);
         c.inputs["ao"] = Texture(Role::ScreenSpaceAoFiltered); c.inputs["ao"].optional = true;

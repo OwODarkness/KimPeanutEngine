@@ -88,3 +88,13 @@ exhausted, and uses an ABI retaining previous transforms, identity and selection
   be explicit before graph transforms are automated.
 - Draw instancing and clustered lighting optimize different work granularities.
 - Performance claims require matched local experiments and correct fallbacks.
+
+## RG6 implementation follow-up (2026-12-04)
+
+Re-read the pinned Filament `Froxelizer.h` above. Its distinct prepare,
+light-assignment, CPU-readable records and GPU commit operations support a CPU
+oracle independently of compute. KimPeanut uses its own conservative view-cell
+AABBs, shared-corner/depth preparation and per-depth candidate filter. Render owns
+that algorithm/cache/ABI; existing frame and backend owners retain allocation and
+submission safety. No reference source, packed light limit or native type was
+imported. The measured workload and limitations live in the RG6 journal.

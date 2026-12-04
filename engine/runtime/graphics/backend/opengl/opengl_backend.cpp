@@ -89,6 +89,12 @@ namespace kpengine::graphics
     {
         GLint max_texture_units = 0;
         glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &max_texture_units);
+        GLint64 storage_limit = 0;
+        GLint storage_alignment = 1;
+        glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &storage_limit);
+        glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &storage_alignment);
+        capabilities_.max_readonly_storage_buffer_bytes = static_cast<uint64_t>(storage_limit);
+        capabilities_.storage_buffer_offset_alignment = static_cast<uint64_t>(storage_alignment);
         capabilities_.max_sampled_textures_per_shader_stage =
             max_texture_units > 0 ? static_cast<uint32_t>(max_texture_units) : 0;
 
@@ -485,8 +491,8 @@ namespace kpengine::graphics
 
         auto resource = std::make_unique<GeometryBufferResource>();
         resource->desc = desc;
-        const GLenum target = desc.role == BufferRole::Index ? GL_ELEMENT_ARRAY_BUFFER
-                                                               : GL_ARRAY_BUFFER;
+        const GLenum target = desc.role == BufferRole::Storage ? GL_SHADER_STORAGE_BUFFER
+            : desc.role == BufferRole::Index ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
         glGenBuffers(1, &resource->native);
         if (resource->native == 0)
         {
@@ -496,6 +502,16 @@ namespace kpengine::graphics
         const GLenum usage = desc.update_mode == BufferUpdateMode::PerFrame
                                  ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW;
         glBufferData(target, static_cast<GLsizeiptr>(desc.capacity_bytes), nullptr, usage);
+        if (desc.role == BufferRole::Storage)
+        {
+            GLint64 allocated_bytes = 0;
+            glGetNamedBufferParameteri64v(resource->native, GL_BUFFER_SIZE, &allocated_bytes);
+            if (allocated_bytes <= 0 || static_cast<uint64_t>(allocated_bytes) != desc.capacity_bytes)
+            {
+                glDeleteBuffers(1, &resource->native);
+                return {};
+            }
+        }
         if (!initial_data.empty())
         {
             glBufferSubData(target, 0, static_cast<GLsizeiptr>(initial_data.size()),
@@ -520,8 +536,8 @@ namespace kpengine::graphics
         {
             return false;
         }
-        const GLenum target = it->second->desc.role == BufferRole::Index
-                                  ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
+        const GLenum target = it->second->desc.role == BufferRole::Storage ? GL_SHADER_STORAGE_BUFFER
+            : it->second->desc.role == BufferRole::Index ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
         glBindBuffer(target, it->second->native);
         if (!data.empty())
         {
@@ -954,6 +970,21 @@ namespace kpengine::graphics
                     set->SetUniformBuffer(value.binding, value.buffer.id,
                                           value.offset, value.range,
                                           get_descriptor_type(value.binding));
+                }
+                else if constexpr (std::is_same_v<Binding, StorageBufferBinding>)
+                {
+                    const auto buffer_desc = GetGeometryBufferDesc(value.buffer);
+                    if (value.set != desc.set ||
+                        get_descriptor_type(value.binding) != DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER ||
+                        !buffer_desc || !ValidateStorageBufferBinding(value, *buffer_desc,
+                            capabilities_.storage_buffer_offset_alignment,
+                            capabilities_.max_readonly_storage_buffer_bytes))
+                    {
+                        valid = false;
+                        return;
+                    }
+                    set->SetUniformBuffer(value.binding, GetGeometryBuffer(value.buffer),
+                        value.offset, value.range, DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER);
                 }
                 else if constexpr (std::is_same_v<Binding, SampledTextureBinding>)
                 {

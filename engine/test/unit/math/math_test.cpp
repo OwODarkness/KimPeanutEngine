@@ -63,6 +63,21 @@ namespace
         EXPECT_FLOAT_EQ(projection[3][3], 1.0f);
     }
 
+    TEST(MathTest, NonSymmetricViewAndProjectionHaveTrueInverses)
+    {
+        const auto view = kpengine::Matrix4f::MakeCameraMatrix(
+            {2, 1, 4}, kpengine::Vector3f{0.3f, 0.1f, -1}.GetSafetyNormalize(), {0, 1, 0});
+        const auto projection = kpengine::Matrix4f::MakePerProjMatrix(1.0f, 1.5f, 0.1f, 80);
+        EXPECT_NEAR(view.Determinant(), 1.0f, 1e-5f);
+        for (const auto &matrix : {view, projection, projection * view})
+        {
+            const auto product = matrix * matrix.Inverse();
+            for (size_t row = 0; row < 4; ++row)
+                for (size_t col = 0; col < 4; ++col)
+                    EXPECT_NEAR(product[row][col], row == col ? 1.0f : 0.0f, 1e-4f);
+        }
+    }
+
     TEST(MathTest, MatrixInitializersRejectWrongShape)
     {
         EXPECT_THROW((kpengine::Matrix3f{1.0f, 2.0f}), std::invalid_argument);

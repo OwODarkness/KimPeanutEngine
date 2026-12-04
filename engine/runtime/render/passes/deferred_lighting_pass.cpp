@@ -12,6 +12,7 @@
 #include "render/render_world/scene_draw_list.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <vector>
@@ -78,7 +79,7 @@ namespace kpengine::render
                  ShaderStage::SHADER_STAGE_FRAGMENT},
                 {3, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
                  ShaderStage::SHADER_STAGE_FRAGMENT},
-                {4, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM,
+                {4, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER,
                  ShaderStage::SHADER_STAGE_FRAGMENT},
                 {5, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM,
                  ShaderStage::SHADER_STAGE_FRAGMENT},
@@ -138,7 +139,8 @@ namespace kpengine::render
         ray_query_pipeline_ = {};
         ray_query_shadows_supported_ = false;
         ray_query_shadow_path_active_ = false;
-        frame_lighting_binding_ = {};
+        frame_lighting_records_.clear();
+        clustered_lighting_ = {};
     }
 
     DeferredLightingRecordResult DeferredLightingPass::RecordGBuffer(
@@ -259,10 +261,45 @@ namespace kpengine::render
         }
         const graphics::PipelineHandle pipeline = ray_query_shadows
             ? ray_query_pipeline_ : pipeline_;
-        if (!inputs.frame_lighting.IsValid() || !pipeline.IsValid() ||
+        if (!pipeline.IsValid() ||
             !fullscreen_resources.Mesh().IsValid() ||
             !fullscreen_resources.LinearSampler().IsValid())
             return result;
+
+        const auto assignment_start = std::chrono::steady_clock::now();
+        const CameraData cluster_camera = camera.GetCameraData();
+        const auto extent = frame_context.GetRenderExtent();
+        const ClusterLightingView cluster_view{
+            cluster_camera.view.Transpose(),
+            cluster_camera.proj.Transpose(),
+            extent.width, extent.height, camera.GetNearPlane(), camera.GetFarPlane(),
+            camera.GetProjectionMode() == CameraProjectionMode::Orthographic};
+        const auto &clusters = clustered_lighting_.Prepare(inputs.lights, cluster_view, inputs.cluster_settings);
+        result.assignment_cpu_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - assignment_start).count();
+        result.assignment_reused = clustered_lighting_.Reused() ? 1u : 0u;
+        result.admitted_lights = clusters.header.identity[1];
+        result.clustered = clusters.header.identity[3];
+        result.cluster_count = clusters.header.grid[0] * clusters.header.grid[1] * clusters.header.grid[2];
+        result.overflowed_clusters = clusters.overflowed_clusters;
+        result.max_list = clusters.max_list;
+        result.mean_list = clusters.mean_list;
+        result.p95_list = clusters.p95_list;
+        const auto upload_start = std::chrono::steady_clock::now();
+        auto storage = frame_context.UploadReadOnlyStorage(clustered_lighting_.Payload(), 4);
+        if (!storage.buffer.IsValid() && result.clustered)
+        {
+            ClusterLightingData fallback;
+            fallback.header.identity[1] = result.admitted_lights;
+            const auto payload = fallback.Pack(inputs.lights);
+            storage = frame_context.UploadReadOnlyStorage(payload, 4);
+            result.storage_fallback = 1;
+            result.clustered = 0;
+        }
+        if (!storage.buffer.IsValid()) return result;
+        result.storage_bytes = storage.range;
+        result.upload_cpu_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - upload_start).count();
 
         DeferredLightingGpuData lighting_data{};
         const CameraData camera_data = camera.GetCameraData();
@@ -323,7 +360,7 @@ namespace kpengine::render
             graphics::SampledTextureBinding{0, 15,
                 inputs.screen_space_ao,
                 fullscreen_resources.LinearSampler()},
-            inputs.frame_lighting.GetResourceBinding(),
+            storage,
             graphics::UniformBufferBinding{0, 5, lighting_constants.buffer,
                 lighting_constants.offset, lighting_constants.range},
             graphics::UniformBufferBinding{0, 13, point_shadow_constants.buffer,

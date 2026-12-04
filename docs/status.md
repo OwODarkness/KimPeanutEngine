@@ -1,5 +1,14 @@
 # Project Status
 
+- **Render graph RG6 (2026-12-04; bounded CPU consumer verified)** — CPU clustered
+  local lighting, shared 1,024-light storage ABI and correct overflow/allocation
+  fallback work on Vulkan/OpenGL. The added Sponza fixture retains original
+  geometry/materials and adds 256 local lights. Both APIs match brute force;
+  optimized Vulkan Sponza-259 lighting GPU p50 is 2.264 -> 0.813 ms across three
+  paired windows. Moving-workload performance, normal-close and GPU-assignment
+  gates remain open. -> [plan](render/render_graph/.plan/RG6.md),
+  [evidence](../.spec/journal/2026-12-04-render-graph-rg6.md)
+
 - **Render graph RG5 (2026-12-03; bounded consumer verified)** — Automatic opaque
   G-buffer instancing uses explicit shader ABI, exact state admission, scalar
   reservation/fallback and graph metrics. Vulkan/OpenGL images match scalar

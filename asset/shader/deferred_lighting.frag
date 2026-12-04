@@ -6,7 +6,7 @@ layout(binding = 14) uniform accelerationStructureEXT scene_tlas;
 #endif
 
 const float PI = 3.14159265359;
-const uint LIGHT_ABI_VERSION = 1u;
+const uint LIGHT_ABI_VERSION = 2u;
 const uint LIGHT_TYPE_DIRECTIONAL = 0u;
 const uint LIGHT_TYPE_POINT = 1u;
 const uint LIGHT_TYPE_SPOT = 2u;
@@ -15,7 +15,7 @@ const uint SHADOW_KIND_SPOT_2D = 2u;
 const uint SHADOW_KIND_POINT_CUBE = 3u;
 const uint DIRECTIONAL_SHADOW_BINDING_SLOT = 0u;
 const uint SPOT_SHADOW_BINDING_SLOT = 1u;
-const uint MAX_FRAME_LIGHTS = 64u;
+const uint MAX_FRAME_LIGHTS = 1024u;
 
 layout(binding = 0) uniform sampler2D gbuffer_albedo;
 layout(binding = 1) uniform sampler2D gbuffer_normal;
@@ -46,10 +46,16 @@ struct LightGpuData
     uint reserved2;
 };
 
-layout(std140, binding = 4) uniform FrameLighting
+layout(std430, binding = 4) readonly buffer FrameLighting
 {
     uvec4 header;
+    uvec4 cluster_grid;
+    vec4 cluster_depth;
+    mat4 cluster_view;
+    mat4 cluster_view_projection;
+    uvec4 cluster_offsets;
     LightGpuData lights[MAX_FRAME_LIGHTS];
+    uint cluster_words[];
 } frame_lighting;
 
 layout(std140, binding = 5) uniform DeferredLightingConstants
@@ -355,6 +361,27 @@ float spot_cone_attenuation(vec3 spot_direction, vec3 surface_to_light,
     return attenuation * attenuation;
 }
 
+bool find_cluster_list(vec3 world_position, out uint offset, out uint count)
+{
+    if (frame_lighting.header.w == 0u) return false;
+    vec4 world = vec4(world_position, 1.0);
+    float depth = -(frame_lighting.cluster_view * world).z;
+    vec4 clip = frame_lighting.cluster_view_projection * world;
+    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    vec4 domain = frame_lighting.cluster_depth;
+    if (clip.w <= 0.0 || depth < domain.x || depth >= domain.y ||
+        any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) return false;
+    float t = domain.w > 0.5 ? (depth - domain.x) / (domain.y - domain.x)
+        : log(depth / domain.x) * domain.z;
+    uvec3 grid = frame_lighting.cluster_grid.xyz;
+    uvec3 cell = min(uvec3(vec3(uv, max(t, 0.0)) * vec3(grid)), grid - 1u);
+    uint cluster = (cell.z * grid.y + cell.y) * grid.x + cell.x;
+    uint header_word = frame_lighting.cluster_offsets.y + cluster * 2u;
+    offset = frame_lighting.cluster_words[header_word];
+    count = frame_lighting.cluster_words[header_word + 1u];
+    return count != 0xffffffffu;
+}
+
 void main()
 {
     float depth = texture(gbuffer_depth, frag_texcoord).r;
@@ -389,8 +416,15 @@ void main()
     uint light_count = frame_lighting.header.x == LIGHT_ABI_VERSION
                            ? min(frame_lighting.header.y, MAX_FRAME_LIGHTS)
                            : 0u;
-    for (uint index = 0u; index < light_count; ++index)
+    uint list_offset = 0u, list_count = 0u;
+    bool clustered = find_cluster_list(world_position, list_offset, list_count);
+    uint global_count = clustered ? frame_lighting.cluster_grid.w : 0u;
+    uint iterations = clustered ? global_count + list_count : light_count;
+    for (uint candidate = 0u; candidate < iterations; ++candidate)
     {
+        uint index = clustered ? (candidate < global_count
+            ? frame_lighting.cluster_words[candidate]
+            : frame_lighting.cluster_words[list_offset + candidate - global_count]) : candidate;
         LightGpuData light = frame_lighting.lights[index];
         if (light.enabled == 0u)
         {

@@ -71,6 +71,51 @@ namespace kpengine::render
         return result;
     }
 
+    namespace
+    {
+        void ResolveGpuShadow(LightGpuData &gpu_light, const Light &light,
+                              const ResolvedLightShadowBindings &resolved_shadows)
+        {
+            const auto resolved_shadow = std::find_if(
+                resolved_shadows.begin(), resolved_shadows.end(),
+                [&light](const ResolvedLightShadowBinding &binding)
+                {
+                    const bool valid_slot =
+                        (binding.kind == ShadowKind::Directional2D && binding.binding_slot == 0) ||
+                        (binding.kind == ShadowKind::Spot2D && binding.binding_slot == 1) ||
+                        (binding.kind == ShadowKind::PointCube && binding.binding_slot == 2);
+                    return light.handle == binding.source_light &&
+                           light.desc.shadow.has_value() &&
+                           *light.desc.shadow == binding.shadow &&
+                           IsShadowKindCompatible(light.desc.type, binding.kind) &&
+                           valid_slot;
+                });
+            if (resolved_shadow != resolved_shadows.end())
+            {
+                gpu_light.shadow_kind =
+                    static_cast<uint32_t>(ToGpuShadowKind(resolved_shadow->kind));
+                gpu_light.shadow_binding_slot = resolved_shadow->binding_slot;
+            }
+        }
+    }
+
+    std::vector<LightGpuData> BuildLightGpuRecords(
+        std::span<const Light> lights, const ResolvedLightShadowBindings &resolved_shadows,
+        size_t capacity)
+    {
+        std::vector<LightGpuData> records;
+        records.reserve(std::min(lights.size(), capacity));
+        for (const Light &light : lights)
+        {
+            if (records.size() == capacity) break;
+            auto encoded = EncodeLightGpuData(light.desc);
+            if (!encoded) continue;
+            ResolveGpuShadow(*encoded, light, resolved_shadows);
+            records.push_back(*encoded);
+        }
+        return records;
+    }
+
     LightGpuFrameData BuildLightGpuFrameData(
         std::span<const Light> lights,
         const ResolvedLightShadowBindings &resolved_shadows)
@@ -84,26 +129,7 @@ namespace kpengine::render
             {
                 LightGpuData &gpu_light = result.lights[index];
                 gpu_light = *encoded;
-                const auto resolved_shadow = std::find_if(
-                    resolved_shadows.begin(), resolved_shadows.end(),
-                    [&lights, index](const ResolvedLightShadowBinding &binding)
-                    {
-                        const bool valid_slot =
-                            (binding.kind == ShadowKind::Directional2D && binding.binding_slot == 0) ||
-                            (binding.kind == ShadowKind::Spot2D && binding.binding_slot == 1) ||
-                            (binding.kind == ShadowKind::PointCube && binding.binding_slot == 2);
-                        return lights[index].handle == binding.source_light &&
-                               lights[index].desc.shadow.has_value() &&
-                               *lights[index].desc.shadow == binding.shadow &&
-                               IsShadowKindCompatible(lights[index].desc.type, binding.kind) &&
-                               valid_slot;
-                    });
-                if (resolved_shadow != resolved_shadows.end())
-                {
-                    gpu_light.shadow_kind =
-                        static_cast<uint32_t>(ToGpuShadowKind(resolved_shadow->kind));
-                    gpu_light.shadow_binding_slot = resolved_shadow->binding_slot;
-                }
+                ResolveGpuShadow(gpu_light, lights[index], resolved_shadows);
                 ++result.header.light_count;
             }
         }

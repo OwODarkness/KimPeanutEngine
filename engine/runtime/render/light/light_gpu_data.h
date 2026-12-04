@@ -122,6 +122,10 @@ namespace kpengine::render
 
     bool IsLightGpuFrameHeaderCompatible(const LightGpuFrameHeader &header);
     std::optional<LightGpuData> EncodeLightGpuData(const LightDesc &light);
+    std::vector<LightGpuData> BuildLightGpuRecords(
+        std::span<const Light> lights, const ResolvedLightShadowBindings &resolved_shadows,
+        size_t capacity);
+
     LightGpuFrameData BuildLightGpuFrameData(
         std::span<const Light> lights,
         const ResolvedLightShadowBindings &resolved_shadows);

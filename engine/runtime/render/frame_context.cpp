@@ -87,6 +87,7 @@ namespace kpengine::render
         globals_ = globals;
         render_extent_ = render_extent;
         ReleaseTransientBindings();
+        storage_cursor_ = 0;
         if (invalidate_texture_bindings_)
         {
             // Reached only after this slot's submission fence was waited, so the
@@ -98,6 +99,32 @@ namespace kpengine::render
         uniform_cursor_ = stable_uniform_cursor_;
         profile_counters_ = {};
         active_ = true;
+    }
+
+    graphics::StorageBufferBinding FrameContext::UploadReadOnlyStorage(
+        std::span<const std::byte> bytes, uint32_t binding)
+    {
+        if (!active_ || bytes.empty() ||
+            bytes.size() > backend_->GetCapabilities().max_readonly_storage_buffer_bytes) return {};
+        if (storage_cursor_ == storage_slots_.size()) storage_slots_.emplace_back();
+        auto &slot = storage_slots_[storage_cursor_++];
+        if (slot.capacity < bytes.size())
+        {
+            // This slot's fence has completed, and the cursor never revisits it in a frame.
+            const size_t capacity = AlignUp(bytes.size(), 4096);
+            graphics::BufferHandle replacement;
+            try
+            {
+                replacement = backend_->CreateBuffer(
+                    {graphics::BufferRole::Storage, graphics::BufferUpdateMode::PerFrame, capacity}, {});
+            }
+            catch (const std::exception &) { return {}; }
+            if (!replacement.IsValid()) return {};
+            if (slot.buffer.IsValid()) backend_->DestroyBufferResource(slot.buffer);
+            slot = {replacement, capacity};
+        }
+        if (!backend_->WriteFrameBuffer(slot.buffer, 0, bytes)) return {};
+        return {0, binding, slot.buffer, 0, bytes.size()};
     }
 
     void FrameContext::End()
@@ -543,6 +570,10 @@ namespace kpengine::render
         {
             backend_->DestroyBufferResource(uniform_buffer_);
         }
+        if (backend_)
+            for (const auto &slot : storage_slots_) backend_->DestroyBufferResource(slot.buffer);
+        storage_slots_.clear();
+        storage_cursor_ = 0;
         backend_ = nullptr;
         uniform_buffer_ = {};
         uniform_mapped_ = nullptr;

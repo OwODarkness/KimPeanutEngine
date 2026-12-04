@@ -688,3 +688,23 @@ TEST(VulkanMemoryFreeRangeList, ReusesMergedRangesWithAlignment)
     ASSERT_TRUE(merged.has_value());
     EXPECT_EQ(*merged, 0u);
 }
+
+TEST(GraphicsContractTest, ReadOnlyStorageBindingValidatesRoleRangeAlignmentAndCapacity)
+{
+    using namespace kpengine::graphics;
+    const BufferDesc storage{BufferRole::Storage, BufferUpdateMode::PerFrame, 4096};
+    StorageBufferBinding binding{0, 4, {1, 1}, 256, 1024};
+    EXPECT_TRUE(ValidateBufferDesc(storage, {}));
+    EXPECT_TRUE(ValidateStorageBufferBinding(binding, storage, 256, 2048));
+    binding.offset = 1;
+    EXPECT_FALSE(ValidateStorageBufferBinding(binding, storage, 256, 2048));
+    binding.offset = 4096;
+    EXPECT_FALSE(ValidateStorageBufferBinding(binding, storage, 256, 2048));
+    binding.offset = SIZE_MAX;
+    EXPECT_FALSE(ValidateStorageBufferBinding(binding, storage, 1, SIZE_MAX));
+    binding.offset = 0;
+    EXPECT_FALSE(ValidateStorageBufferBinding(binding, storage, 1, 512));
+    EXPECT_FALSE(ValidateStorageBufferBinding(binding, {BufferRole::Vertex, BufferUpdateMode::PerFrame, 4096}, 1, 2048));
+    binding.range = 0;
+    EXPECT_FALSE(ValidateStorageBufferBinding(binding, storage, 1, 2048));
+}

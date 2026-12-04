@@ -513,6 +513,10 @@ namespace kpengine::graphics
     {
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(device_->GetPhysicalDevice(), &properties);
+        capabilities_.max_readonly_storage_buffer_bytes =
+            properties.limits.maxStorageBufferRange;
+        capabilities_.storage_buffer_offset_alignment =
+            properties.limits.minStorageBufferOffsetAlignment;
         capabilities_.max_sampled_textures_per_shader_stage =
             properties.limits.maxPerStageDescriptorSampledImages;
 
@@ -771,11 +775,24 @@ namespace kpengine::graphics
         {
             return {};
         }
+        for (const auto &binding : desc.bindings)
+        {
+            if (const auto *storage = std::get_if<StorageBufferBinding>(&binding))
+            {
+                const auto buffer_desc = GetGeometryBufferDesc(storage->buffer, GetCurrentFrameIndex());
+                if (!buffer_desc || storage->set != desc.set ||
+                    !ValidateStorageBufferBinding(*storage, *buffer_desc,
+                        capabilities_.storage_buffer_offset_alignment,
+                        capabilities_.max_readonly_storage_buffer_bytes)) return {};
+            }
+        }
         bool pool_created = false;
         const DescriptorSetHandle handle = descriptor_set_manager_->CreateResourceBindingSet(
             device_->GetLogicalDevice(), *pipeline_resource, desc, *buffer_manager_,
             *texture_manager_, *sampler_manager_, acceleration_structure_owner_.get(),
-            &pool_created);
+            &pool_created, [this](BufferHandle buffer) {
+                return GetGeometryBufferHandle(buffer, GetCurrentFrameIndex());
+            });
         if (handle.IsValid())
         {
             RecordDescriptorSetCreated(pool_created);
@@ -875,9 +892,9 @@ namespace kpengine::graphics
                                         ? GetFramesInFlight() : 1u;
         resource->written_slots.assign(slot_count,
                                        desc.update_mode == BufferUpdateMode::Immutable);
-        const VkBufferUsageFlags usage = desc.role == BufferRole::Index
-                                             ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT
-                                             : VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+        const VkBufferUsageFlags usage = desc.role == BufferRole::Storage ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
+            : desc.role == BufferRole::Index ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT
+            : VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
         const VkBufferUsageFlags ray_tracing_usage =
             device_ && device_->SupportsRayTracing()
                 ? VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |

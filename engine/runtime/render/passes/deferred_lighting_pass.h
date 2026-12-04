@@ -9,6 +9,7 @@
 #include "render/environment_frame_bindings.h"
 #include "render/frame_context.h"
 #include "render/light/light_gpu_data.h"
+#include "render/light/clustered_lighting.h"
 #include "render/material/material_system.h"
 #include "render/passes/scene_draw_recorder.h"
 #include "render/passes/fullscreen_pass_resources.h"
@@ -29,11 +30,16 @@ namespace kpengine::render
         uint64_t draw_calls = 0;
         uint64_t sections = 0;
         uint64_t triangles = 0;
+        uint32_t clustered = 0, admitted_lights = 0, overflowed_clusters = 0;
+        uint32_t cluster_count = 0, max_list = 0, p95_list = 0;
+        uint32_t assignment_reused = 0, storage_fallback = 0;
+        double mean_list = 0, assignment_cpu_ms = 0, upload_cpu_ms = 0;
+        uint64_t storage_bytes = 0;
     };
 
     struct DeferredLightingFrameInputs
     {
-        const FrameLightingBinding &frame_lighting;
+        std::span<const LightGpuData> lights;
         const EnvironmentFrameBindings &environment;
         RenderTarget &gbuffer;
         graphics::TextureHandle screen_space_ao;
@@ -52,6 +58,7 @@ namespace kpengine::render
         graphics::SamplerHandle point_shadow_sampler;
         graphics::AccelerationStructureHandle scene_tlas;
         bool ray_query_shadows_requested = false;
+        ClusterLightingSettings cluster_settings;
     };
 
     class DeferredLightingPass final
@@ -74,14 +81,14 @@ namespace kpengine::render
                    (!ray_query_shadows_supported || ray_query_pipeline_.IsValid());
         }
 
-        void ClearFrameLightingBinding() noexcept { frame_lighting_binding_ = {}; }
-        void SetFrameLightingBinding(FrameLightingBinding binding) noexcept
+        void ClearFrameLightingBinding() noexcept { frame_lighting_records_.clear(); }
+        void SetFrameLightingRecords(std::vector<LightGpuData> records) noexcept
         {
-            frame_lighting_binding_ = std::move(binding);
+            frame_lighting_records_ = std::move(records);
         }
-        const FrameLightingBinding &FrameLighting() const noexcept
+        std::span<const LightGpuData> FrameLighting() const noexcept
         {
-            return frame_lighting_binding_;
+            return frame_lighting_records_;
         }
 
         DeferredLightingRecordResult RecordGBuffer(
@@ -100,7 +107,8 @@ namespace kpengine::render
             graphics::CommandRecorder &recorder);
 
     private:
-        FrameLightingBinding frame_lighting_binding_;
+        std::vector<LightGpuData> frame_lighting_records_;
+        ClusteredLighting clustered_lighting_;
         graphics::PipelineHandle pipeline_;
         graphics::PipelineHandle ray_query_pipeline_;
         bool ray_query_shadows_supported_ = false;

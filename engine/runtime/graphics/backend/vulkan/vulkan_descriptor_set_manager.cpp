@@ -38,9 +38,10 @@ namespace kpengine::graphics
 
         bool HasCapacity(const VulkanDescriptorPoolArena &arena, uint32_t uniform_count,
                          uint32_t dynamic_uniform_count, uint32_t sampled_texture_count,
-                         uint32_t acceleration_structure_count)
+                         uint32_t acceleration_structure_count, uint32_t storage_count)
         {
-            return arena.used_sets < arena.max_sets &&
+            return storage_count <= arena.storage_capacity - arena.used_storage_descriptors &&
+                   arena.used_sets < arena.max_sets &&
                    uniform_count <= arena.uniform_capacity - arena.used_uniform_descriptors &&
                    dynamic_uniform_count <= arena.dynamic_uniform_capacity -
                                                arena.used_dynamic_uniform_descriptors &&
@@ -81,6 +82,7 @@ namespace kpengine::graphics
                 throw std::runtime_error("failed to reset descriptor pool arena");
             }
             arena.used_sets = 0;
+            arena.used_storage_descriptors = 0;
             arena.used_uniform_descriptors = 0;
             arena.used_dynamic_uniform_descriptors = 0;
             arena.used_sampled_texture_descriptors = 0;
@@ -108,7 +110,8 @@ namespace kpengine::graphics
         uint32_t required_sets,
         uint32_t required_uniform_descriptors, uint32_t required_dynamic_uniform_descriptors,
         uint32_t required_sampled_texture_descriptors,
-        uint32_t required_acceleration_structure_descriptors)
+        uint32_t required_acceleration_structure_descriptors,
+        uint32_t required_storage_descriptors)
     {
         uint32_t max_sets = std::max(kInitialDescriptorSets, required_sets);
         uint32_t uniform_capacity =
@@ -133,7 +136,11 @@ namespace kpengine::graphics
                 previous.acceleration_structure_capacity, required_acceleration_structure_descriptors);
         }
 
+        const uint32_t storage_capacity = arenas.empty()
+            ? std::max(1024u, required_storage_descriptors)
+            : GrowCapacity(arenas.back().storage_capacity, required_storage_descriptors);
         const VkDescriptorPoolSize pool_sizes[] = {
+            {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, storage_capacity},
             {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uniform_capacity},
             {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, dynamic_uniform_capacity},
             {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sampled_texture_capacity},
@@ -142,10 +149,11 @@ namespace kpengine::graphics
         pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
         pool_info.maxSets = max_sets;
-        pool_info.poolSizeCount = 4;
+        pool_info.poolSizeCount = 5;
         pool_info.pPoolSizes = pool_sizes;
 
         VulkanDescriptorPoolArena arena{};
+        arena.storage_capacity = storage_capacity;
         arena.max_sets = max_sets;
         arena.uniform_capacity = uniform_capacity;
         arena.dynamic_uniform_capacity = dynamic_uniform_capacity;
@@ -163,7 +171,8 @@ namespace kpengine::graphics
         VkDevice logical_device, const VulkanPipelineResource &pipeline,
         const ResourceBindingSetDesc &desc, VulkanBufferManager &buffers,
         TextureManager &textures, SamplerManager &samplers,
-        VulkanAccelerationStructureOwner *acceleration_structures, bool *pool_created)
+        VulkanAccelerationStructureOwner *acceleration_structures, bool *pool_created,
+        const std::function<BufferHandle(BufferHandle)> &resolve_storage)
     {
         if (pool_created)
         {
@@ -195,6 +204,7 @@ namespace kpengine::graphics
             return layout_binding->descriptorType;
         };
 
+        uint32_t storage_count = 0;
         uint32_t uniform_count = 0;
         uint32_t dynamic_uniform_count = 0;
         uint32_t sampled_texture_count = 0;
@@ -213,6 +223,12 @@ namespace kpengine::graphics
                     {
                         ++uniform_count;
                     }
+                }
+                else if constexpr (std::is_same_v<Binding, StorageBufferBinding>)
+                {
+                    if (get_descriptor_type(value.binding) != VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+                        throw std::runtime_error("storage binding type does not match pipeline layout");
+                    ++storage_count;
                 }
                 else if constexpr (std::is_same_v<Binding, SampledTextureBinding>)
                 {
@@ -236,7 +252,7 @@ namespace kpengine::graphics
         for (std::size_t index = 0; index < arenas.size(); ++index)
         {
             if (HasCapacity(arenas[index], uniform_count, dynamic_uniform_count,
-                            sampled_texture_count, acceleration_structure_count))
+                            sampled_texture_count, acceleration_structure_count, storage_count))
             {
                 arena_index = index;
                 break;
@@ -245,7 +261,7 @@ namespace kpengine::graphics
         if (arena_index == std::numeric_limits<std::size_t>::max())
         {
             CreateArena(logical_device, arenas, 1, uniform_count, dynamic_uniform_count,
-                        sampled_texture_count, acceleration_structure_count);
+                        sampled_texture_count, acceleration_structure_count, storage_count);
             arena_index = arenas.size() - 1;
             if (pool_created)
             {
@@ -271,7 +287,7 @@ namespace kpengine::graphics
         if (allocate_result == VK_ERROR_OUT_OF_POOL_MEMORY || allocate_result == VK_ERROR_FRAGMENTED_POOL)
         {
             CreateArena(logical_device, arenas, 1, uniform_count, dynamic_uniform_count,
-                        sampled_texture_count, acceleration_structure_count);
+                        sampled_texture_count, acceleration_structure_count, storage_count);
             arena_index = arenas.size() - 1;
             allocate_info.descriptorPool = arenas[arena_index].pool;
             allocate_result = vkAllocateDescriptorSets(logical_device, &allocate_info, &descriptor_set);
@@ -296,7 +312,7 @@ namespace kpengine::graphics
         std::vector<VkWriteDescriptorSetAccelerationStructureKHR> acceleration_structure_infos;
         std::vector<VkAccelerationStructureKHR> acceleration_structures_native;
         writes.reserve(desc.bindings.size());
-        buffer_infos.reserve(uniform_count + dynamic_uniform_count);
+        buffer_infos.reserve(uniform_count + dynamic_uniform_count + storage_count);
         image_infos.reserve(sampled_texture_count);
         acceleration_structure_infos.reserve(acceleration_structure_count);
         acceleration_structures_native.reserve(acceleration_structure_count);
@@ -331,6 +347,15 @@ namespace kpengine::graphics
                                                 : value.offset,
                                             value.range});
                     write.descriptorType = descriptor_type;
+                    write.pBufferInfo = &buffer_infos.back();
+                }
+                else if constexpr (std::is_same_v<Binding, StorageBufferBinding>)
+                {
+                    const auto *buffer = resolve_storage
+                        ? buffers.GetBufferResource(resolve_storage(value.buffer)) : nullptr;
+                    if (!buffer) throw std::runtime_error("invalid storage-buffer handle");
+                    buffer_infos.push_back({buffer->buffer, value.offset, value.range});
+                    write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
                     write.pBufferInfo = &buffer_infos.back();
                 }
                 else if constexpr (std::is_same_v<Binding, SampledTextureBinding>)
@@ -394,6 +419,7 @@ namespace kpengine::graphics
         }
         resources_[handle.id] = {descriptor_set, arenas[arena_index].pool,
                                  resource_frame_slot, arena_index, handle, desc};
+        arenas[arena_index].used_storage_descriptors += storage_count;
         ++arenas[arena_index].used_sets;
         arenas[arena_index].used_uniform_descriptors += uniform_count;
         arenas[arena_index].used_dynamic_uniform_descriptors += dynamic_uniform_count;

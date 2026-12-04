@@ -27,7 +27,8 @@ namespace kpengine::graphics{
                 uint32_t binding = resource_kv.first;
                 OpenglDescriptorResource resource = resource_kv.second; 
                 if(resource.type == DescriptorType::DESCRIPTOR_TYPE_UNIFORM ||
-                   resource.type == DescriptorType::DESCRIPTOR_TYPE_UNIFORM_DYNAMIC)
+                   resource.type == DescriptorType::DESCRIPTOR_TYPE_UNIFORM_DYNAMIC ||
+                   resource.type == DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER)
                 {
                     const OpenglUniformBufferBinding ubo =
                         std::get<OpenglUniformBufferBinding>(resource.data);
@@ -40,13 +41,15 @@ namespace kpengine::graphics{
                         }
                         offset += dynamic_offsets[dynamic_index++];
                     }
+                    const GLenum target = resource.type == DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER
+                        ? GL_SHADER_STORAGE_BUFFER : GL_UNIFORM_BUFFER;
                     if (ubo.range == 0)
                     {
-                        glBindBufferBase(GL_UNIFORM_BUFFER, binding, ubo.buffer);
+                        glBindBufferBase(target, binding, ubo.buffer);
                     }
                     else
                     {
-                        glBindBufferRange(GL_UNIFORM_BUFFER, binding, ubo.buffer,
+                        glBindBufferRange(target, binding, ubo.buffer,
                                           static_cast<GLintptr>(offset),
                                           static_cast<GLsizeiptr>(ubo.range));
                     }

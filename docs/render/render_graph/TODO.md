@@ -2,10 +2,10 @@
 
 ## Completion program
 
-**2026-12-03: RG1 implemented and scoped correctness verified; broader acceptance
+**2026-12-04: RG1 implemented and scoped correctness verified; broader acceptance
 open. RG2 current-consumer measurement/inspection implemented; RG3 production declaration
 migration verified; RG4 scoped native transactions verified; RG5 bounded G-buffer
-instancing verified; RG6--RG8 proposed.**
+instancing and RG6 CPU clustered lighting verified; RG7--RG8 proposed.**
 Entry: [overview](overview.md), [architecture](PLANS.md),
 [spec](../../../.spec/specs/render-graph-completion.md),
 [planning journal](../../../.spec/journal/2026-11-28-render-graph-completion.md).
@@ -20,7 +20,7 @@ Entry: [overview](overview.md), [architecture](PLANS.md),
 | [RG3.6](.plan/RG3.6.md) | CPU workflow verified; scoped GPU trials supplied by RG4 | Offline discovery/impact, exact-input reuse, bounded checks, revisioned overlays/tickets and shared CLI/MCP CPU recipes; [usage](agent_workflow.md), [review](.review/RG3.6.md). Automated recipe capture and matched end-to-end latency acceptance remain open |
 | [RG4](.plan/RG4.md) | Implemented; scoped checks passed | Isolated activation, bounded trials, rollback and serial retirement; 20 warm GPU edits, Vulkan/OpenGL, PT and Sponza evidence. Broader provider/shader stress and finer owner reuse remain open. [usage](activation.md), [evidence](../../../.spec/journal/2026-11-29-render-graph-rg4.md) |
 | [RG5](.plan/RG5.md) | Implemented; scoped correctness/performance verified | Bounded opaque G-buffer instancing, exact state admission, scalar reservation/fallback and metrics; Vulkan/OpenGL image parity, Vulkan Debug/optimized Sponza RT and matched raster costs. Interactive picking/normal-close checks remain open. [spec](../../../.spec/specs/render-graph-rg5.md), [evidence](../../../.spec/journal/2026-12-03-render-graph-rg5.md) |
-| [RG6](.plan/RG6.md) | Proposed | Conservative clusters, scalable storage, overflow/fallback and measured lighting behavior |
+| [RG6](.plan/RG6.md) | Implemented; scoped correctness/performance verified | CPU conservative clusters, shared 1,024-light storage ABI, correct overflow/allocation fallback and graph metrics; Vulkan/OpenGL Sponza parity and paired optimized Sponza-259 GPU costs. Moving-workload performance and normal-close checks remain open. [evidence](../../../.spec/journal/2026-12-04-render-graph-rg6.md) |
 | [RG7](.plan/RG7.md) | Proposed | Agents enumerate/explain/apply/measure/undo implemented strategies |
 | [RG8](.plan/RG8.md) | Proposed | Integrated runtime, visual, lifecycle, no-rebuild and performance acceptance |
 

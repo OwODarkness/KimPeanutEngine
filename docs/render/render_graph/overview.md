@@ -14,15 +14,17 @@ acceptance is tracked in [RG1](.plan/RG1.md). Compiled graphs, typed
 bindings, pass execution, pooled targets and profiling exist. External pipeline
 declarations now own production composition under [RG3](.plan/RG3.md), with
 scoped raster/hybrid/PT and source-only restart evidence. RG4 native transactions
-and RG5 bounded opaque G-buffer instancing now have scoped evidence. Clustered
-lighting and an agent strategy interface remain proposed. The [RG0 analysis](.review/RG0.md)
+and RG5 bounded opaque G-buffer instancing now have scoped evidence. CPU clustered
+lighting under RG6 now has scoped evidence;
+the agent strategy interface remains proposed. The [RG0 analysis](.review/RG0.md)
 separates implemented behavior, reproduced gaps and unverified runtime paths.
 
 RG3.5 separates feature-owned declarations from renderer-scoped roots;
-[declarations](declarations.md) documents its syntax and startup selection. Source
-edits still activate on restart. [Agent workflow](agent_workflow.md) implements
-focused discovery, revision-aware CPU checks and immutable candidates. The warm
-GPU edit/test loop remains open. [RG3.5](.plan/RG3.5.md) and [RG3.6](.plan/RG3.6.md) contain
+[declarations](declarations.md) documents its syntax and startup selection.
+Startup loads source snapshots; explicit RG4 transactions can activate validated
+composition and parameter edits without restart. [Agent workflow](agent_workflow.md) implements
+focused discovery, revision-aware CPU checks and immutable candidates. Automated recipe
+capture and matched edit-latency acceptance remain open. [RG3.5](.plan/RG3.5.md) and [RG3.6](.plan/RG3.6.md) contain
 the concrete plans; [RG4](.plan/RG4.md) supplies safe activation and restoration.
 
 ## Three completion goals

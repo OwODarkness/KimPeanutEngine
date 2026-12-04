@@ -443,3 +443,35 @@ TEST(RenderGraphExecutorTest, StorageImageReadIntentAllowsHistoryAndRejectsWrite
     }
     targets.Cleanup();
 }
+
+TEST(RenderGraphExecutorTest, ReadOnlyStorageBindingRespectsDeclaredBufferAccess)
+{
+    using namespace kpengine;
+    for (const bool declared_read : {false, true})
+    {
+        RenderGraphBuilder builder;
+        const auto buffer = builder.ImportBuffer("LightLists");
+        auto pass = builder.AddPass({"Lighting", RenderGraphPassCondition::Always, true, true});
+        if (declared_read) pass.Read(buffer, RenderGraphUsage::StorageRead, RenderGraphStage::FragmentShader);
+        builder.AddPass({"DeclaredReader", RenderGraphPassCondition::Always, true, true})
+            .Read(buffer, RenderGraphUsage::StorageRead, RenderGraphStage::FragmentShader);
+        const auto plan = builder.Compile();
+        ASSERT_TRUE(plan.Succeeded());
+        auto probe = std::make_shared<test::BackendProbe>();
+        test::FakeBackend backend(probe);
+        const graphics::BufferHandle physical{91, 1};
+        const auto descriptor = backend.CreateResourceBindingSet({1, 1}, {0, {
+            graphics::StorageBufferBinding{0, 4, physical, 0, 1024}}});
+        RenderGraphBindings bindings;
+        const std::array<graphics::BufferHandle, 1> group{physical};
+        std::string error;
+        ASSERT_TRUE(bindings.AddBuffers(buffer, RenderFrameResourceRole::SceneGeometry, group, error));
+        RenderGraphExecutor executor;
+        ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+        ASSERT_TRUE(executor.ExecuteRenderer({}, [&](const RenderGraphPassContext &context) {
+            (void)context.GetRecorder().BindResourceBindings({1, 1}, descriptor);
+            return true;
+        }));
+        EXPECT_EQ(executor.Finalize().Succeeded(), declared_read);
+    }
+}

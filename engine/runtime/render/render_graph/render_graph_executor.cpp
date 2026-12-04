@@ -234,6 +234,8 @@ namespace kpengine::render
                 else if constexpr (std::is_same_v<Binding, graphics::AccelerationStructureBinding> ||
                                    std::is_same_v<Binding, graphics::RayTracingAccelerationStructureBinding>)
                     return AllowsStructure(binding.acceleration_structure, RenderGraphAccess::Read);
+                else if constexpr (std::is_same_v<Binding, graphics::StorageBufferBinding>)
+                    return AllowsGroup(binding.buffer, RenderGraphAccess::Read, RenderGraphUsage::StorageRead);
                 else if constexpr (std::is_same_v<Binding, graphics::RayTracingStorageBufferBinding>)
                     return (binding.access == graphics::StorageBindingAccess::WriteOnly ||
                             AllowsGroup(binding.buffer, RenderGraphAccess::Read, RenderGraphUsage::StorageRead)) &&

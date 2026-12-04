@@ -17,7 +17,8 @@ namespace kpengine::graphics
 
         bool IsValidBufferRole(const BufferRole role) noexcept
         {
-            return role == BufferRole::Vertex || role == BufferRole::Index;
+            return role == BufferRole::Vertex || role == BufferRole::Index ||
+                   role == BufferRole::Storage;
         }
 
         bool IsValidUpdateMode(const BufferUpdateMode mode) noexcept

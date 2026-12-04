@@ -37,6 +37,7 @@ namespace kpengine::render
         const Vector3f &GetForward() const { return forward_; }
         CameraProjectionMode GetProjectionMode() const noexcept { return projection_mode_; }
         float GetFarPlane() const { return far_; }
+        float GetNearPlane() const { return near_; }
 
         CameraData GetCameraData() const;
         spatial::Ray BuildWorldRay(float ndc_x, float ndc_y,

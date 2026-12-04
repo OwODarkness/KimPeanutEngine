@@ -311,9 +311,9 @@ template <typename T, std::floating_point U>
     T Matrix4<T>::Determinant() const
     {
         return data_[0][0] * GetMinor(1, 2, 3, 1, 2, 3) -
-               data_[0][1] * GetMinor(0, 2, 3, 1, 2, 3) +
-               data_[0][2] * GetMinor(0, 1, 3, 1, 2, 3) -
-               data_[0][3] * GetMinor(0, 1, 2, 1, 2, 3);
+               data_[0][1] * GetMinor(1, 2, 3, 0, 2, 3) +
+               data_[0][2] * GetMinor(1, 2, 3, 0, 1, 3) -
+               data_[0][3] * GetMinor(1, 2, 3, 0, 1, 2);
     }
 
     template <std::floating_point T>

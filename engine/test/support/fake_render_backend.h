@@ -56,6 +56,11 @@ namespace kpengine::test
         bool missing_command_recorder = false;
         bool fail_render_target_usage = false;
         bool fail_buffer_usage = false;
+        bool fail_storage_write = false;
+        bool throw_storage_create = false;
+        size_t fail_storage_above_bytes = SIZE_MAX;
+        int storage_create_count = 0, buffer_destroy_count = 0;
+        std::unordered_map<graphics::BufferHandle, std::vector<std::byte>> storage_payloads;
         bool fail_acceleration_structure_usage = false;
         bool fail_begin_render_target = false;
         int fail_transient_acquire_after = -1;
@@ -221,6 +226,7 @@ namespace kpengine::test
         explicit FakeBackend(std::shared_ptr<BackendProbe> probe)
             : probe_(std::move(probe)), readback_(*probe_), recorder_(*this)
         {
+            capabilities_.max_readonly_storage_buffer_bytes = 8 * 1024 * 1024;
         }
 
         ~FakeBackend() override { probe_->events.push_back("backend_destruct"); }
@@ -482,15 +488,28 @@ namespace kpengine::test
             return storage.data();
         }
 
-        graphics::BufferHandle CreateBuffer(const graphics::BufferDesc &,
+        graphics::BufferHandle CreateBuffer(const graphics::BufferDesc &desc,
                                             std::span<const std::byte>) override
         {
+            if (desc.role == graphics::BufferRole::Storage)
+            {
+                if (desc.capacity_bytes > probe_->fail_storage_above_bytes)
+                {
+                    if (probe_->throw_storage_create) throw std::runtime_error("storage allocation failure");
+                    return {};
+                }
+                ++probe_->storage_create_count;
+            }
             return MakeHandle<graphics::BufferHandle>();
         }
 
-        bool WriteFrameBuffer(graphics::BufferHandle, size_t,
-                              std::span<const std::byte>) override
+        bool WriteFrameBuffer(graphics::BufferHandle buffer, size_t offset,
+                              std::span<const std::byte> bytes) override
         {
+            if (probe_->fail_storage_write) return false;
+            auto &payload = probe_->storage_payloads[buffer];
+            payload.resize(offset + bytes.size());
+            std::memcpy(payload.data() + offset, bytes.data(), bytes.size());
             return true;
         }
 
@@ -522,7 +541,7 @@ namespace kpengine::test
             return MakeHandle<graphics::BufferHandle>();
         }
 
-        bool DestroyBufferResource(graphics::BufferHandle) override { return true; }
+        bool DestroyBufferResource(graphics::BufferHandle) override { ++probe_->buffer_destroy_count; return true; }
 
         bool RecordBeginTarget(graphics::RenderTargetHandle target)
         {

@@ -105,6 +105,8 @@ namespace kpengine::render
         bool WriteFrameBuffer(graphics::BufferHandle buffer, std::size_t offset,
                               std::span<const std::byte> data) override;
         FrameLightingBinding CreateLightingBinding(const LightGpuFrameData &lighting_data);
+        graphics::StorageBufferBinding UploadReadOnlyStorage(std::span<const std::byte> bytes,
+                                                             uint32_t binding);
         FrameMaterialBinding CreateMaterialBinding(
             const MaterialSystem &materials, const RenderResourceResolver &resolver,
             MaterialInstanceHandle material_instance,
@@ -194,6 +196,9 @@ namespace kpengine::render
         FrameGlobals globals_;
         graphics::Extent2D render_extent_;
         std::vector<graphics::DescriptorSetHandle> transient_binding_sets_;
+        struct StorageSlot { graphics::BufferHandle buffer; size_t capacity = 0; };
+        std::vector<StorageSlot> storage_slots_;
+        size_t storage_cursor_ = 0;
         std::unordered_map<uint64_t, StableUniformRecord> stable_uniforms_;
         std::unordered_map<uint64_t, StableBindingRecord> stable_binding_sets_;
         std::unordered_map<uint64_t, CachedMaterialRecord> cached_materials_;

@@ -2424,3 +2424,90 @@ TEST_F(SceneInstanceRecordingTest, AlphaBlendRetainsOrderedPacketsAndCannotOptIn
     EXPECT_EQ(lists.alpha_blend[0].proxy.handle, proxies[0].handle);
     EXPECT_EQ(lists.alpha_blend[1].proxy.handle, proxies[1].handle);
 }
+
+TEST(FrameContextTest, StorageUploadsReuseOnlyAfterFrameSlotRecycleAndCleanUp)
+{
+    const auto probe = std::make_shared<BackendProbe>();
+    FakeBackend backend(probe);
+    render::FrameContext frame;
+    frame.Initialize(backend, 1024);
+    const std::array<uint32_t, 4> values{1, 2, 3, 4};
+    EXPECT_FALSE(frame.UploadReadOnlyStorage(std::as_bytes(std::span{values}), 4).buffer.IsValid());
+    frame.Begin(0, {1}, {64, 64});
+    const auto first = frame.UploadReadOnlyStorage(std::as_bytes(std::span{values}), 4);
+    const auto second = frame.UploadReadOnlyStorage(std::as_bytes(std::span{values}), 4);
+    ASSERT_TRUE(first.buffer.IsValid());
+    EXPECT_NE(first.buffer, second.buffer);
+    EXPECT_EQ(probe->storage_create_count, 2);
+    EXPECT_EQ(probe->storage_payloads.at(first.buffer).size(), sizeof(values));
+    frame.End(); frame.Begin(0, {2}, {64, 64});
+    EXPECT_EQ(frame.UploadReadOnlyStorage(std::as_bytes(std::span{values}), 4).buffer, first.buffer);
+    EXPECT_EQ(probe->storage_create_count, 2);
+    frame.End(); frame.Begin(0, {3}, {64, 64});
+    const std::vector<std::byte> larger(8192);
+    EXPECT_NE(frame.UploadReadOnlyStorage(larger, 4).buffer, first.buffer);
+    EXPECT_EQ(probe->buffer_destroy_count, 1);
+    probe->fail_storage_write = true;
+    EXPECT_FALSE(frame.UploadReadOnlyStorage(larger, 4).buffer.IsValid());
+    frame.Cleanup();
+    EXPECT_EQ(probe->buffer_destroy_count, 5);
+}
+
+TEST(DeferredLightingPassTest, StorageAllocationFailureFallsBackToSameFullLightSet)
+{
+    using namespace kpengine::render;
+    const auto probe = std::make_shared<BackendProbe>();
+    FakeBackend backend(probe);
+    DeferredLightingPass pass;
+    ASSERT_TRUE(pass.PrepareResources(backend, *BuildPreparedCatalog(), false));
+    FullscreenPassResources fullscreen;
+    ASSERT_TRUE(fullscreen.Initialize(backend));
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    FrameContext frame;
+    frame.Initialize(backend, 4096);
+    RenderCamera camera;
+    camera.SetFarPlane(80);
+    EnvironmentFrameBindings environment;
+    std::vector<LightGpuData> lights(32);
+    for (auto &light : lights)
+    {
+        light.enabled = 1;
+        light.type = static_cast<uint32_t>(LightGpuType::Point);
+        light.position_range = {0, 0, 0, 1000};
+    }
+    auto &gbuffer = *targets.GetTarget(RenderTargetName::GBuffer);
+    DeferredLightingFrameInputs inputs{lights, environment, gbuffer,
+        gbuffer.GetColorAttachmentTexture(2), false, {},
+        *targets.GetTarget(RenderTargetName::SceneColor),
+        *targets.GetTarget(RenderTargetName::DirectionalShadow),
+        *targets.GetTarget(RenderTargetName::SpotShadow),
+        *targets.GetTarget(RenderTargetName::PointShadow)};
+    probe->fail_storage_above_bytes = (kClusterStoragePrefix + 4095) / 4096 * 4096;
+    for (const bool throw_failure : {false, true})
+    {
+        probe->throw_storage_create = throw_failure;
+        frame.Begin(0, {}, {320, 200});
+        const auto result = pass.RecordLighting(frame, camera, inputs, fullscreen, *backend.GetCommandRecorder());
+        ASSERT_TRUE(result.succeeded);
+        EXPECT_EQ(result.storage_fallback, 1);
+        EXPECT_EQ(result.clustered, 0);
+        const auto &bindings = probe->resource_binding_snapshots.back().bindings;
+        const auto storage = std::find_if(bindings.begin(), bindings.end(), [](const auto &value) {
+            return std::holds_alternative<graphics::StorageBufferBinding>(value);
+        });
+        ASSERT_NE(storage, bindings.end());
+        const auto &bytes = probe->storage_payloads.at(std::get<graphics::StorageBufferBinding>(*storage).buffer);
+        ClusterLightingHeader header;
+        std::memcpy(&header, bytes.data(), sizeof(header));
+        EXPECT_EQ(header.identity[1], 32);
+        EXPECT_EQ(header.identity[3], 0);
+        EXPECT_EQ(std::memcmp(bytes.data() + sizeof(header), lights.data(), lights.size() * sizeof(LightGpuData)), 0);
+        frame.End();
+    }
+    probe->fail_storage_write = true;
+    frame.Begin(0, {}, {320, 200});
+    EXPECT_FALSE(pass.RecordLighting(frame, camera, inputs, fullscreen, *backend.GetCommandRecorder()).succeeded);
+    frame.End();
+    frame.Cleanup(); pass.Cleanup(backend); fullscreen.Cleanup(backend); targets.Cleanup();
+}

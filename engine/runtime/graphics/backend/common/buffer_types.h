@@ -15,7 +15,8 @@ namespace kpengine::graphics{
     enum class BufferRole
     {
         Vertex,
-        Index
+        Index,
+        Storage
     };
 
     enum class BufferUpdateMode

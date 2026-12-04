@@ -1,6 +1,8 @@
 # RG6 — Clustered Local Lighting
 
-- Status: proposed; clustered assignment is not implemented.
+- Status: implemented CPU/storage/shader slice; scoped correctness/performance verified (2026-12-04); full exit open.
+- Execution: [spec](../../../../.spec/specs/render-graph-rg6.md),
+  [journal](../../../../.spec/journal/2026-12-04-render-graph-rg6.md).
 - Parent: [overview](../overview.md), [roadmap](../TODO.md).
 - Dependencies: RG1 buffer/hazard contracts and RG2 evidence. RG3/RG4 expose
   grid/path selection as validated data. GPU generation is a gated later slice.
@@ -107,11 +109,75 @@ RelWithDebInfo compares CPU assignment/upload plus lighting GPU and total frame
 cost. Show clustered benefit on a many-light workload and correct low-light
 fallback/cost. Keep PT workload separate. Performance is workload-specific.
 
-- [ ] Cluster lists conservatively cover every contributing admitted local light.
-- [ ] Scalable storage and brute-force reference share the same light set.
-- [ ] Overflow/failure paths preserve correctness and report effective behavior.
+- [x] Cluster lists conservatively cover every contributing admitted local light.
+- [x] Scalable storage and brute-force reference share the same light set.
+- [x] Overflow/failure paths preserve correctness and report effective behavior.
 - [ ] Both APIs pass image/lifetime checks; supported workload benefit is measured.
 
 Risks: light-capacity ABI migration, projection mismatches, list growth, and
 assignment cost exceeding saved shading work. Grid sizes are parameters, not
 universal optimization constants.
+
+## Implemented first-slice contract
+
+`Render/light/ClusteredLighting` prepares conservative view-cell AABBs and CPU
+local-light lists. A spot uses its finite range sphere; exact cone attenuation
+remains in the existing lighting shader. Directionals use a separate global list.
+Perspective slices are logarithmic, orthographic slices linear. Partition and
+lookup use the unjittered camera; jittered world reconstruction still selects
+correct candidates, with full-list fallback outside the domain. Exact unchanged
+camera/settings/light inputs reuse the CPU artifact; motion and policy changes
+invalidate it. Assignment/upload timings and cache reuse are graph metrics.
+
+The shared version-2 storage ABI has a 192-byte header, 1,024 fixed 96-byte light
+records, then packed global indices, offset/count pairs and local indices. The
+bounded expanded admission limit is explicit in Runtime metrics; both paths
+receive that same set. Legacy 64-light ABI remains available to other consumers.
+Default grid parameters are tile_size=64, depth_slices=16, max_lights=128 and
+index_budget=1,048,576. At most 32,768 cells are accepted. Overfull cells use a
+sentinel selecting the full admitted list. Disabled/invalid grids and <=8 enabled
+local lights use whole-frame brute force with the same storage ABI. Buffer
+allocation failure retries the minimal full-list payload; failure of that upload
+rejects required recording rather than presenting partial lighting.
+
+Common Graphics adds read-only StorageBufferBinding and BufferRole::Storage;
+Vulkan/OpenGL retain native allocation, range/alignment checks and descriptor
+translation. Existing FrameContext owns upload handles, recycling after its slot
+fence. The general Vulkan buffer owner also supplies native per-frame slots; this
+first implementation therefore reserves up to frames_in_flight squared copies
+across logical FrameContexts. It is bounded and reported separately from payload
+bytes; later consolidation requires measured memory pressure. Retained buffers
+are shared by renderer generations through existing frame ownership. They are
+CPU-uploaded retained external reads of the lighting pass, not compute outputs.
+A future GPU builder must add explicit graph writes/reads and synchronization.
+
+The public `raster/lighting` fragment exposes clustered_lighting, cluster_tile_size,
+cluster_depth_slices, cluster_max_lights and cluster_index_budget. Parameters use
+RG4 transactions and recording-only impact. PT light sampling remains independent.
+
+## Scoped evidence and remaining gates
+
+The primary fixture is `level/rg6_sponza_lights.level`: original textured Sponza
+objects/camera/sun/environment are unchanged, with 192 point and 64 spot sources
+added through the hall. Runtime admits 259 lights. The tile wall remains a small
+supplemental fixture. Vulkan/OpenGL deterministic images match brute force exactly.
+Debug Vulkan validates the expanded fixture including hybrid ray-query shadows;
+optimized Vulkan also completes that mode. Performance comparisons use raster
+with RT off and rebuilt RelWithDebInfo, not Debug timings.
+
+Three paired fixed-camera windows (36 distinct latest-frame snapshots per mode)
+show lighting GPU p50 2.264 -> 0.813 ms. Per-pair reductions span 47--76%; total
+frame pacing/variance prevents claiming an uncapped FPS gain. CPU first-record
+assignment is 1.47--3.12 ms, while exact-input reuse is about 0.005 ms. Shared grid
+corners/depth boundaries and depth-slice candidate filters bound repeated work.
+
+GPU assignment remains a measured later slice. Moving-camera/light performance,
+full-capacity/grid stress and normal window-close evidence remain open. Current
+frame-slot, resize and GPU-transaction retirement evidence is scoped; MCP stop is
+not orderly-close evidence. Full RG8 acceptance is not implied.
+
+For live experiments, describe root `scene3d.renderpipeline`, component
+`raster/lighting`, then validate an instance override such as
+`{"raster/lighting":{"clustered_lighting":false}}` with its described base
+revision. Use the [activation workflow](../activation.md) to publish or rollback.
+Both on/off trials must use the same admitted lights and rendering conditions.
