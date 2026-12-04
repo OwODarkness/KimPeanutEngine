@@ -29,9 +29,13 @@ layout(binding = 5) uniform sampler2D normal_texture;
 layout(binding = 6) uniform sampler2D metallic_texture;
 layout(binding = 7) uniform sampler2D roughness_texture;
 layout(binding = 8) uniform sampler2D occlusion_texture;
-layout(binding = 9) uniform SelectionData
+layout(std140, binding = 9) uniform SelectionData
 {
+#if KP_SCENE_INSTANCING
+    vec4 selected[64];
+#else
     vec4 selected;
+#endif
 } selection_data;
 
 layout(binding = 0) uniform PerPassData
@@ -43,6 +47,17 @@ layout(binding = 0) uniform PerPassData
     vec4 temporal_params;
     vec4 history_params;
 } pass_data;
+#if KP_SCENE_INSTANCING
+struct InstanceObjectData {
+    mat4 model;
+    mat4 previous_submitted_model;
+    vec4 temporal_state;
+    vec4 temporal_identity;
+};
+layout(std140, binding = 1) uniform InstanceObjects { InstanceObjectData objects[64]; } instance_data;
+layout(location = 5) flat in uint frag_instance_index;
+#define object_data instance_data.objects[frag_instance_index]
+#else
 layout(binding = 1) uniform PerObjectData
 {
     mat4 model;
@@ -50,6 +65,7 @@ layout(binding = 1) uniform PerObjectData
     vec4 temporal_state;
     vec4 temporal_identity;
 } object_data;
+#endif
 
 layout(location = 0) in vec2 frag_texcoord;
 layout(location = 1) in vec3 frag_T;
@@ -149,7 +165,11 @@ void main()
     out_albedo = vec4(albedo, base_sample.a * material_data.base_color.a);
     out_normal = vec4(normal, 1.0);
     out_material = vec4(metallic, roughness, occlusion, 1.0);
+#if KP_SCENE_INSTANCING
+    out_selection = selection_data.selected[frag_instance_index].x;
+#else
     out_selection = selection_data.selected.x;
+#endif
 
     vec4 local_position = vec4(frag_local_position, 1.0);
     vec4 current_world = object_data.model * local_position;

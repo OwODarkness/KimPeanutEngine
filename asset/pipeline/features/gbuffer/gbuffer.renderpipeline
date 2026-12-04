@@ -4,6 +4,10 @@
   "id": "gbuffer",
   "interface": {
     "inputs": {},
+    "parameters": {
+      "instancing": {"type": "boolean", "default": true},
+      "draw_policy": {"type": "integer", "default": 0, "minimum": 0, "maximum": 2}
+    },
     "targets": {
       "gbuffer": {
         "kind": "texture"
@@ -20,6 +24,10 @@
       "id": "g_buffer",
       "type": "render.gbuffer",
       "type_version": 1,
+      "parameters": {
+        "instancing": {"parameter": "instancing"},
+        "draw_policy": {"parameter": "draw_policy"}
+      },
       "when": {
         "any": [
           {

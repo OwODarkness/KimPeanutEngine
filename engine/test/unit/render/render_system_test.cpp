@@ -6,6 +6,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -24,6 +25,7 @@
 #include "render/deferred_renderer.h"
 #include "render/render_resource_resolver.h"
 #include "render/render_system.h"
+#include "render/render_shader_data.h"
 #include "render/render_submission_executor.h"
 #include "render/prepared_render_asset_catalog.h"
 #include "render/passes/capture_view_pass.h"
@@ -562,7 +564,7 @@ namespace
 
     std::shared_ptr<const render::PreparedRenderAssetCatalog> BuildPreparedCatalog(
         const std::vector<asset::AssetID> &extra_textures = {},
-        std::shared_ptr<const data::PipelineArtifact> pipeline = {})
+        std::shared_ptr<const data::PipelineArtifact> pipeline = {}, bool instanced = false)
     {
         render::PreparedRenderAssetCatalogBuild build;
         build.graphics_api = GraphicsAPIType::GRAPHICS_API_OPENGL;
@@ -589,6 +591,13 @@ namespace
                           vertex_id);
         program->BindData(ShaderStage::SHADER_STAGE_FRAGMENT, ShaderFormat::SHADER_FORMAT_GLSL,
                           fragment_id);
+        if (instanced)
+        {
+            program->BindData(ShaderStage::SHADER_STAGE_VERTEX, ShaderFormat::SHADER_FORMAT_GLSL,
+                              vertex_id, asset::ShaderProgramVariant::Instanced);
+            program->BindData(ShaderStage::SHADER_STAGE_FRAGMENT, ShaderFormat::SHADER_FORMAT_GLSL,
+                              fragment_id, asset::ShaderProgramVariant::Instanced);
+        }
         build.records.push_back({program_id, program, {vertex_id, fragment_id}});
 
         auto make_texture = [](uint32_t value)
@@ -802,6 +811,40 @@ TEST(SceneDrawRecorderTest, ReusesSectionPacketsUntilWorldRevisionChanges)
     EXPECT_EQ(recorder.GetProfileCounters().section_packet_build_calls, 1u);
 
     resolver.Cleanup();
+}
+
+TEST(FrameContextTest, StableUniformRetainsOwnedBytesAcrossFramesAndRangeChanges)
+{
+    FakeBackend backend(std::make_shared<BackendProbe>());
+    render::FrameContext frame;
+    frame.Initialize(backend, 4096);
+    frame.Begin(0, {1, 0, 1.0f / 60.0f}, {320, 200});
+    std::array<uint32_t, 4> source{1, 2, 3, 4};
+    const auto original = source;
+    const auto first = frame.UpdateStableUniform(7, source);
+    ASSERT_TRUE(first.IsValid());
+    source[0] = 99;
+    const auto same = frame.UpdateStableUniform(7, original);
+    EXPECT_EQ(same.offset, first.offset);
+    EXPECT_EQ(frame.GetProfileCounters().uniform_writes, 1);
+    frame.End();
+    frame.Begin(0, {2, 0, 1.0f / 60.0f}, {320, 200});
+    EXPECT_EQ(frame.UpdateStableUniform(7, original).offset, first.offset);
+    EXPECT_EQ(frame.GetProfileCounters().uniform_writes, 0);
+    const auto changed = frame.UpdateStableUniform(7, source);
+    ASSERT_TRUE(changed.IsValid());
+    EXPECT_EQ(frame.GetProfileCounters().uniform_writes, 1);
+    EXPECT_EQ(std::memcmp(changed.mapped, source.data(), sizeof(source)), 0);
+    ASSERT_TRUE(frame.WriteFrameBuffer(changed.buffer, changed.offset, std::as_bytes(std::span{source})));
+    ASSERT_TRUE(frame.UpdateStableUniform(7, source).IsValid());
+    EXPECT_EQ(frame.GetProfileCounters().uniform_writes, 2);
+    const std::array<uint32_t, 8> larger{8, 7, 6, 5, 4, 3, 2, 1};
+    const auto resized = frame.UpdateStableUniform(7, larger);
+    ASSERT_TRUE(resized.IsValid());
+    EXPECT_EQ(resized.range, sizeof(larger));
+    EXPECT_EQ(std::memcmp(resized.mapped, larger.data(), sizeof(larger)), 0);
+    EXPECT_EQ(frame.GetProfileCounters().uniform_writes, 3);
+    frame.Cleanup();
 }
 
 TEST(FrameContextTest, ReusesStableBindingSetAndPublishesDynamicOffsets)
@@ -2154,4 +2197,230 @@ TEST(RenderSystemLifecycleTest, PipelineSelectionsKeepContextAndNativeStateIndep
     ASSERT_TRUE(left.BeginFrame(1.0f / 60.0f)); ASSERT_TRUE(left.ExecuteEditorCompositePass([] {})); ASSERT_TRUE(left.EndFrame());
     EXPECT_EQ(left.GetMetrics().profile.graph->catalog->passes.front().bundle_revision, left_source.bundle_revision);
     left.Shutdown();
+}
+
+class SceneInstanceRecordingTest : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        assets = BuildPreparedCatalog({}, {}, true);
+        ASSERT_TRUE(assets);
+        resolver = std::make_unique<render::RenderResourceResolver>(backend, *assets);
+        materials.SetResourceResolver(resolver.get());
+        render::MaterialTemplateDesc description;
+        description.shader_program = assets->GetBuiltIn(render::BuiltInRenderAsset::GBufferDebugProgram);
+        description.compatible_passes = {render::MaterialPass::GBuffer};
+        description.parameters = {{"base_color", Vector4f{1, 1, 1, 1}}};
+        const auto type = materials.CreateTemplate(description);
+        material = materials.CreateInstance({type, {}});
+        ASSERT_EQ(materials.GetInstanceResolution(material).state, render::MaterialResourceState::Ready);
+        data::MeshData geometry;
+        geometry.vertices.resize(3);
+        geometry.indices = {0, 1, 2};
+        geometry.sections = {{0, 3, 0}};
+        const auto mesh = resolver->GetOrCreateMesh({72, 1, asset::AssetType::KPAT_Mesh}, geometry);
+        for (uint32_t i = 0; i < 2; ++i)
+        {
+            render::SceneDrawItem item;
+            item.proxy.handle = {i + 10, 1};
+            item.proxy.mesh = mesh; item.proxy.material = material;
+            item.proxy.flags.visible = true; item.proxy.flags.selected = i == 1;
+            item.proxy.world_transform.position_.x_ = static_cast<float>(i * 2);
+            item.pipeline = resolver->FindMaterialPipeline(type, render::MaterialPass::GBuffer);
+            item.instanced_pipeline = resolver->FindMaterialPipeline(type, render::MaterialPass::GBufferInstanced);
+            item.section_index = 0;
+            items.push_back(item);
+        }
+        ASSERT_TRUE(items.front().instanced_pipeline.IsValid());
+        frame.Initialize(backend, 65536);
+        Begin(1);
+    }
+    void Begin(uint64_t number)
+    {
+        frame.Begin(0, {number, 0, 1.0f / 60.0f}, {320, 200});
+        pass = frame.UpdateStableUniform(0x1234, render::PerPassData{});
+        std::vector<render::MeshProxy> snapshot;
+        for (const auto &item : items) snapshot.push_back(item.proxy);
+        recorder.BeginFrame(std::move(snapshot), number);
+    }
+    std::optional<render::SceneDrawRecordResult> Record()
+    { return recorder.TryRecordMeshBatch(items, 0, pass, frame, materials, *resolver, *backend.GetCommandRecorder()); }
+    template<typename T> T Read(uint32_t binding, size_t element = 0)
+    {
+        const auto &desc = probe->binding_descriptions.at(probe->last_bound_set);
+        size_t dynamic_index = 0;
+        for (const auto &entry : desc.bindings)
+            if (const auto *uniform = std::get_if<graphics::UniformBufferBinding>(&entry))
+            {
+                if (uniform->binding == binding)
+                {
+                    const auto *data = static_cast<const std::byte *>(backend.MapUniformBuffer(
+                        uniform->buffer, frame.GetUniformCapacity()));
+                    T result{};
+                    std::memcpy(&result, data + uniform->offset + probe->last_dynamic_offsets.at(dynamic_index) + element * sizeof(T), sizeof(T));
+                    return result;
+                }
+                ++dynamic_index;
+            }
+        ADD_FAILURE() << "missing uniform binding " << binding;
+        return {};
+    }
+    void TearDown() override
+    {
+        frame.Cleanup(); recorder.Clear();
+        materials.SetResourceResolver(nullptr);
+        if (resolver) resolver->Cleanup();
+    }
+    std::shared_ptr<BackendProbe> probe = std::make_shared<BackendProbe>();
+    FakeBackend backend{probe};
+    std::shared_ptr<const render::PreparedRenderAssetCatalog> assets;
+    std::unique_ptr<render::RenderResourceResolver> resolver;
+    render::MaterialSystem materials;
+    render::MaterialInstanceHandle material;
+    std::vector<render::SceneDrawItem> items;
+    render::FrameContext frame;
+    render::SceneDrawRecorder recorder;
+    render::UniformAllocation pass;
+};
+
+TEST_F(SceneInstanceRecordingTest, OneDrawPreservesSelectionIdentityAndSubmittedMotionAcrossReordering)
+{
+    const auto result = Record();
+    ASSERT_TRUE(result); ASSERT_TRUE(result->succeeded);
+    EXPECT_EQ(result->draw_calls, 1); EXPECT_EQ(result->sections, 2);
+    EXPECT_EQ(backend.GetCommandRecorder()->GetProfileCounters().instances_emitted, 2);
+    EXPECT_FLOAT_EQ(Read<Vector4f>(9, 0).x_, 0);
+    EXPECT_FLOAT_EQ(Read<Vector4f>(9, 1).x_, 1);
+    EXPECT_FLOAT_EQ(Read<render::PerObjectData>(1, 0).temporal_identity.x_, 11.0f / 255.0f);
+    EXPECT_FLOAT_EQ(Read<render::PerObjectData>(1, 1).temporal_identity.x_, 12.0f / 255.0f);
+    EXPECT_FLOAT_EQ(Read<render::PerObjectData>(1).temporal_state.x_, 0);
+    const auto first = items[0].proxy.world_transform;
+    recorder.CommitSubmittedFrame(true); frame.End();
+    items[0].proxy.world_transform.position_.x_ = 9;
+    std::swap(items[0], items[1]); Begin(2);
+    const auto second = Record(); ASSERT_TRUE(second); ASSERT_TRUE(second->succeeded);
+    const auto motion = Read<render::PerObjectData>(1, 1);
+    EXPECT_FLOAT_EQ(motion.temporal_state.x_, 1);
+    EXPECT_EQ(motion.previous_submitted_model, Matrix4f::MakeTransformMatrix(first).Transpose());
+    recorder.CommitSubmittedFrame(false); frame.End();
+    items[1].proxy.world_transform.position_.x_ = 15; Begin(3);
+    const auto third = Record(); ASSERT_TRUE(third); ASSERT_TRUE(third->succeeded);
+    EXPECT_EQ(Read<render::PerObjectData>(1, 1).previous_submitted_model,
+              Matrix4f::MakeTransformMatrix(first).Transpose());
+}
+
+TEST_F(SceneInstanceRecordingTest, StaticFramesKeepSelectionResetAndGenerationalIdentityFresh)
+{
+    for (uint64_t number = 1; number <= 3; ++number)
+    {
+        if (number > 1) Begin(number);
+        const auto result = Record(); ASSERT_TRUE(result); ASSERT_TRUE(result->succeeded);
+        recorder.CommitSubmittedFrame(true); frame.End();
+    }
+    items[0].proxy.flags.selected = true;
+    items[1].proxy.flags.selected = false;
+    Begin(4);
+    const auto selected = Record(); ASSERT_TRUE(selected); ASSERT_TRUE(selected->succeeded);
+    EXPECT_FLOAT_EQ(Read<Vector4f>(9, 0).x_, 1);
+    EXPECT_FLOAT_EQ(Read<Vector4f>(9, 1).x_, 0);
+    recorder.CommitSubmittedFrame(true); frame.End();
+    recorder.ResetTemporalHistory(); Begin(5);
+    const auto reset = Record(); ASSERT_TRUE(reset); ASSERT_TRUE(reset->succeeded);
+    EXPECT_FLOAT_EQ(Read<render::PerObjectData>(1).temporal_state.x_, 0);
+    recorder.CommitSubmittedFrame(true); frame.End();
+    ++items[0].proxy.handle.generation;
+    items[0].proxy.world_transform.position_.x_ = 7;
+    Begin(6);
+    const auto replaced = Record(); ASSERT_TRUE(replaced); ASSERT_TRUE(replaced->succeeded);
+    const auto object = Read<render::PerObjectData>(1);
+    EXPECT_FLOAT_EQ(object.temporal_state.x_, 0);
+    EXPECT_EQ(object.model, Matrix4f::MakeTransformMatrix(items[0].proxy.world_transform).Transpose());
+    EXPECT_EQ(object.previous_submitted_model, object.model);
+}
+
+TEST_F(SceneInstanceRecordingTest, BatchAllocationFailureLeavesSpaceForCompleteScalarFallback)
+{
+    frame.Cleanup(); frame.Initialize(backend, 4096); Begin(2);
+    const auto before = frame.GetUniformUsed();
+    EXPECT_FALSE(Record().has_value());
+    EXPECT_EQ(frame.GetUniformUsed(), before);
+    EXPECT_EQ(recorder.GetProfileCounters().instance_allocation_fallbacks, 1);
+    for (const auto &item : items)
+        EXPECT_TRUE(recorder.RecordMeshProxy(item.proxy, pass, frame, materials, *resolver,
+            *backend.GetCommandRecorder(), render::MaterialPass::GBuffer, item.section_index).succeeded);
+    EXPECT_EQ(probe->draw_count, 2);
+}
+
+TEST_F(SceneInstanceRecordingTest, FragmentedBatchesPreserveCompleteScalarFallbackAcrossFrames)
+{
+    const auto original = items.front();
+    items.clear();
+    for (uint32_t i = 0; i < 100; ++i)
+    {
+        auto item = original;
+        item.proxy.handle = {100 + i, 1};
+        item.proxy.world_transform.scale_.x_ = (i / 2) % 2 == 0 ? 1.0f : -1.0f;
+        items.push_back(item);
+    }
+    frame.Cleanup(); frame.Initialize(backend, 65536);
+    const auto batches = render::SceneDrawListBuilder::BuildBatches(items, true);
+    ASSERT_EQ(batches.size(), 50);
+    for (uint64_t number = 2; number <= 4; ++number)
+    {
+        Begin(number);
+        const auto reserves = recorder.BuildScalarUniformReserves(items, materials, frame);
+        uint64_t sections = 0;
+        for (size_t index = 0; index < batches.size(); ++index)
+        {
+            const auto &batch = batches[index];
+            const std::span<const render::SceneDrawItem> group{items.data() + batch.first, batch.count};
+            const auto recorded = recorder.TryRecordMeshBatch(group, index, pass, frame, materials,
+                *resolver, *backend.GetCommandRecorder(), reserves[batch.first]);
+            if (recorded)
+            {
+                ASSERT_TRUE(recorded->succeeded);
+                sections += recorded->sections;
+            }
+            else for (const auto &item : group)
+            {
+                const auto scalar = recorder.RecordMeshProxy(item.proxy, pass, frame, materials,
+                    *resolver, *backend.GetCommandRecorder(), render::MaterialPass::GBuffer, item.section_index);
+                ASSERT_TRUE(scalar.succeeded);
+                sections += scalar.sections;
+            }
+        }
+        EXPECT_EQ(sections, 100);
+        EXPECT_GT(recorder.GetProfileCounters().instance_batches, 0);
+        const size_t alignment = frame.GetUniformAlignment();
+        const size_t shadow_stride = (sizeof(render::PerObjectData) + alignment - 1) / alignment * alignment;
+        EXPECT_GE(frame.GetUniformCapacity() - frame.GetUniformUsed(), items.size() * shadow_stride);
+        recorder.CommitSubmittedFrame(true); frame.End();
+    }
+}
+
+TEST_F(SceneInstanceRecordingTest, RejectedNativeBindingCannotMasqueradeAsScalarFallback)
+{
+    probe->fail_resource_binding = true;
+    const auto result = Record();
+    ASSERT_TRUE(result);
+    EXPECT_FALSE(result->succeeded);
+    EXPECT_EQ(probe->draw_count, 0);
+}
+
+TEST_F(SceneInstanceRecordingTest, AlphaBlendRetainsOrderedPacketsAndCannotOptIntoBatches)
+{
+    render::MaterialTemplateDesc description;
+    description.shader_program = assets->GetBuiltIn(render::BuiltInRenderAsset::GBufferDebugProgram);
+    description.compatible_passes = {render::MaterialPass::GBuffer};
+    description.pipeline_state.blend_mode = render::MaterialBlendMode::AlphaBlend;
+    const auto type = materials.CreateTemplate(description);
+    const auto blend = materials.CreateInstance({type, {}});
+    EXPECT_FALSE(resolver->FindMaterialPipeline(type, render::MaterialPass::GBufferInstanced).IsValid());
+    std::vector<render::MeshProxy> proxies{items[1].proxy, items[0].proxy};
+    for (auto &proxy : proxies) proxy.material = blend;
+    const auto lists = render::SceneDrawListBuilder::Build(proxies, materials, *resolver, render::MaterialPass::GBuffer);
+    EXPECT_TRUE(lists.opaque.empty()); ASSERT_EQ(lists.alpha_blend.size(), 2);
+    EXPECT_EQ(lists.alpha_blend[0].proxy.handle, proxies[0].handle);
+    EXPECT_EQ(lists.alpha_blend[1].proxy.handle, proxies[1].handle);
 }

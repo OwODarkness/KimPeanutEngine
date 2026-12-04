@@ -4,7 +4,8 @@
 RG2 current-consumer measurement/inspection is implemented (2026-11-29); RG3's
 production declaration migration, RG3.5 modular authoring and RG3.6's CPU agent
 workflow and RG4's scoped native transactions are verified; broader RG4 stress
-and RG5--RG8 remain open.**
+and RG6--RG8 remain open. RG5's bounded opaque G-buffer consumer has scoped
+correctness and performance evidence (2026-12-03).**
 Read the [completion overview](overview.md) for the current component map and
 [RG0 analysis](.review/RG0.md) for source-backed capability and correctness gaps.
 The R3 design below is preserved as foundation/history; its stage non-goals and

@@ -124,7 +124,8 @@ namespace kpengine::render
         return allocation;
     }
 
-    UniformAllocation FrameContext::UpdateStableUniform(uint64_t key, const void *data, size_t size)
+    UniformAllocation FrameContext::UpdateStableUniform(uint64_t key, const void *data, size_t size,
+                                                        size_t reserved_bytes)
     {
         if (!active_ || !data || size == 0)
         {
@@ -134,6 +135,10 @@ namespace kpengine::render
         StableUniformRecord &record = stable_uniforms_[key];
         if (!record.allocation.IsValid() || record.allocation.range != size)
         {
+            const size_t offset = AlignUp(uniform_cursor_, uniform_alignment_);
+            if (offset > uniform_capacity_ || size > uniform_capacity_ - offset ||
+                reserved_bytes > uniform_capacity_ - offset - size)
+                return {};
             record.allocation = AllocateUniform(size);
             if (!record.allocation.IsValid())
             {
@@ -144,9 +149,12 @@ namespace kpengine::render
             record.initialized = false;
         }
 
-        if (!record.initialized || std::memcmp(record.allocation.mapped, data, size) != 0)
+        // Mapped upload memory can be uncached; compare the retained CPU bytes.
+        if (!record.initialized || std::memcmp(record.uploaded_bytes.data(), data, size) != 0)
         {
             const auto started = std::chrono::steady_clock::now();
+            record.uploaded_bytes.resize(size);
+            std::memcpy(record.uploaded_bytes.data(), data, size);
             std::memcpy(record.allocation.mapped, data, size);
             backend_->MarkUniformBufferRangeWritten(record.allocation.buffer,
                                                      record.allocation.offset,
@@ -301,7 +309,16 @@ namespace kpengine::render
         {
             return false;
         }
-        return backend_->WriteFrameBuffer(buffer, offset, data);
+        const bool uniform = buffer == uniform_buffer_;
+        if (uniform && (offset > uniform_capacity_ || data.size() > uniform_capacity_ - offset))
+            return false;
+        if (!backend_->WriteFrameBuffer(buffer, offset, data)) return false;
+        if (uniform)
+            for (auto &[key, record] : stable_uniforms_)
+                if (offset < record.allocation.offset + record.allocation.range &&
+                    record.allocation.offset < offset + data.size())
+                    record.initialized = false;
+        return true;
     }
 
     FrameLightingBinding FrameContext::CreateLightingBinding(const LightGpuFrameData &lighting_data)

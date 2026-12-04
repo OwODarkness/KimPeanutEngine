@@ -129,6 +129,7 @@ namespace kpengine::render
         Scene,
         ShadowDepth, // reserved for the D4 directional shadow pass family
         GBuffer,
+        GBufferInstanced,
     };
 
     struct MaterialPipelineState

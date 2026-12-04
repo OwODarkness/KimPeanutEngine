@@ -232,6 +232,17 @@ namespace kpengine::render
                 return {MaterialResourceState::Failed, "pipeline creation failed"};
             }
             pipelines.emplace(pass, pipeline);
+            if (pass == MaterialPass::GBuffer && !use_bindless_pipeline &&
+                desc.pipeline_state.blend_mode == MaterialBlendMode::Opaque &&
+                program->GetData(ShaderStage::SHADER_STAGE_VERTEX, ShaderFormat::SHADER_FORMAT_GLSL,
+                                 asset::ShaderProgramVariant::Instanced).IsValid() &&
+                program->GetData(ShaderStage::SHADER_STAGE_FRAGMENT, ShaderFormat::SHADER_FORMAT_GLSL,
+                                 asset::ShaderProgramVariant::Instanced).IsValid())
+            {
+                const auto instanced = GetOrCreateDefaultPipeline(desc.shader_program, *program,
+                    &desc.pipeline_state, false, MaterialPass::GBufferInstanced);
+                if (instanced.IsValid()) pipelines.emplace(MaterialPass::GBufferInstanced, instanced);
+            }
         }
         if (pipelines.empty())
         {
@@ -567,7 +578,9 @@ namespace kpengine::render
                                                            bool bindless_texture_table_compatible,
                                                            MaterialPass pass)
     {
-        const asset::ShaderProgramVariant variant = bindless_texture_table_compatible
+        const asset::ShaderProgramVariant variant = pass == MaterialPass::GBufferInstanced
+                                                        ? asset::ShaderProgramVariant::Instanced
+                                                        : bindless_texture_table_compatible
                                                         ? asset::ShaderProgramVariant::Bindless
                                                         : asset::ShaderProgramVariant::Bound;
         const auto vert_shader = prepared_assets_->Get<asset::ShaderResource>(
@@ -586,7 +599,7 @@ namespace kpengine::render
         graphics::PipelineDesc desc{};
         desc.vert_shader = vert_shader->data.get();
         desc.frag_shader = frag_shader->data.get();
-        if (pass == MaterialPass::GBuffer)
+        if (pass == MaterialPass::GBuffer || pass == MaterialPass::GBufferInstanced)
         {
             // Deferred G-buffer: canonical 5-attribute layout (matches the
             // data::Vertex field order and the audited tangent convention) into

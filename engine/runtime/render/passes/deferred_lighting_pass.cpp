@@ -11,6 +11,7 @@
 #include "render/temporal_jitter.h"
 #include "render/render_world/scene_draw_list.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <vector>
@@ -146,7 +147,8 @@ namespace kpengine::render
         Vector2f current_jitter_uv, Vector2f previous_jitter_uv,
         SceneDrawRecorder &draw_recorder, MaterialSystem &materials,
         RenderResourceResolver &resource_resolver,
-        graphics::CommandRecorder &recorder, RenderTarget *target)
+        graphics::CommandRecorder &recorder, RenderTarget *target,
+        bool instancing, OpaqueDrawPolicy policy)
     {
         DeferredLightingRecordResult result{};
         if (target == nullptr)
@@ -177,32 +179,55 @@ namespace kpengine::render
                 draw_recorder.BuildVisibleSections(camera.GetViewProjectionMatrix(),
                                                    resource_resolver);
             SceneDrawLists draw_lists = SceneDrawListBuilder::Build(
-                visible_sections, materials, resource_resolver, MaterialPass::GBuffer);
-            SceneDrawListBuilder::SortOpaqueFrontToBack(
-                draw_lists.opaque, camera.GetPosition(), camera.GetForward());
+                visible_sections, materials, resource_resolver, MaterialPass::GBuffer, false);
+            SceneDrawListBuilder::SortOpaqueByPolicy(
+                draw_lists.opaque, camera.GetPosition(), camera.GetForward(), policy);
             const UniformAllocation per_pass = frame_context.UpdateStableUniform(
                 gbuffer_pass_detail::kPerPassUniformKey, per_pass_data);
             if (!per_pass.IsValid())
                 return result;
 
-            for (const SceneDrawItem &item : draw_lists.opaque)
+            const auto batches = SceneDrawListBuilder::BuildBatches(draw_lists.opaque, instancing);
+            draw_recorder.ObserveBatchPlan(batches);
+            const auto reserves = std::any_of(batches.begin(), batches.end(),
+                [](const auto &batch) { return batch.count > 1; })
+                ? draw_recorder.BuildScalarUniformReserves(draw_lists.opaque, materials, frame_context)
+                : std::vector<size_t>{};
+            uint64_t instance_slot = 0;
+            for (size_t batch_index = 0; batch_index < batches.size(); ++batch_index)
             {
-                const SceneDrawRecordResult draw = draw_recorder.RecordMeshProxy(
-                    item.proxy, per_pass, frame_context, materials, resource_resolver,
-                    recorder, MaterialPass::GBuffer, item.section_index);
-                result.draw_calls += draw.draw_calls;
-                result.sections += draw.sections;
-                if (!draw.succeeded)
-                    return result;
-                if (item.section_index != std::numeric_limits<uint32_t>::max())
+                const auto &batch = batches[batch_index];
+                const std::span<const SceneDrawItem> items{draw_lists.opaque.data() + batch.first, batch.count};
+                const auto recorded = batch.count > 1
+                    ? draw_recorder.TryRecordMeshBatch(items, instance_slot++, per_pass,
+                        frame_context, materials, resource_resolver, recorder, reserves[batch.first]) : std::nullopt;
+                if (recorded)
                 {
-                    const auto *const sections = resource_resolver.FindMeshSections(item.proxy.mesh);
-                    if (sections != nullptr && item.section_index < sections->size())
-                        result.triangles += (*sections)[item.section_index].index_count / 3U;
+                    result.draw_calls += recorded->draw_calls;
+                    result.sections += recorded->sections;
+                    if (!recorded->succeeded) return result;
                 }
                 else
                 {
-                    result.triangles += resource_resolver.GetMeshTriangleCount(item.proxy.mesh);
+                    for (const auto &item : items)
+                    {
+                        const auto draw = draw_recorder.RecordMeshProxy(item.proxy, per_pass,
+                            frame_context, materials, resource_resolver, recorder,
+                            MaterialPass::GBuffer, item.section_index);
+                        result.draw_calls += draw.draw_calls;
+                        result.sections += draw.sections;
+                        if (!draw.succeeded) return result;
+                    }
+                }
+                for (const auto &item : items)
+                {
+                    if (item.section_index != std::numeric_limits<uint32_t>::max())
+                    {
+                        const auto *sections = resource_resolver.FindMeshSections(item.proxy.mesh);
+                        if (sections && item.section_index < sections->size())
+                            result.triangles += (*sections)[item.section_index].index_count / 3U;
+                    }
+                    else result.triangles += resource_resolver.GetMeshTriangleCount(item.proxy.mesh);
                 }
             }
         }

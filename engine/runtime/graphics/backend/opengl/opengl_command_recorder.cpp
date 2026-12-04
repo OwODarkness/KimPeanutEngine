@@ -504,7 +504,6 @@ namespace kpengine::graphics
                                              uint32_t first_index, int32_t vertex_offset,
                                              uint32_t first_instance)
     {
-        (void)first_instance;
         if (draws_suppressed_) return;
         const OpenglPipeline *const pipeline = services_.pipeline_manager
                                                    ? services_.pipeline_manager->GetPipelineResource(
@@ -530,10 +529,10 @@ namespace kpengine::graphics
                 return;
             }
             const size_t byte_offset = recorded_index_offset_ + offset * element_size;
-            glDrawElementsInstancedBaseVertex(
+            glDrawElementsInstancedBaseVertexBaseInstance(
                 pipeline->primitive_topology_type_, static_cast<GLsizei>(count), index_type,
                 reinterpret_cast<const void *>(byte_offset),
-                static_cast<GLsizei>(instance_count), vertex_offset);
+                static_cast<GLsizei>(instance_count), vertex_offset, first_instance);
             ++profile_counters_.draw_calls_emitted;
             profile_counters_.instances_emitted += instance_count;
             profile_counters_.indices_emitted += uint64_t(count) * instance_count;

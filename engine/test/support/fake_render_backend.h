@@ -90,6 +90,8 @@ namespace kpengine::test
         int render_target_end_count = 0;
         int descriptor_set_create_count = 0;
         std::vector<graphics::ResourceBindingSetDesc> resource_binding_snapshots;
+        graphics::DescriptorSetHandle last_bound_set;
+        graphics::DynamicUniformOffsets last_dynamic_offsets;
         std::unordered_map<graphics::DescriptorSetHandle, graphics::ResourceBindingSetDesc> binding_descriptions;
         std::vector<graphics::ResourcePipelineStage> requirement_stages;
         struct TargetUsageRecord
@@ -606,9 +608,11 @@ namespace kpengine::test
     }
 
     inline bool FakeCommandRecorder::BindResourceBindings(
-        graphics::PipelineHandle, graphics::DescriptorSetHandle,
-        const graphics::DynamicUniformOffsets &)
+        graphics::PipelineHandle, graphics::DescriptorSetHandle set,
+        const graphics::DynamicUniformOffsets &offsets)
     {
+        backend_.Probe().last_bound_set = set;
+        backend_.Probe().last_dynamic_offsets = offsets;
         return !backend_.Probe().fail_resource_binding;
     }
 

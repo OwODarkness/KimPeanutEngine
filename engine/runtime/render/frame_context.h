@@ -89,10 +89,13 @@ namespace kpengine::render
         bool IsActive() const override { return active_; }
         size_t GetUniformCapacity() const { return uniform_capacity_; }
         size_t GetUniformUsed() const { return uniform_cursor_; }
+        size_t GetUniformAlignment() const { return uniform_alignment_; }
         graphics::Extent2D GetRenderExtent() const { return render_extent_; }
 
         UniformAllocation AllocateUniform(size_t size) override;
-        UniformAllocation UpdateStableUniform(uint64_t key, const void *data, size_t size);
+        // Stable payload writes must use this method or WriteFrameBuffer.
+        UniformAllocation UpdateStableUniform(uint64_t key, const void *data, size_t size,
+                                              size_t reserved_bytes = 0);
         FrameResourceBinding CreateOrGetStableBindingSet(
             uint64_t key, graphics::PipelineHandle pipeline,
             const std::vector<graphics::ResourceBinding> &bindings);
@@ -157,6 +160,7 @@ namespace kpengine::render
         struct StableUniformRecord
         {
             UniformAllocation allocation;
+            std::vector<std::byte> uploaded_bytes;
             bool initialized = false;
         };
 

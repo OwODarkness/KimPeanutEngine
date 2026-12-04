@@ -1366,6 +1366,8 @@ namespace kpengine::render
     {
         if (active_frame_context_ == nullptr || active_pass_context_ == nullptr)
             return false;
+        const auto policy = static_cast<OpaqueDrawPolicy>(
+            std::get<int64_t>(active_instance_->parameters.at("draw_policy")));
         const DeferredLightingRecordResult result = deferred_lighting_pass_.RecordGBuffer(
             *active_frame_context_, scene_camera_,
             previous_submitted_camera_.value_or(scene_camera_.GetCameraData()),
@@ -1377,7 +1379,18 @@ namespace kpengine::render
             scene_draw_recorder_,
             *material_system_, *resource_resolver_, active_pass_context_->GetRecorder(),
             ResolveFrameTexture(RenderFrameResourceRole::GBuffer,
-                                RenderGraphAccess::Write));
+                                RenderGraphAccess::Write),
+            std::get<bool>(active_instance_->parameters.at("instancing")), policy);
+        const auto &counts = scene_draw_recorder_.GetProfileCounters();
+        active_pass_context_->RecordMetric("instance_batches", static_cast<double>(counts.instance_batches));
+        active_pass_context_->RecordMetric("instanced_objects", static_cast<double>(counts.instanced_objects));
+        active_pass_context_->RecordMetric("scalar_draws", static_cast<double>(counts.scalar_draws));
+        active_pass_context_->RecordMetric("instance_upload_bytes", static_cast<double>(counts.instance_upload_bytes));
+        active_pass_context_->RecordMetric("instance_allocation_fallbacks", static_cast<double>(counts.instance_allocation_fallbacks));
+        active_pass_context_->RecordMetric("instance_abi_unavailable", static_cast<double>(counts.instance_abi_unavailable));
+        for (size_t i = 0; i < kSceneBatchBreakMetricIds.size(); ++i)
+            active_pass_context_->RecordMetric(kSceneBatchBreakMetricIds[i],
+                                               static_cast<double>(counts.batch_breaks[i]));
         AddProfileDraws(result.draw_calls, result.sections);
         triangle_count_ += result.triangles;
         return result.succeeded;

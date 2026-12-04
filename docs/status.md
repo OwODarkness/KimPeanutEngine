@@ -1,5 +1,14 @@
 # Project Status
 
+- **Render graph RG5 (2026-12-03; bounded consumer verified)** — Automatic opaque
+  G-buffer instancing uses explicit shader ABI, exact state admission, scalar
+  reservation/fallback and graph metrics. Vulkan/OpenGL images match scalar
+  output; Vulkan Sponza RT runs pass in Debug and RelWithDebInfo. Matched Vulkan
+  fixture CPU p50 is 1.307 → 0.540 ms with 512 → 14 draws; small/Sponza fallback
+  costs pass. Interactive picking and normal-close checks remain unverified. →
+  [plan](render/render_graph/.plan/RG5.md),
+  [evidence](../.spec/journal/2026-12-03-render-graph-rg5.md)
+
 - **Render graph RG4 (2026-11-29; scoped native transactions verified)** —
   Isolated renderer generations support bounded GPU trials, activation,
   last-good restoration, rollback and submission-safe retirement. Twenty warm

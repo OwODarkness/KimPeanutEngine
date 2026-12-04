@@ -3,6 +3,7 @@
 #include "renderer_frame_targets.h"
 #include "passes/temporal_aa_pass.h"
 #include "passes/tone_map_pipeline_contract.h"
+#include "render_world/scene_draw_list.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -83,6 +84,17 @@ namespace kpengine::render
         shadow(FixedRenderPassId::PointShadow, "render.point_shadow", Role::PointShadow);
         NativePipelinePassContract c;
         c.type = "render.gbuffer"; c.owner = "Render/SceneDrawRecorder"; c.tags = {"render", "geometry"};
+        c.parameters["instancing"] = {PipelineParameterContract::Kind::Boolean, data::PipelineParameter{true}};
+        c.parameters["draw_policy"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{0}}, 0.0, 2.0};
+        c.parameters["draw_policy"].impact = PipelineParameterContract::Impact::RecordingOnly;
+        c.parameters["instancing"].impact = PipelineParameterContract::Impact::RecordingOnly;
+        for (const auto *metric : {"instance_batches", "instanced_objects", "scalar_draws",
+                                  "instance_allocation_fallbacks", "instance_abi_unavailable"})
+            c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Sum, "SceneDrawRecorder"});
+        c.metrics.push_back({"instance_upload_bytes", GraphMetricUnit::Bytes, GraphMetricAggregation::Sum, "SceneDrawRecorder"});
+        for (const auto reason : kSceneBatchBreakMetricIds)
+            c.metrics.push_back({std::string(reason), GraphMetricUnit::Count,
+                                 GraphMetricAggregation::Sum, "SceneDrawListBuilder"});
         c.outputs["gbuffer"] = Texture(Role::GBuffer, Usage::ColorAttachment); add(FixedRenderPassId::GBuffer, std::move(c));
         c = {}; c.type = "render.ssao_estimate"; c.owner = "Render/ScreenSpaceAoPass";
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(2, true));

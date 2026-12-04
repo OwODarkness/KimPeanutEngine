@@ -66,6 +66,9 @@ namespace kpengine::render
             }
 
             SceneDrawItem item{MakeDrawPacketProxy(proxy), pipeline, section_index};
+            if (pass == MaterialPass::GBuffer)
+                item.instanced_pipeline = resource_resolver.FindMaterialPipeline(
+                    template_handle, MaterialPass::GBufferInstanced);
             if (*draw_class == MaterialDrawClass::Opaque)
             {
                 draw_lists.opaque.push_back(std::move(item));
@@ -111,7 +114,7 @@ namespace kpengine::render
     SceneDrawLists SceneDrawListBuilder::Build(
         const std::vector<VisibleMeshSection> &visible_sections,
         const MaterialSystem &materials, const RenderResourceResolver &resource_resolver,
-        MaterialPass pass)
+        MaterialPass pass, bool sort_opaque)
     {
         SceneDrawLists draw_lists;
         draw_lists.opaque.reserve(visible_sections.size());
@@ -122,6 +125,7 @@ namespace kpengine::render
         struct ResolvedMaterial
         {
             graphics::PipelineHandle pipeline;
+            graphics::PipelineHandle instanced_pipeline;
             MaterialDrawClass draw_class = MaterialDrawClass::Opaque;
             bool drawable = false;
         };
@@ -140,6 +144,9 @@ namespace kpengine::render
             const MaterialTemplateHandle template_handle = materials.GetInstanceTemplate(material);
             const MaterialTemplateDesc *const template_desc = materials.FindTemplate(template_handle);
             resolved.pipeline = resource_resolver.FindMaterialPipeline(template_handle, pass);
+            if (pass == MaterialPass::GBuffer)
+                resolved.instanced_pipeline = resource_resolver.FindMaterialPipeline(
+                    template_handle, MaterialPass::GBufferInstanced);
             const std::optional<MaterialDrawClass> draw_class = materials.GetDrawClass(material);
             resolved.drawable = template_desc != nullptr && SupportsPass(*template_desc, pass) &&
                                 resolved.pipeline.IsValid() && draw_class.has_value();
@@ -164,6 +171,7 @@ namespace kpengine::render
             }
             SceneDrawItem item{MakeDrawPacketProxy(proxy), resolved.pipeline,
                                visible_section.section_index};
+            item.instanced_pipeline = resolved.instanced_pipeline;
             if (resolved.draw_class == MaterialDrawClass::Opaque)
             {
                 draw_lists.opaque.push_back(std::move(item));
@@ -173,7 +181,7 @@ namespace kpengine::render
                 draw_lists.alpha_blend.push_back(std::move(item));
             }
         }
-        SortOpaque(draw_lists.opaque);
+        if (sort_opaque) SortOpaque(draw_lists.opaque);
         return draw_lists;
     }
 }

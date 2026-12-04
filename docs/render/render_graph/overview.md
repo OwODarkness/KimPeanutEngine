@@ -13,8 +13,9 @@ RG2 scope/limits: [review](.review/RG2.md). Full
 acceptance is tracked in [RG1](.plan/RG1.md). Compiled graphs, typed
 bindings, pass execution, pooled targets and profiling exist. External pipeline
 declarations now own production composition under [RG3](.plan/RG3.md), with
-scoped raster/hybrid/PT and source-only restart evidence. Transactional reload, framework draw
-batching, clustered lighting and an agent strategy interface are proposed. The [RG0 analysis](.review/RG0.md)
+scoped raster/hybrid/PT and source-only restart evidence. RG4 native transactions
+and RG5 bounded opaque G-buffer instancing now have scoped evidence. Clustered
+lighting and an agent strategy interface remain proposed. The [RG0 analysis](.review/RG0.md)
 separates implemented behavior, reproduced gaps and unverified runtime paths.
 
 RG3.5 separates feature-owned declarations from renderer-scoped roots;

@@ -1,11 +1,28 @@
 # RG5 — Framework Draw Scheduling and Batching
 
-- Status: proposed.
+- Status: bounded G-buffer consumer implemented; scoped correctness/performance verified, 2026-12-03.
+- Contract: [spec](../../../../.spec/specs/render-graph-rg5.md),
+  [journal](../../../../.spec/journal/2026-12-03-render-graph-rg5.md).
 - Parent: [overview](../overview.md), [roadmap](../TODO.md).
 - Dependencies: RG1 correctness and RG2 observations. RG3/RG4 enable data-driven
   policy selection; packet work can proceed without waiting for declaration migration.
 
 ## Boundary and existing operations
+
+The first implementation uses an explicit `instanced` shader variant with
+bounded uniform arrays (64 objects), retaining FrameContext's safe-slot storage.
+This avoids a general storage-buffer abstraction before RG6 has its consumer.
+G-buffer fragment parameters select instancing and draw policy (0 front-to-back,
+1 state grouping, 2 depth buckets of 16 world units). Shader variant presence is
+the ABI opt-in; unavailable variants keep scalar recording. Shadow recording
+remains scalar for the initial G-buffer proof. See the spec for acceptance.
+
+The visible-section builder can defer its legacy state sort so G-buffer applies
+exactly one selected policy. Batch packing preserves the existing object ABI;
+FrameContext owns one combined upload and its descriptor ranges. Stable-uniform
+unchanged checks compare retained CPU bytes, since mapped upload memory is not
+guaranteed host-cached. CPU uploads use the existing retained-input contract;
+no GPU-generated buffer or cross-pass producer is introduced.
 
 SceneDrawListBuilder already resolves visible sections and sorts opaque work.
 SceneDrawRecorder owns shared per-frame object/material state and records section
@@ -106,10 +123,15 @@ scene/camera/residency/mode, same transforms and visible work. Record prepare/
 sort/upload/record CPU, GPU time, total frame time, native draws and memory.
 Freeze numeric tolerances from baseline before enabling a default.
 
-- [ ] Compatible repeated draws are automatically grouped without per-object agent edits.
-- [ ] Native draw reduction and preserved per-instance visual/temporal identity are observed.
-- [ ] Ordering restrictions and rejected batches are inspectable through RG2.
-- [ ] Small/heterogeneous workloads retain correct fallback and acceptable measured cost.
+- [x] Compatible repeated draws are automatically grouped without per-object agent edits.
+- [x] Native draw reduction and scalar/instance image parity are observed; selection/history identity has recording-contract coverage.
+- [x] Ordering restrictions and rejected batches are inspectable through RG2.
+- [x] Small/heterogeneous workloads retain correct fallback and acceptable measured cost.
+
+The bounded consumer's evidence is in the journal. Interactive picking and normal
+window-close teardown remain unverified because Computer Use denied engine access.
+Shadows remain scalar; indirect draws, general storage buffers and GPU culling
+remain optional successors. Broader integrated acceptance belongs to RG8.
 
 Risks: packet retention, shader-instance ABI, floating-point/order effects and
 overdraw. Fewer draws alone does not establish better frame performance.

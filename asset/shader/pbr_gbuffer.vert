@@ -14,12 +14,28 @@ layout(binding = 0) uniform PerPassData{
 	vec4 history_params;
 }pass_data;
 
+#if KP_SCENE_INSTANCING
+struct InstanceObjectData {
+	mat4 model;
+	mat4 previous_submitted_model;
+	vec4 temporal_state;
+	vec4 temporal_identity;
+};
+layout(std140, binding = 1) uniform InstanceObjects { InstanceObjectData objects[64]; } instance_data;
+layout(location = 5) flat out uint frag_instance_index;
+#if KP_GRAPHICS_API_VULKAN
+#define object_data instance_data.objects[gl_InstanceIndex]
+#else
+#define object_data instance_data.objects[gl_InstanceID]
+#endif
+#else
 layout(binding = 1) uniform PerObjectData{
 	mat4 model;
 	mat4 previous_submitted_model;
 	vec4 temporal_state;
 	vec4 temporal_identity;
 }object_data;
+#endif
 
 layout(location = 0) in vec3 in_position;
 layout(location = 1) in vec3 in_normal;
@@ -34,6 +50,13 @@ layout(location = 3) out vec3 frag_N;
 layout(location = 4) out vec3 frag_local_position;
 
 void main() {
+#if KP_SCENE_INSTANCING
+#if KP_GRAPHICS_API_VULKAN
+    frag_instance_index = uint(gl_InstanceIndex);
+#else
+    frag_instance_index = uint(gl_InstanceID);
+#endif
+#endif
     mat3 normal_mat = transpose(inverse(mat3(object_data.model)));
     vec3 world_tangent = normal_mat * in_tangent;
     vec3 world_bitangent = normal_mat * in_bitangent;

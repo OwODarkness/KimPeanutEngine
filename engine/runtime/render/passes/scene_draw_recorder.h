@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -14,6 +16,7 @@
 #include "render/material/material_system.h"
 #include "render/render_world/scene_visibility.h"
 #include "render/submitted_transform_history.h"
+#include "render/render_world/scene_draw_list.h"
 
 namespace kpengine::render
 {
@@ -31,6 +34,13 @@ namespace kpengine::render
         double section_packet_build_cpu_ms = 0.0;
         uint64_t section_packet_build_calls = 0;
         uint64_t section_packets_built = 0;
+        uint64_t instance_batches = 0;
+        uint64_t instanced_objects = 0;
+        uint64_t instance_upload_bytes = 0;
+        uint64_t instance_allocation_fallbacks = 0;
+        uint64_t instance_abi_unavailable = 0;
+        uint64_t scalar_draws = 0;
+        std::array<uint64_t, static_cast<size_t>(SceneBatchBreak::Count)> batch_breaks{};
     };
 
     // Shares one revision-stable section snapshot and frame-local binding cache
@@ -43,6 +53,9 @@ namespace kpengine::render
         // retains the prior submitted snapshot for the next attempt.
         void CommitSubmittedFrame(bool accepted);
         void ResetTemporalHistory() noexcept { transform_history_.Reset(); }
+        void ObserveBatchPlan(std::span<const SceneDrawBatch> batches);
+        std::vector<size_t> BuildScalarUniformReserves(std::span<const SceneDrawItem> items,
+            const MaterialSystem &materials, const FrameContext &frame_context) const;
         void Clear();
 
         const std::vector<MeshProxy> &Snapshot() const noexcept { return snapshot_; }
@@ -68,6 +81,12 @@ namespace kpengine::render
             const RenderResourceResolver &resource_resolver,
             graphics::CommandRecorder &recorder, MaterialPass pass,
             uint32_t section_index = std::numeric_limits<uint32_t>::max());
+
+        std::optional<SceneDrawRecordResult> TryRecordMeshBatch(
+            std::span<const SceneDrawItem> items, uint64_t batch_index,
+            const UniformAllocation &per_pass, FrameContext &frame_context,
+            MaterialSystem &materials, const RenderResourceResolver &resource_resolver,
+            graphics::CommandRecorder &recorder, size_t scalar_reserve = 0);
 
     private:
         struct FrameObjectStateKey
@@ -111,7 +130,7 @@ namespace kpengine::render
         uint64_t DrawMeshSections(const RenderResourceResolver &resource_resolver,
                                   graphics::CommandRecorder &recorder,
                                   graphics::MeshHandle mesh,
-                                  uint32_t section_index) const;
+                                  uint32_t section_index, uint32_t instance_count = 1) const;
 
         std::vector<MeshProxy> snapshot_;
         std::vector<VisibleMeshSection> section_packets_;

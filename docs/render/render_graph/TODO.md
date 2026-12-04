@@ -2,9 +2,10 @@
 
 ## Completion program
 
-**2026-11-29: RG1 implemented and scoped correctness verified; broader acceptance
+**2026-12-03: RG1 implemented and scoped correctness verified; broader acceptance
 open. RG2 current-consumer measurement/inspection implemented; RG3 production declaration
-migration verified; RG4 scoped native transactions verified; RG5--RG8 proposed.**
+migration verified; RG4 scoped native transactions verified; RG5 bounded G-buffer
+instancing verified; RG6--RG8 proposed.**
 Entry: [overview](overview.md), [architecture](PLANS.md),
 [spec](../../../.spec/specs/render-graph-completion.md),
 [planning journal](../../../.spec/journal/2026-11-28-render-graph-completion.md).
@@ -18,7 +19,7 @@ Entry: [overview](overview.md), [architecture](PLANS.md),
 | [RG3.5](.plan/RG3.5.md) | Implemented; scoped correctness verified | Explicit renderer/test root selection, feature-owned typed fragments, immutable dependency bundles, qualified source maps and production migration; [review](.review/RG3.5.md), [evidence](../../../.spec/journal/2026-11-29-render-graph-rg3.5.md) |
 | [RG3.6](.plan/RG3.6.md) | CPU workflow verified; scoped GPU trials supplied by RG4 | Offline discovery/impact, exact-input reuse, bounded checks, revisioned overlays/tickets and shared CLI/MCP CPU recipes; [usage](agent_workflow.md), [review](.review/RG3.6.md). Automated recipe capture and matched end-to-end latency acceptance remain open |
 | [RG4](.plan/RG4.md) | Implemented; scoped checks passed | Isolated activation, bounded trials, rollback and serial retirement; 20 warm GPU edits, Vulkan/OpenGL, PT and Sponza evidence. Broader provider/shader stress and finer owner reuse remain open. [usage](activation.md), [evidence](../../../.spec/journal/2026-11-29-render-graph-rg4.md) |
-| [RG5](.plan/RG5.md) | Proposed | Eligible draws are automatically scheduled/instanced with parity and measured benefit |
+| [RG5](.plan/RG5.md) | Implemented; scoped correctness/performance verified | Bounded opaque G-buffer instancing, exact state admission, scalar reservation/fallback and metrics; Vulkan/OpenGL image parity, Vulkan Debug/optimized Sponza RT and matched raster costs. Interactive picking/normal-close checks remain open. [spec](../../../.spec/specs/render-graph-rg5.md), [evidence](../../../.spec/journal/2026-12-03-render-graph-rg5.md) |
 | [RG6](.plan/RG6.md) | Proposed | Conservative clusters, scalable storage, overflow/fallback and measured lighting behavior |
 | [RG7](.plan/RG7.md) | Proposed | Agents enumerate/explain/apply/measure/undo implemented strategies |
 | [RG8](.plan/RG8.md) | Proposed | Integrated runtime, visual, lifecycle, no-rebuild and performance acceptance |

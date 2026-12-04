@@ -78,7 +78,9 @@ namespace kpengine::asset
                                                       ? ShaderProgramVariant::Bindless
                                                       : name == "ray_query"
                                                             ? ShaderProgramVariant::RayQuery
-                                                            : ShaderProgramVariant::Bound;
+                                                            : name == "instanced"
+                                                                  ? ShaderProgramVariant::Instanced
+                                                                  : ShaderProgramVariant::Bound;
                 std::vector<std::string> defines;
                 if (variant.contains("defines") && variant["defines"].is_array())
                 {

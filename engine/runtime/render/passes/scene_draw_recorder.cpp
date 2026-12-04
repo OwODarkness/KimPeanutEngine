@@ -1,6 +1,7 @@
 #include "scene_draw_recorder.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <utility>
@@ -146,7 +147,7 @@ namespace kpengine::render
     uint64_t SceneDrawRecorder::DrawMeshSections(
         const RenderResourceResolver &resource_resolver,
         graphics::CommandRecorder &recorder, graphics::MeshHandle mesh,
-        uint32_t section_index) const
+        uint32_t section_index, uint32_t instance_count) const
     {
         uint64_t draw_count = 0;
         const std::vector<data::MeshSection> *const sections =
@@ -158,14 +159,14 @@ namespace kpengine::render
             {
                 if (sections == nullptr || sections->empty())
                 {
-                    recorder.DrawIndexed();
+                    recorder.DrawIndexed(0, instance_count);
                     return 1;
                 }
                 for (const data::MeshSection &section : *sections)
                 {
                     if (section.index_count != 0)
                     {
-                        recorder.DrawIndexed(section.index_count, 1,
+                        recorder.DrawIndexed(section.index_count, instance_count,
                                              section.index_start);
                         ++draw_count;
                     }
@@ -179,7 +180,7 @@ namespace kpengine::render
             const data::MeshSection &section = (*sections)[section_index];
             if (section.index_count != 0)
             {
-                recorder.DrawIndexed(section.index_count, 1, section.index_start);
+                recorder.DrawIndexed(section.index_count, instance_count, section.index_start);
                 ++draw_count;
             }
         }
@@ -315,6 +316,102 @@ namespace kpengine::render
                                       material_binding.dynamic_offsets)) return {};
         const uint64_t draw_count = DrawMeshSections(
             resource_resolver, recorder, proxy.mesh, section_index);
+        profile_counters_.scalar_draws += draw_count;
         return {true, draw_count, draw_count};
+    }
+
+    std::vector<size_t> SceneDrawRecorder::BuildScalarUniformReserves(
+        std::span<const SceneDrawItem> items, const MaterialSystem &materials,
+        const FrameContext &frame_context) const
+    {
+        const size_t capacity = frame_context.GetUniformCapacity();
+        const size_t alignment = frame_context.GetUniformAlignment();
+        const auto aligned = [alignment, capacity](size_t value) {
+            return std::min(capacity, (value + alignment - 1) / alignment * alignment);
+        };
+        const size_t object = aligned(sizeof(PerObjectData));
+        const size_t per_object = object + aligned(sizeof(SelectionGpuData));
+        std::vector<size_t> reserves(items.size() + 1);
+        // Scalar shadows may still need one object record per snapshot handle.
+        reserves.back() = snapshot_.size() > capacity / std::max(size_t{1}, object)
+            ? capacity : snapshot_.size() * object;
+        for (size_t i = items.size(); i-- > 0;)
+        {
+            const auto *type = materials.FindTemplate(materials.GetInstanceTemplate(items[i].proxy.material));
+            const size_t parameters = type ? type->parameters.size() : 0;
+            // A parameter uses at most one vec4 value and one bindless index.
+            const size_t constants = parameters > capacity / 32 ? capacity : aligned(parameters * 32);
+            reserves[i] = std::min(capacity, reserves[i + 1] + per_object + constants);
+        }
+        return reserves;
+    }
+
+    std::optional<SceneDrawRecordResult> SceneDrawRecorder::TryRecordMeshBatch(
+        std::span<const SceneDrawItem> items, uint64_t batch_index,
+        const UniformAllocation &per_pass, FrameContext &frame_context,
+        MaterialSystem &materials, const RenderResourceResolver &resource_resolver,
+        graphics::CommandRecorder &recorder, size_t scalar_reserve)
+    {
+        if (items.size() < 2 || items.size() > kSceneInstanceBatchCapacity || !per_pass.IsValid() ||
+            batch_index >= (uint64_t{1} << 48u))
+            return std::nullopt;
+        if (frame_context.GetUniformAlignment() > 256)
+        { ++profile_counters_.instance_abi_unavailable; return std::nullopt; }
+        struct InstanceGpuBatch
+        {
+            std::array<PerObjectData, kSceneInstanceBatchCapacity> objects;
+            std::array<SelectionGpuData, kSceneInstanceBatchCapacity> selections;
+        } data{};
+        static_assert(offsetof(InstanceGpuBatch, selections) % 256 == 0);
+        for (size_t i = 0; i < items.size(); ++i)
+        {
+            if (!SceneDrawListBuilder::CanInstanceTogether(items.front(), items[i])) return std::nullopt;
+            const auto &proxy = items[i].proxy;
+            auto &object = data.objects[i];
+            object.model = Matrix4f::MakeTransformMatrix(proxy.world_transform).Transpose();
+            const auto previous = transform_history_.FindPrevious(proxy.handle);
+            object.previous_submitted_model = previous
+                ? Matrix4f::MakeTransformMatrix(*previous).Transpose() : object.model;
+            object.temporal_state = {previous ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+            object.temporal_identity = PackBytes(proxy.handle.id + 1u);
+            data.selections[i].selected = {proxy.flags.selected ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+        }
+        static_assert(sizeof(data.objects) <= 16384 && sizeof(data.selections) <= 16384);
+        const auto written_before = frame_context.GetProfileCounters().uniform_write_bytes;
+        const auto uniform = frame_context.UpdateStableUniform(
+            (uint64_t{0x4b03} << 48u) | batch_index, &data, sizeof(data), scalar_reserve);
+        if (!uniform.IsValid())
+        { ++profile_counters_.instance_allocation_fallbacks; return std::nullopt; }
+        const auto written_bytes = frame_context.GetProfileCounters().uniform_write_bytes - written_before;
+        const std::vector<graphics::ResourceBinding> bindings{
+            graphics::UniformBufferBinding{0, 0, per_pass.buffer, per_pass.offset, per_pass.range},
+            graphics::UniformBufferBinding{0, 1, uniform.buffer, uniform.offset, sizeof(data.objects)},
+            graphics::UniformBufferBinding{0, 9, uniform.buffer,
+                uniform.offset + offsetof(InstanceGpuBatch, selections), sizeof(data.selections)}};
+        const auto binding = frame_context.CreateMaterialBinding(materials, resource_resolver,
+            items.front().proxy.material, bindings, MaterialPass::GBufferInstanced);
+        // Only pre-recording failures may fall back; a rejected command fails the graph.
+        if (!frame_context.IsMaterialBindingCurrent(binding))
+        { ++profile_counters_.instance_allocation_fallbacks; return std::nullopt; }
+        if (!recorder.BindPipeline(binding.pipeline)) return SceneDrawRecordResult{};
+        recorder.BindMesh(items.front().proxy.mesh);
+        if (!recorder.BindResourceBindings(binding.pipeline, binding.descriptor_set, binding.dynamic_offsets))
+            return SceneDrawRecordResult{};
+        const auto draws = DrawMeshSections(resource_resolver, recorder, items.front().proxy.mesh,
+            items.front().section_index, static_cast<uint32_t>(items.size()));
+        ++profile_counters_.instance_batches;
+        profile_counters_.instanced_objects += items.size();
+        profile_counters_.instance_upload_bytes += written_bytes;
+        return SceneDrawRecordResult{true, draws, draws * items.size()};
+    }
+
+    void SceneDrawRecorder::ObserveBatchPlan(std::span<const SceneDrawBatch> batches)
+    {
+        for (const auto &batch : batches)
+        {
+            ++profile_counters_.batch_breaks[static_cast<size_t>(batch.reason)];
+            if (batch.count == 1 && batch.reason == SceneBatchBreak::MissingAbi)
+                ++profile_counters_.instance_abi_unavailable;
+        }
     }
 }

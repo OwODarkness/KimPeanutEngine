@@ -75,6 +75,13 @@ Concrete adaptations: [RG3.5](.plan/RG3.5.md), [RG3.6](.plan/RG3.6.md).
 
 ## Local constraints that override reference convenience
 
+RG5 instance-capacity reference (2026-12-03): bgfx
+[`examples/05-instancing/instancing.cpp`](https://github.com/bkaradzic/bgfx/blob/692400475b7f1edb7987c154ee15bb465d84300a/examples/05-instancing/instancing.cpp)
+selects explicit scalar/instanced programs and checks available transient instance
+capacity. Adopt bounded frame ownership and comparative measurement. KimPeanut
+keeps complete scalar fallback instead of omitting instances when capacity is
+exhausted, and uses an ABI retaining previous transforms, identity and selection.
+
 - Asset/Resource own loading and CPU preparation; Render consumes prepared data.
 - Common contracts contain no native backend types.
 - Logical versions, physical overlap, failed output and submitted history must

@@ -90,7 +90,8 @@ namespace kpengine::render
             Vector2f current_jitter_uv, Vector2f previous_jitter_uv,
             SceneDrawRecorder &draw_recorder, MaterialSystem &materials,
             RenderResourceResolver &resource_resolver,
-            graphics::CommandRecorder &recorder, RenderTarget *target);
+            graphics::CommandRecorder &recorder, RenderTarget *target,
+            bool instancing = true, OpaqueDrawPolicy policy = OpaqueDrawPolicy::FrontToBack);
 
         DeferredLightingRecordResult RecordLighting(
             FrameContext &frame_context, RenderCamera &camera,
