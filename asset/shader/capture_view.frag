@@ -233,6 +233,13 @@ void main()
         out_color = vec4(vec3(ao), 1.0);
         return;
     }
+    if (view >= 17u && view <= 19u)
+    {
+        vec4 sample_value = texture(diagnostic_texture, frag_texcoord);
+        out_color = view == 19u ? vec4(vec3(sample_value.a), 1.0)
+            : vec4(max(sample_value.rgb, vec3(0.0)) / (vec3(1.0) + max(sample_value.rgb, vec3(0.0))), 1.0);
+        return;
+    }
     if (view == CAPTURE_FOG_TRANSMITTANCE)
     {
         float t = capture_constants.diagnostic_params.x > 0.5

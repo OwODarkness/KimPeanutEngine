@@ -41,6 +41,8 @@ namespace kpengine::render
         SceneScratch,
         SceneBlas,
         SceneTlas,
+        GiLighting,
+        GiIrradiance,
         Count,
     };
 
@@ -86,6 +88,9 @@ namespace kpengine::render
         EditorComposite,
         RayTracingBlasBuild,
         RayTracingTlasBuild,
+        GiLighting,
+        GiIrradiance,
+        GiCompose,
         Count,
     };
 

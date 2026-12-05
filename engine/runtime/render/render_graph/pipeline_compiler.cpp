@@ -258,7 +258,10 @@ namespace kpengine::render
                     if (description.kind == Kind::Texture)
                     {
                         graphics::RenderTargetDesc desc; desc.width = declaration.width; desc.height = declaration.height; desc.sample_count = declaration.samples;
-                        desc.color_attachments.push_back({Format(declaration.format, declaration.pointer + "/format")});
+                        if (declaration.color_formats.empty())
+                            desc.color_attachments.push_back({Format(declaration.format, declaration.pointer + "/format")});
+                        else for (size_t i = 0; i < declaration.color_formats.size(); ++i)
+                            desc.color_attachments.push_back({Format(declaration.color_formats[i], declaration.pointer + "/formats/" + std::to_string(i))});
                         description.texture = std::move(desc);
                     }
                     else if (description.kind == Kind::Buffer)

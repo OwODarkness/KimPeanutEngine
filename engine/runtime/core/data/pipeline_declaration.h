@@ -41,6 +41,7 @@ namespace kpengine::data
         uint64_t bytes = 0;
         bool frame_extent = false;
         std::string pointer;
+        std::vector<std::string> color_formats;
     };
 
     struct PipelineInputDeclaration

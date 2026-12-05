@@ -673,7 +673,8 @@ namespace
         ASSERT_EQ(probe->pipelines.size(), 1u);
 
         const auto &description = probe->pipelines.front();
-        ASSERT_EQ(description.color_attachment_formats.size(), 6u);
+        ASSERT_EQ(description.color_attachment_formats.size(), 7u);
+        EXPECT_EQ(description.color_attachment_formats[6], TextureFormat::TEXTURE_FORMAT_RGBA16F);
         EXPECT_EQ(description.color_attachment_formats[4],
                   TextureFormat::TEXTURE_FORMAT_RGBA16F);
         EXPECT_EQ(description.color_attachment_formats[5],

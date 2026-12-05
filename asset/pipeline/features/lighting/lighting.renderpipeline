@@ -31,6 +31,14 @@
     "outputs": {
       "hdr": {
         "kind": "texture"
+      },
+      "gi_lighting": {
+        "kind": "texture",
+        "optional": true
+      },
+      "gi_irradiance": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "parameters": {
@@ -61,6 +69,60 @@
         "default": 1048576,
         "minimum": 0,
         "maximum": 1048576
+      },
+      "irradiance_r": {
+        "type": "number",
+        "default": 0.0,
+        "minimum": 0.0,
+        "maximum": 65504
+      },
+      "irradiance_g": {
+        "type": "number",
+        "default": 0.0,
+        "minimum": 0.0,
+        "maximum": 65504
+      },
+      "irradiance_b": {
+        "type": "number",
+        "default": 0.0,
+        "minimum": 0.0,
+        "maximum": 65504
+      },
+      "confidence": {
+        "type": "number",
+        "default": 0.0,
+        "minimum": 0.0,
+        "maximum": 1
+      },
+      "requested_mode": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 3
+      },
+      "rays": {
+        "type": "integer",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 256
+      },
+      "steps": {
+        "type": "integer",
+        "default": 64,
+        "minimum": 1,
+        "maximum": 256
+      },
+      "history_samples": {
+        "type": "integer",
+        "default": 16,
+        "minimum": 1,
+        "maximum": 256
+      },
+      "trace_distance": {
+        "type": "number",
+        "default": 8.0,
+        "minimum": 0.01,
+        "maximum": 1000.0
       }
     }
   },
@@ -87,9 +149,18 @@
         }
       },
       "when": {
-        "not": {
-          "feature": "path_trace"
-        }
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "not": {
+              "feature": "gi_inputs"
+            }
+          }
+        ]
       },
       "inputs": {
         "gbuffer": "$inputs.gbuffer",
@@ -124,9 +195,204 @@
           "load": "native"
         }
       }
+    },
+    {
+      "id": "gi_lighting",
+      "type": "render.gi_lighting",
+      "type_version": 1,
+      "parameters": {
+        "clustered_lighting": {
+          "parameter": "clustered_lighting"
+        },
+        "cluster_tile_size": {
+          "parameter": "cluster_tile_size"
+        },
+        "cluster_depth_slices": {
+          "parameter": "cluster_depth_slices"
+        },
+        "cluster_max_lights": {
+          "parameter": "cluster_max_lights"
+        },
+        "cluster_index_budget": {
+          "parameter": "cluster_index_budget"
+        }
+      },
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "directional": "$inputs.directional",
+        "spot": "$inputs.spot",
+        "point": "$inputs.point",
+        "ao": {
+          "source": "$inputs.ao",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$resources.gi_lighting",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "gi_irradiance",
+      "type": "render.gi_irradiance",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      },
+      "parameters": {
+        "irradiance_r": {
+          "parameter": "irradiance_r"
+        },
+        "irradiance_g": {
+          "parameter": "irradiance_g"
+        },
+        "irradiance_b": {
+          "parameter": "irradiance_b"
+        },
+        "confidence": {
+          "parameter": "confidence"
+        }
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer"
+      },
+      "outputs": {
+        "irradiance": {
+          "resource": "$resources.gi_irradiance",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "gi_compose",
+      "type": "render.gi_compose",
+      "type_version": 1,
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      },
+      "parameters": {
+        "requested_mode": {
+          "parameter": "requested_mode"
+        },
+        "rays": {
+          "parameter": "rays"
+        },
+        "steps": {
+          "parameter": "steps"
+        },
+        "history_samples": {
+          "parameter": "history_samples"
+        },
+        "trace_distance": {
+          "parameter": "trace_distance"
+        }
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "lighting": "gi_lighting.hdr",
+        "irradiance": "gi_irradiance.irradiance"
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$targets.hdr",
+          "load": "native"
+        }
+      }
     }
   ],
   "exports": {
-    "hdr": "deferred_lighting.hdr"
+    "hdr": {
+      "source": "gi_compose.hdr",
+      "fallback": "deferred_lighting.hdr"
+    },
+    "gi_lighting": {
+      "source": "gi_lighting.hdr",
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      }
+    },
+    "gi_irradiance": {
+      "source": "gi_irradiance.irradiance",
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      }
+    }
+  },
+  "resources": {
+    "gi_lighting": {
+      "kind": "texture",
+      "formats": [
+        "rgba16f",
+        "rgba16f",
+        "rgba16f"
+      ],
+      "extent": "frame"
+    },
+    "gi_irradiance": {
+      "kind": "texture",
+      "format": "rgba16f",
+      "extent": "frame"
+    }
   }
 }

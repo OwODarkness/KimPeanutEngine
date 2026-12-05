@@ -1,12 +1,13 @@
 #version 450
 
-// Deferred G-buffer fragment stage. Outputs a 6-color MRT + depth:
+// Deferred G-buffer fragment stage. Outputs a 7-color MRT + depth:
 //   loc0 albedo   RGBA8_UNORM linear   base_color.rgb * sRGB-sampled albedo
 //   loc1 normal   RGBA16F  world normal XYZ / previous-view surface depth W
 //   loc2 material RGBA8_UNORM linear   metallic R / roughness G / occlusion B
 //   loc3 selection R8_UNORM            selected object mask
 //   loc4 motion   RGBA16F               previous-minus-current UV, view depth, validity
 //   loc5 identity RGBA8_UNORM           exact renderable handle ID+1 bytes (zero is invalid)
+//   loc6 emissive RGBA16F              authored linear emitted radiance / surface validity
 // The constants block is the StandardPbr ABI shared with
 // material_asset_resolver.cpp: base_color@0, metallic@16, roughness@20,
 // occlusion@24, emissive@32, texture_channels@48, normal_scale@64,
@@ -79,6 +80,7 @@ layout(location = 2) out vec4 out_material;
 layout(location = 3) out float out_selection;
 layout(location = 4) out vec4 out_motion;
 layout(location = 5) out vec4 out_identity;
+layout(location = 6) out vec4 out_emissive;
 
 vec2 ClipToTopLeftUv(vec4 clip_position)
 {
@@ -165,6 +167,7 @@ void main()
     out_albedo = vec4(albedo, base_sample.a * material_data.base_color.a);
     out_normal = vec4(normal, 1.0);
     out_material = vec4(metallic, roughness, occlusion, 1.0);
+    out_emissive = vec4(max(material_data.emissive.rgb, vec3(0.0)), 1.0);
 #if KP_SCENE_INSTANCING
     out_selection = selection_data.selected[frag_instance_index].x;
 #else

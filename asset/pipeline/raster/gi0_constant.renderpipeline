@@ -1,0 +1,198 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "deferred_gi0_constant",
+  "interface": {
+    "inputs": {
+      "taa_history": {
+        "kind": "texture"
+      },
+      "tlas": {
+        "kind": "acceleration_structure"
+      }
+    },
+    "targets": {
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      },
+      "taa_output": {
+        "kind": "texture"
+      },
+      "color": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "color": {
+        "kind": "texture"
+      },
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      },
+      "ao_raw": {
+        "kind": "texture"
+      },
+      "ao_filtered": {
+        "kind": "texture"
+      },
+      "hdr": {
+        "kind": "texture"
+      },
+      "gi_lighting": {
+        "kind": "texture",
+        "optional": true
+      },
+      "gi_irradiance": {
+        "kind": "texture",
+        "optional": true
+      }
+    }
+  },
+  "resources": {
+    "hdr": {
+      "kind": "texture",
+      "format": "rgba16f",
+      "extent": "frame"
+    }
+  },
+  "components": {
+    "shadows": {
+      "asset": "../features/shadows/shadows.renderpipeline",
+      "targets": {
+        "directional": "$targets.directional",
+        "spot": "$targets.spot",
+        "point": "$targets.point"
+      }
+    },
+    "geometry": {
+      "asset": "../features/gbuffer/gbuffer.renderpipeline",
+      "targets": {
+        "gbuffer": "$targets.gbuffer"
+      }
+    },
+    "ssao": {
+      "asset": "../features/ssao/ssao.renderpipeline",
+      "inputs": {
+        "gbuffer": "geometry.gbuffer"
+      }
+    },
+    "lighting": {
+      "asset": "../features/lighting/lighting.renderpipeline",
+      "inputs": {
+        "gbuffer": "geometry.gbuffer",
+        "directional": "shadows.directional",
+        "spot": "shadows.spot",
+        "point": "shadows.point",
+        "ao": "ssao.filtered",
+        "tlas": "$inputs.tlas"
+      },
+      "targets": {
+        "hdr": "$resources.hdr"
+      },
+      "parameters": {
+        "irradiance_r": 3.141592653589793,
+        "irradiance_g": 3.141592653589793,
+        "irradiance_b": 3.141592653589793,
+        "confidence": 1.0
+      }
+    },
+    "fog": {
+      "asset": "../features/height_fog/height_fog.renderpipeline",
+      "inputs": {
+        "gbuffer": "geometry.gbuffer",
+        "hdr": "lighting.hdr"
+      },
+      "targets": {
+        "hdr": "$resources.hdr"
+      }
+    },
+    "taa": {
+      "asset": "../features/temporal_aa/temporal_aa.renderpipeline",
+      "inputs": {
+        "gbuffer": "geometry.gbuffer",
+        "hdr": {
+          "source": "fog.hdr",
+          "fallback": "lighting.hdr"
+        },
+        "history": "$inputs.taa_history"
+      },
+      "targets": {
+        "history_write": "$targets.taa_output"
+      }
+    },
+    "tone_map": {
+      "asset": "../features/tone_map/tone_map.renderpipeline",
+      "inputs": {
+        "hdr": {
+          "source": "taa.color",
+          "fallback": {
+            "source": "fog.hdr",
+            "fallback": "lighting.hdr"
+          }
+        },
+        "selection": "geometry.gbuffer"
+      },
+      "targets": {
+        "color": "$targets.color"
+      }
+    }
+  },
+  "exports": {
+    "color": "tone_map.color",
+    "gbuffer": "geometry.gbuffer",
+    "directional": "shadows.directional",
+    "spot": "shadows.spot",
+    "point": "shadows.point",
+    "ao_raw": "ssao.raw",
+    "ao_filtered": "ssao.filtered",
+    "hdr": "fog.hdr",
+    "gi_lighting": {
+      "source": "lighting.gi_lighting",
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      }
+    },
+    "gi_irradiance": {
+      "source": "lighting.gi_irradiance",
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      }
+    }
+  }
+}

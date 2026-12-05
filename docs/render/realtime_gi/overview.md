@@ -1,0 +1,83 @@
+# Real-time global illumination overview
+
+**Status: GI0 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
+separate from R6 interactive path tracing and RG6 clustered direct lighting.
+GI0 supplies transport inputs and diagnostic composition; GI1–GI7 are not implemented. Start with the
+[architecture](PLANS.md), [roadmap](TODO.md), and [execution spec](../../../.spec/specs/render-realtime-gi.md).
+
+## Goal and scope
+
+Keep raster primary visibility and direct lighting, then estimate diffuse
+indirect illumination with fewer traces and spatial/temporal reuse. This trades
+accuracy, coverage and response time for bounded work. Full path tracing stays
+available for reference images and offline/progressive rendering. Real-time GI
+can still use hardware ray tracing: tracing a bounded probe budget is a different
+workload from tracing paths for every pixel and bounce.
+
+The first release targets opaque diffuse bounce, camera and rigid-object motion,
+and changing punctual lights. Glossy GI/reflections, refraction, participating
+media, deformation, and unrestricted multi-bounce transport are later work.
+Clustered lighting reduces direct-light candidate work; it does not compute GI.
+
+## Assessment of the supplied sequence
+
+The user's seven-stage diagram is a useful progression. Add an input/composition
+contract before Hi-Z, and bring the smallest independent BVH tracer into Stage 5.
+Otherwise a world-space cache can remember visible results but cannot refresh
+unseen lighting. Screen probes, a world irradiance field, and a surface-radiance
+cache are different representations; one does not automatically supply the others.
+
+| Stage | Deliverable | What it adds | Limitation / dependency |
+| --- | --- | --- | --- |
+| [GI0](.plan/GI0.md) | Inputs, composition and measurement | Diffuse-only source radiance, motion/depth contract, off baseline | Required before tracing; current HDR mixes direct, ambient and specular |
+| [GI1](.plan/GI1.md) | Hierarchical Z | Conservative linear-depth min/max hierarchy | Acceleration data only; produces no indirect light |
+| [GI2](.plan/GI2.md) | Half-resolution SSGI | First visible diffuse bounce and bilateral reconstruction | Screen coverage only; retain explicit unknown/miss confidence |
+| [GI3](.plan/GI3.md) | Temporal reprojection | Reuse valid submitted-frame irradiance estimates | Reject disocclusion, stale lighting and invalid motion |
+| [GI4](.plan/GI4.md) | Screen Probe Gather | Share directional samples among nearby receivers | Screen-placed probes are still camera-dependent |
+| [GI5](.plan/GI5.md) | World-space irradiance field | Persistent visibility-aware probes and independent refresh | Includes minimal Vulkan BVH tracing and hit lighting; screen-only mode remains partial |
+| GI6, later | Broader fallback tracing | Optional SDF/software path, screen-miss routing and wider coverage | Requires its own representation/asset/lifetime design; not needed for first Vulkan GI5 |
+| GI7, later | Multi-bounce radiance updates | Feed previous indirect transport into hit lighting | Needs convergence, energy, visibility and stale-data controls; not enabled in GI0–GI5 |
+
+The progression is educational and incremental, not a claim that all seven
+stages are necessary for every GI algorithm. A DDGI-first alternative could skip
+SSGI, but would delay a portable first result and make RT hit shading the first
+major risk. The chosen route gets visible, measurable GI earlier and preserves
+an OpenGL screen-space tier. [Reference study](references.md)
+records the external patterns and local adaptations.
+
+## Intended frame flow
+
+```mermaid
+flowchart LR
+    G[G-buffer and motion] --> Z[Hi-Z]
+    G --> D[Direct lighting and diffuse source L0]
+    Z --> S[Screen traces / screen probe gather]
+    D --> S
+    A[Existing RT scene] --> W[Budgeted world probe trace and blend]
+    M[Materials / lights / environment] --> W
+    W --> C[World irradiance query]
+    S --> R[Resolve and temporal rejection]
+    C --> R
+    R --> H[Diffuse composition]
+    D --> H
+    H --> F[Height fog → TAA → tone map]
+```
+
+World probes update from their own single-bounce ray results. They do not ingest
+the final screen GI or the final SceneHdr in this release. Screen and world
+estimates resolve the same irradiance domain and blend by confidence; they are
+not added together as two independent lights.
+
+## Completion and performance meaning
+
+First aim for a useful SSGI tier at GI3, then a world-stable Vulkan tier at GI5.
+Targets at 1920×1080 on the established RTX 4070 Laptop baseline are **≤3 ms GI
+GPU p95 through GI3**, **≤5 ms through GI5**, and **≤16.67 ms total frame p95**
+for the selected 60 Hz quality tier. These are proposed budgets, not results or
+hardware-independent promises. Report a failed target instead of silently
+changing resolution, light count, RT mode, or update rate.
+
+GI5 acceptance includes off-screen light response, thin-wall leakage tests,
+probe coverage/age, motion stability, resource retirement, and paired optimized
+measurements. Merely displaying cached color or beating PT's timing is
+insufficient. See [validation and budgets](PLANS.md#validation-and-budgets).

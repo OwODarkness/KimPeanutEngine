@@ -45,6 +45,11 @@ schedule while the coordinator owns scene preparation.
 
 ## Render-wide stage plans
 
+- [Real-time diffuse GI](realtime_gi/overview.md) — proposed Hi-Z, half-resolution
+  SSGI, temporal reuse, screen probes and independently refreshed world-space
+  irradiance. [Architecture](realtime_gi/PLANS.md) and GI0–GI5 stage plans keep
+  transport/cache policy separate from direct lighting and graph mechanics.
+
 - [Shader Sandbox overview](.plan/shader-sandbox.md) — planned live-frame input
   capture, isolated production-pass replay, shader iteration and saved GPU
   regression fixtures. Implementation begins only after the RG1--RG8 render
@@ -137,6 +142,7 @@ schedule while the coordinator owns scene preparation.
 | Render Capture | [PLANS](render_capture/PLANS.md) | [TODO](render_capture/TODO.md) | [`.plan/`](render_capture/.plan/) |
 | Render Scene | [PLANS](render_scene/PLANS.md) | [TODO](render_scene/TODO.md) | [`.plan/`](render_scene/.plan/) |
 | Render Graph | [PLANS](render_graph/PLANS.md) | [TODO](render_graph/TODO.md) | [R3](.plan/R3.md), [R4](.plan/R4.md) |
+| Real-time GI | [PLANS](realtime_gi/PLANS.md) | [TODO](realtime_gi/TODO.md) | [GI0–GI5](realtime_gi/PLANS.md#stage-designs) |
 
 ## Module references
 

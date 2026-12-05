@@ -114,7 +114,37 @@
         "point": "raster.point",
         "ao_raw": "raster.ao_raw",
         "ao_filtered": "raster.ao_filtered",
-        "hdr": "raster.hdr"
+        "hdr": "raster.hdr",
+        "gi_lighting": {
+          "source": "raster.gi_lighting",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "gi_irradiance": {
+          "source": "raster.gi_irradiance",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        }
       },
       "targets": {
         "capture": "$imports.capture",
@@ -199,6 +229,7 @@
     }
   },
   "features": {
-    "path_trace": false
+    "path_trace": false,
+    "gi_inputs": false
   }
 }

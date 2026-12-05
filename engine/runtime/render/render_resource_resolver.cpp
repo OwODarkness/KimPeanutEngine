@@ -614,7 +614,8 @@ namespace kpengine::render
                 TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM,
                 TextureFormat::TEXTURE_FORMAT_R8_UNORM,
                 TextureFormat::TEXTURE_FORMAT_RGBA16F,
-                TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM};
+                TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM,
+                TextureFormat::TEXTURE_FORMAT_RGBA16F};
             desc.depth_attachment_format = TextureFormat::TEXTURE_FORMAT_D32;
             desc.binding_descs = {{0, sizeof(data::Vertex), false}};
             desc.attri_descs = {

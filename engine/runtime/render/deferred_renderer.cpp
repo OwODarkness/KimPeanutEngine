@@ -130,6 +130,7 @@ namespace kpengine::render
             tone_map_pass_.Cleanup(*backend_);
             temporal_aa_pass_.Cleanup(*backend_);
             height_fog_pass_.Cleanup(*backend_);
+            gi_compose_pass_.Cleanup(*backend_);
             capture_view_pass_.Cleanup(*backend_);
             fullscreen_pass_resources_.Cleanup(*backend_);
             shadow_pass_.Cleanup(*backend_);
@@ -799,7 +800,7 @@ namespace kpengine::render
         return result;
     }
 
-    bool DeferredRenderer::RecordLightingWithShadows()
+    bool DeferredRenderer::RecordLightingWithShadows(bool gi_inputs)
     {
         if (!active_lights_ || !active_frame_context_) return false;
         ResolvedLightShadowBindings resolved_shadows;
@@ -823,7 +824,7 @@ namespace kpengine::render
         }
         deferred_lighting_pass_.SetFrameLightingRecords(
             BuildLightGpuRecords(*active_lights_, resolved_shadows, kClusterMaxLights));
-        return RecordDeferredLightingPass();
+        return RecordDeferredLightingPass(gi_inputs);
     }
 
 
@@ -1245,6 +1246,9 @@ namespace kpengine::render
             {FixedRenderPassId::ScreenSpaceAoEstimate, [this](const auto &) { return RecordScreenSpaceAoEstimatePass(); }},
             {FixedRenderPassId::ScreenSpaceAoFilter, [this](const auto &) { return RecordScreenSpaceAoFilterPass(); }},
             {FixedRenderPassId::DeferredLighting, [this](const auto &) { return RecordLightingWithShadows(); }},
+            {FixedRenderPassId::GiLighting, [this](const auto &) { return RecordLightingWithShadows(true); }},
+            {FixedRenderPassId::GiIrradiance, [this](const auto &) { return RecordGiPass(true); }},
+            {FixedRenderPassId::GiCompose, [this](const auto &) { return RecordGiPass(false); }},
             {FixedRenderPassId::HeightFog, [this](const auto &) { return RecordHeightFogPass(); }},
             {FixedRenderPassId::TemporalAaResolve, [this](const auto &) { return RecordTemporalAaResolvePass(); }},
             {FixedRenderPassId::ToneMap, [this](const auto &) { return RecordToneMapPass(); }},
@@ -1440,13 +1444,13 @@ namespace kpengine::render
         return recorded;
     }
 
-    bool DeferredRenderer::RecordDeferredLightingPass()
+    bool DeferredRenderer::RecordDeferredLightingPass(bool gi_inputs)
     {
         if (!active_frame_context_ || !active_pass_context_ ||
             backend_ == nullptr)
             return false;
         RenderTarget *const hdr_target = ResolveFrameTexture(
-            RenderFrameResourceRole::SceneHdr, RenderGraphAccess::Write);
+            gi_inputs ? RenderFrameResourceRole::GiLighting : RenderFrameResourceRole::SceneHdr, RenderGraphAccess::Write);
         RenderTarget *const gbuffer_target = ResolveFrameTexture(RenderFrameResourceRole::GBuffer);
         const bool screen_space_ao_enabled = active_instance_ && active_instance_->inputs.contains("ao");
         RenderTarget *const screen_space_ao = screen_space_ao_enabled
@@ -1459,8 +1463,8 @@ namespace kpengine::render
         if (!hdr_target || !gbuffer_target || !screen_space_ao || !directional_target ||
             !spot_target || !point_target)
             return false;
-        if (!PrepareDeferredLightingPassResources())
-            return false;
+        if (!PrepareDeferredLightingPassResources() || (gi_inputs &&
+            !deferred_lighting_pass_.PrepareGiResources(*backend_, *prepared_assets_))) return false;
 
         graphics::AccelerationStructureHandle scene_tlas{};
         const bool ray_query_requested =
@@ -1490,7 +1494,7 @@ namespace kpengine::render
              static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_tile_size"))),
              static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_depth_slices"))),
              static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_max_lights"))),
-             static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_index_budget")))}};
+             static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_index_budget")))} , gi_inputs};
         const DeferredLightingRecordResult result = deferred_lighting_pass_.RecordLighting(
             *active_frame_context_, scene_camera_, inputs,
             fullscreen_pass_resources_, active_pass_context_->GetRecorder());
@@ -1510,6 +1514,40 @@ namespace kpengine::render
         profile_.ray_query_shadows_active = result.ray_query_shadows_active;
         AddProfileDraws(result.draw_calls, result.sections);
         return result.succeeded;
+    }
+
+    bool DeferredRenderer::RecordGiPass(bool write_constant)
+    {
+        if (!active_frame_context_ || !active_pass_context_ || !active_instance_ || !backend_ || !prepared_assets_) return false;
+        const auto *gbuffer = ResolveFrameTexture(RenderFrameResourceRole::GBuffer);
+        const auto *lighting = write_constant ? gbuffer : ResolveFrameTexture(RenderFrameResourceRole::GiLighting);
+        const auto *irradiance = write_constant ? gbuffer : ResolveFrameTexture(RenderFrameResourceRole::GiIrradiance);
+        if (!gbuffer || !lighting || !irradiance || !fullscreen_pass_resources_.Initialize(*backend_) ||
+            !gi_compose_pass_.PrepareResources(*backend_, *prepared_assets_)) return false;
+        Vector4f constant{};
+        if (write_constant)
+        {
+            const auto value = [this](const char *name) { return static_cast<float>(std::get<double>(active_instance_->parameters.at(name))); };
+            constant = {value("irradiance_r"), value("irradiance_g"), value("irradiance_b"), value("confidence")};
+        }
+        else
+        {
+            const uint32_t requested = static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("requested_mode")));
+            const GiInputSettings settings{static_cast<RealtimeGiMode>(requested),
+                static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("rays"))),
+                static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("steps"))),
+                static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("history_samples"))),
+                static_cast<float>(std::get<double>(active_instance_->parameters.at("trace_distance")))};
+            active_pass_context_->RecordMetric("gi_requested_mode", requested);
+            active_pass_context_->RecordMetric("gi_effective_mode", static_cast<uint32_t>(ResolveGiMode(settings)));
+            active_pass_context_->RecordMetric("gi_fallback_reason", requested ? 1 : 0);
+            active_pass_context_->RecordMetric("gi_unknown_coverage", 1);
+            active_pass_context_->RecordMetric("gi_reset_reason", 0);
+        }
+        const bool recorded = gi_compose_pass_.Record(*active_frame_context_, *lighting, *irradiance, *gbuffer,
+            fullscreen_pass_resources_, active_pass_context_->GetRecorder(), constant, write_constant);
+        if (recorded) AddProfileDraws(1, 1);
+        return recorded;
     }
 
     bool DeferredRenderer::RecordHeightFogPass()
@@ -1649,7 +1687,12 @@ namespace kpengine::render
             !capture_view_pass_.PrepareResources(*backend_, *prepared_assets_))
             return false;
 
-        const RenderTarget *const diagnostic = view == CaptureView::FogTransmittance && frame_mode_.height_fog
+        const bool gi_source = view == CaptureView::DiffuseSourceRadiance;
+        const bool gi_estimate = view == CaptureView::DiffuseIrradiance || view == CaptureView::GiConfidence;
+        const RenderTarget *const gi_diagnostic = gi_source ? ResolveFrameTexture(RenderFrameResourceRole::GiLighting)
+            : gi_estimate ? ResolveFrameTexture(RenderFrameResourceRole::GiIrradiance) : nullptr;
+        if ((gi_source || gi_estimate) && !gi_diagnostic) return false;
+        const RenderTarget *const diagnostic = gi_diagnostic ? gi_diagnostic : view == CaptureView::FogTransmittance && frame_mode_.height_fog
             ? ResolveFrameTexture(RenderFrameResourceRole::SceneHdr) : screen_space_ao;
         const CaptureViewFrameInputs inputs{
             *output, *gbuffer, *directional, *spot, *point,
@@ -1659,7 +1702,7 @@ namespace kpengine::render
             shadow_pass_.SpotRecorded(), shadow_pass_.PointRecorded(),
             fullscreen_pass_resources_.LinearSampler(), shadow_pass_.DirectionalSampler(),
             shadow_pass_.SpotSampler(), shadow_pass_.PointSampler(),
-            diagnostic ? diagnostic->GetColorAttachmentTexture(0) : gbuffer->GetColorAttachmentTexture(2),
+            diagnostic ? diagnostic->GetColorAttachmentTexture(gi_source ? 1 : 0) : gbuffer->GetColorAttachmentTexture(2),
             diagnostic != nullptr};
         const bool recorded = capture_view_pass_.Record(
             *active_frame_context_, scene_camera_, view, inputs, fullscreen_pass_resources_,

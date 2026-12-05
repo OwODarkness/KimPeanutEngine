@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "objects": [
+    {
+      "id": "gi0_diffuse",
+      "name": "diffuse",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          -1.2,
+          1,
+          0
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          0.095,
+          0.095,
+          0.095
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi0_diffuse.material",
+      "casts_shadow": false
+    },
+    {
+      "id": "gi0_metal",
+      "name": "metal",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          0.0,
+          1,
+          0
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          0.095,
+          0.095,
+          0.095
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi0_metal.material",
+      "casts_shadow": false
+    },
+    {
+      "id": "gi0_emissive",
+      "name": "emissive",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          1.2,
+          1,
+          0
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          0.095,
+          0.095,
+          0.095
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi0_emissive.material",
+      "casts_shadow": false
+    },
+    {
+      "id": "gi0_camera",
+      "name": "GI0 Fixed Camera",
+      "kind": "camera",
+      "transform": {
+        "position": [
+          0,
+          1,
+          5
+        ],
+        "rotation_degrees": [
+          0,
+          -90,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "projection": "perspective",
+      "near_plane": 0.05,
+      "far_plane": 100,
+      "field_of_view_degrees": 50,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "gi0_key",
+      "name": "GI0 Unshadowed Key",
+      "kind": "directional_light",
+      "direction": [
+        0,
+        0,
+        -1
+      ],
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 2,
+      "enabled": true,
+      "casts_shadow": false
+    }
+  ]
+}

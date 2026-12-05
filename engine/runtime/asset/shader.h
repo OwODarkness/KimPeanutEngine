@@ -30,6 +30,7 @@ enum class ShaderProgramVariant : uint8_t
     Bindless,
     RayQuery,
     Instanced,
+    DiffuseInputs,
 };
 
 

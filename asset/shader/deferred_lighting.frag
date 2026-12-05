@@ -77,6 +77,11 @@ layout(std140, binding = 13) uniform PointShadowConstants
 
 layout(location = 0) in vec2 frag_texcoord;
 layout(location = 0) out vec4 out_color;
+layout(binding = 16) uniform sampler2D gbuffer_emissive;
+#if KP_GI_INPUTS
+layout(location = 1) out vec4 out_diffuse_source;
+layout(location = 2) out vec4 out_diffuse_fallback;
+#endif
 
 vec3 reconstruct_world_position(float depth)
 {
@@ -384,6 +389,10 @@ bool find_cluster_list(vec3 world_position, out uint offset, out uint count)
 
 void main()
 {
+#if KP_GI_INPUTS
+    out_diffuse_source = vec4(0.0);
+    out_diffuse_fallback = vec4(0.0);
+#endif
     float depth = texture(gbuffer_depth, frag_texcoord).r;
     if (depth >= 0.999999)
     {
@@ -517,11 +526,16 @@ void main()
             shadow_visibility = point_shadow_visibility(
                 world_position, normal, light.position_range.xyz);
         }
+#if KP_GI_INPUTS
+        out_diffuse_source.rgb += (vec3(1.0) - f0) * (1.0 - metallic) * albedo / PI *
+                                  radiance * n_dot_l * shadow_visibility;
+#endif
         direct += (diffuse_weight * albedo / PI + specular) * radiance * n_dot_l *
                   shadow_visibility;
     }
 
     vec3 ambient;
+    vec3 diffuse_fallback = vec3(0.0);
     if (lighting_constants.environment_ibl_params.x > 0.5)
     {
         float n_dot_v = max(dot(normal, view_direction), 0.0);
@@ -539,6 +553,7 @@ void main()
         float screen_occlusion = lighting_constants.environment_ibl_params.w > 0.5
             ? texture(screen_space_ao, frag_texcoord).r : 1.0;
         float diffuse_occlusion = min(occlusion, screen_occlusion);
+        diffuse_fallback = diffuse_weight * diffuse * diffuse_occlusion * lighting_constants.environment_ibl_params.z;
         ambient = (diffuse_weight * diffuse * diffuse_occlusion + specular * occlusion) *
                   lighting_constants.environment_ibl_params.z;
     }
@@ -547,6 +562,12 @@ void main()
         float screen_occlusion = lighting_constants.environment_ibl_params.w > 0.5
             ? texture(screen_space_ao, frag_texcoord).r : 1.0;
         ambient = 0.02 * albedo * min(occlusion, screen_occlusion);
+        diffuse_fallback = ambient;
     }
-    out_color = vec4(ambient + direct, 1.0);
+    vec3 emitted = max(texture(gbuffer_emissive, frag_texcoord).rgb, vec3(0.0));
+    out_color = vec4(ambient + direct + emitted, 1.0);
+#if KP_GI_INPUTS
+    out_diffuse_source = vec4(out_diffuse_source.rgb + emitted, 1.0);
+    out_diffuse_fallback = vec4(diffuse_fallback, 1.0);
+#endif
 }

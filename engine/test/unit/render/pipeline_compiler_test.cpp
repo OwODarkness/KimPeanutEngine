@@ -68,6 +68,25 @@ TEST(PipelineSourceTest, RejectsDuplicateKeysAndUnknownFieldsWithExactPointers)
     EXPECT_EQ(parsed.diagnostics.front().pointer, "/passes/0/inputs/hdr/usage");
 }
 
+TEST(PipelineSourceTest, BoundsOrderedMrtFormatsAndRejectsAmbiguousDescriptions)
+{
+    auto source = Source();
+    source["resources"]["bundle"] = {{"kind", "texture"}, {"formats", {"rgba16f", "rgba16f", "rgba16f"}}, {"extent", "frame"}};
+    auto parsed = data::ParsePipelineDocument(source.dump(), "mrt.renderpipeline");
+    ASSERT_TRUE(parsed);
+    ASSERT_EQ(parsed.document->resources.at("bundle").color_formats.size(), 3U);
+    auto compiled = CompilePipelineArtifact(Artifact(source), Catalog(), Environment());
+    ASSERT_TRUE(compiled) << (compiled.diagnostics.empty() ? "" : compiled.diagnostics.front().message);
+    source["resources"]["bundle"]["format"] = "rgba16f";
+    EXPECT_FALSE(data::ParsePipelineDocument(source.dump(), "mrt.renderpipeline"));
+    source["resources"]["bundle"].erase("format");
+    for (const auto &formats : {Json::array(), Json::array({"rgba16f", "rgba16f", "rgba16f", "rgba16f", "rgba16f", "rgba16f", "rgba16f", "rgba16f", "rgba16f"})})
+    {
+        source["resources"]["bundle"]["formats"] = formats;
+        EXPECT_FALSE(data::ParsePipelineDocument(source.dump(), "mrt.renderpipeline"));
+    }
+}
+
 TEST(PipelineSourceTest, RejectsBoundsVersionsAndImplicitPreservingWrites)
 {
     auto source = Source(); source["schema_version"] = 2;

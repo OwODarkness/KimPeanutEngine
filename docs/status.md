@@ -1,5 +1,15 @@
 # Project Status
 
+- **Real-time GI (2026-12-05; GI0 scoped implementation verified)** — Authored
+  emissive G-buffer, shared diffuse-source lighting, confidence composition,
+  controls and diagnostics work with PT disabled. Both APIs preserve Sponza
+  exactly at zero confidence with jitter fixed. Three optimized 300-frame pairs
+  attribute the input-path costs; GI1–GI5 remain proposed and no GI estimator is
+  enabled yet. General SDF and multi-bounce remain deferred. →
+  [overview](render/realtime_gi/overview.md),
+  [roadmap](render/realtime_gi/TODO.md),
+  [implementation evidence](../.spec/journal/2026-12-05-render-gi0.md)
+
 - **Render graph RG6 (2026-12-04; bounded CPU consumer verified)** — CPU clustered
   local lighting, shared 1,024-light storage ABI and correct overflow/allocation
   fallback work on Vulkan/OpenGL. The added Sponza fixture retains original

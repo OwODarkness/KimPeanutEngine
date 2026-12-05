@@ -32,6 +32,7 @@ namespace kpengine::graphics
         bool ray_tracing_storage_image = false;
         uint64_t max_readonly_storage_buffer_bytes = 0;
         uint64_t storage_buffer_offset_alignment = 1;
+        uint32_t max_color_attachments = 0;
 
         constexpr bool SupportsBindlessTextures() const noexcept
         {

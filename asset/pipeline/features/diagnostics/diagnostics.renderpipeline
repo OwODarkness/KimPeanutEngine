@@ -24,6 +24,14 @@
       },
       "hdr": {
         "kind": "texture"
+      },
+      "gi_lighting": {
+        "kind": "texture",
+        "optional": true
+      },
+      "gi_irradiance": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "targets": {
@@ -114,6 +122,36 @@
               }
             ]
           }
+        },
+        "gi_lighting": {
+          "source": "$inputs.gi_lighting",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "gi_irradiance": {
+          "source": "$inputs.gi_irradiance",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
         }
       },
       "outputs": {
@@ -190,6 +228,36 @@
                 "not": {
                   "feature": "path_trace"
                 }
+              }
+            ]
+          }
+        },
+        "gi_lighting": {
+          "source": "$inputs.gi_lighting",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "gi_irradiance": {
+          "source": "$inputs.gi_irradiance",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
               }
             ]
           }

@@ -93,6 +93,10 @@ namespace kpengine::graphics
         GLint storage_alignment = 1;
         glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &storage_limit);
         glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &storage_alignment);
+        GLint color_attachments = 0, draw_buffers = 0;
+        glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &color_attachments);
+        glGetIntegerv(GL_MAX_DRAW_BUFFERS, &draw_buffers);
+        capabilities_.max_color_attachments = static_cast<uint32_t>(std::max(0, std::min(color_attachments, draw_buffers)));
         capabilities_.max_readonly_storage_buffer_bytes = static_cast<uint64_t>(storage_limit);
         capabilities_.storage_buffer_offset_alignment = static_cast<uint64_t>(storage_alignment);
         capabilities_.max_sampled_textures_per_shader_stage =
@@ -667,7 +671,7 @@ namespace kpengine::graphics
 
     RenderTargetHandle OpenglBackend::CreateRenderTarget(const RenderTargetDesc &desc)
     {
-        if (!ValidateRenderTargetDesc(desc))
+        if (!ValidateRenderTargetDesc(desc) || desc.color_attachments.size() > capabilities_.max_color_attachments)
         {
             return {};
         }

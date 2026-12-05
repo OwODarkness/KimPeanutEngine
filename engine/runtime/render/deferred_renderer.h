@@ -28,6 +28,7 @@
 #include "render/passes/tone_map_pass.h"
 #include "render/passes/temporal_aa_pass.h"
 #include "render/passes/height_fog_pass.h"
+#include "render/passes/gi_compose_pass.h"
 #include "render/passes/capture_view_pass.h"
 #include "render/passes/path_tracing_pass.h"
 #include "render/passes/shadow_pass.h"
@@ -151,12 +152,13 @@ namespace kpengine::render
         bool RecordScreenSpaceAoEstimatePass();
         bool RecordScreenSpaceAoFilterPass();
         bool RecordHeightFogPass();
+        bool RecordGiPass(bool write_constant);
         bool RecordTemporalAaResolvePass();
-        bool RecordDeferredLightingPass();
+        bool RecordDeferredLightingPass(bool gi_inputs = false);
         bool RecordToneMapPass();
         bool RecordRayTracingPathTracePass();
         bool RecordCaptureViewPass(CaptureView view, RenderTargetName output_target);
-        bool RecordLightingWithShadows();
+        bool RecordLightingWithShadows(bool gi_inputs = false);
         std::optional<uint64_t> FindNativePassKey(FixedRenderPassId id) const;
         const RenderTarget *ResolvePipelineExport(std::string_view name) const;
         bool PrepareDeferredLightingPassResources();
@@ -209,6 +211,7 @@ namespace kpengine::render
         ToneMapPass tone_map_pass_;
         TemporalAaPass temporal_aa_pass_;
         HeightFogPass height_fog_pass_;
+        GiComposePass gi_compose_pass_;
         HeightFogSettings height_fog_settings_;
         CaptureViewPass capture_view_pass_;
         PathTracingPass path_tracing_pass_;

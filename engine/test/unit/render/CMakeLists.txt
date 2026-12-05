@@ -117,6 +117,7 @@ include(GoogleTest)
 gtest_discover_tests(RenderPassScheduleTest PROPERTIES LABELS "render")
 
 add_executable(RenderSystemTest
+    gi_inputs_test.cpp
     clustered_lighting_test.cpp
     pipeline_activation_test.cpp
     render_public_header_compile.cpp

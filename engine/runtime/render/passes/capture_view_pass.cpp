@@ -103,6 +103,7 @@ namespace kpengine::render
         graphics::CommandRecorder &recorder)
     {
         const bool uses_diagnostic_texture =
+            view == CaptureView::DiffuseSourceRadiance || view == CaptureView::DiffuseIrradiance || view == CaptureView::GiConfidence ||
             view == CaptureView::FogTransmittance ||
             view == CaptureView::ScreenSpaceAoRaw ||
             view == CaptureView::ScreenSpaceAoFiltered;

@@ -378,6 +378,7 @@ namespace kpengine::runtime
                 static_cast<uint64_t>(profile.summary.warmup_frames_completed);
             data["summary_samples_collected"] =
                 static_cast<uint64_t>(profile.summary.samples_collected);
+            data["summary_graph_gpu_frames"] = static_cast<uint64_t>(profile.summary.graph_gpu_frames);
             data["gpu_timing_samples"] =
                 static_cast<uint64_t>(profile.gpu_timing_samples);
             AddOptional(data, "summary_total_gpu_p50_ms",
@@ -423,6 +424,8 @@ namespace kpengine::runtime
                         [&](const auto &entry) { return entry.instance_id == graph.catalog->passes[i].instance_id; });
                     AddOptional(data, prefix + ".gpu_p50_ms", summary == profile.summary.graph_passes.end() ? std::nullopt : summary->gpu_p50_ms);
                     AddOptional(data, prefix + ".gpu_p95_ms", summary == profile.summary.graph_passes.end() ? std::nullopt : summary->gpu_p95_ms);
+                    data[prefix + ".gpu_samples"] = summary == profile.summary.graph_passes.end()
+                        ? uint64_t{0} : static_cast<uint64_t>(summary->gpu_samples);
                 }
             }
             else

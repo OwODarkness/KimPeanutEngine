@@ -30,6 +30,9 @@ namespace kpengine::render
             case CaptureView::ScreenSpaceAoFiltered:
             case CaptureView::MotionVectors:
             case CaptureView::FogTransmittance:
+            case CaptureView::DiffuseSourceRadiance:
+            case CaptureView::DiffuseIrradiance:
+            case CaptureView::GiConfidence:
             case CaptureView::HostOutput:
                 return true;
             case CaptureView::EngineWindow:

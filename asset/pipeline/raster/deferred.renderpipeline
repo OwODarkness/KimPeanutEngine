@@ -55,6 +55,14 @@
       },
       "hdr": {
         "kind": "texture"
+      },
+      "gi_lighting": {
+        "kind": "texture",
+        "optional": true
+      },
+      "gi_irradiance": {
+        "kind": "texture",
+        "optional": true
       }
     }
   },
@@ -149,6 +157,36 @@
     "point": "shadows.point",
     "ao_raw": "ssao.raw",
     "ao_filtered": "ssao.filtered",
-    "hdr": "fog.hdr"
+    "hdr": "fog.hdr",
+    "gi_lighting": {
+      "source": "lighting.gi_lighting",
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      }
+    },
+    "gi_irradiance": {
+      "source": "lighting.gi_irradiance",
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      }
+    }
   }
 }

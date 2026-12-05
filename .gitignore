@@ -49,6 +49,10 @@ deprecated/
 /asset/*
 !/asset/pipeline/
 /asset/pipeline/**
+!/asset/pipeline/gi0.renderpipeline
+!/asset/pipeline/gi0_constant.renderpipeline
+!/asset/pipeline/raster/
+!/asset/pipeline/raster/gi0_constant.renderpipeline
 
 !/asset/shader/
 /asset/shader/*
@@ -62,6 +66,8 @@ deprecated/
 !/asset/shader/ray_tracing_path_tracer.rchit
 !/asset/shader/deferred_lighting.shader
 !/asset/shader/deferred_lighting.frag
+!/asset/shader/gi_compose.frag
+!/asset/shader/gi_compose.shader
 !/asset/shader/pbr_gbuffer.vert
 !/asset/shader/live2d_color.shader
 !/asset/shader/live2d_color.vert
@@ -104,6 +110,7 @@ deprecated/
 /asset/material/*
 !/asset/material/error.material
 !/asset/material/r7_fixture_*.material
+!/asset/material/gi0_*.material
 !/asset/material/r7_pbr_*.material
 !/asset/material/sponza_raster_baseline.material
 

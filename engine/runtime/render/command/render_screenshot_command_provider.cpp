@@ -23,6 +23,9 @@ namespace kpengine::render
             if (view == "screen_space_ao_raw") return CaptureView::ScreenSpaceAoRaw;
             if (view == "screen_space_ao_filtered") return CaptureView::ScreenSpaceAoFiltered;
             if (view == "fog_transmittance") return CaptureView::FogTransmittance;
+            if (view == "diffuse_source") return CaptureView::DiffuseSourceRadiance;
+            if (view == "diffuse_irradiance") return CaptureView::DiffuseIrradiance;
+            if (view == "gi_confidence") return CaptureView::GiConfidence;
             if (view == "motion_vectors") return CaptureView::MotionVectors;
             // Preserve the existing host-output spelling used by Live2D workflows.
             if (view == "host_output") return CaptureView::HostOutput;

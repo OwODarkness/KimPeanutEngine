@@ -113,7 +113,7 @@ namespace kpengine::data
         PipelineResourceDeclaration Resource(const Json &value, const std::string &at, bool imported)
         {
             Object(value, at, imported ? std::initializer_list<std::string_view>{"kind", "provider"}
-                                     : std::initializer_list<std::string_view>{"kind", "format", "width", "height", "samples", "extent", "bytes"});
+                                     : std::initializer_list<std::string_view>{"kind", "format", "formats", "width", "height", "samples", "extent", "bytes"});
             PipelineResourceDeclaration result; result.pointer = at;
             const auto kind = Text(Required(value, "kind", at), Field(at, "kind"));
             if (kind == "texture") result.kind = PipelineResourceKind::Texture;
@@ -129,8 +129,17 @@ namespace kpengine::data
                 result.bytes = Unsigned(Required(value, "bytes", at), Field(at, "bytes"), uint64_t{1} << 32);
                 return result;
             }
-            Object(value, at, {"kind", "format", "width", "height", "samples", "extent"});
-            result.format = Text(Required(value, "format", at), Field(at, "format"));
+            Object(value, at, {"kind", "format", "formats", "width", "height", "samples", "extent"});
+            if (value.contains("formats"))
+            {
+                if (value.contains("format")) Fail(at, "use format or formats, not both");
+                const auto &formats = value.at("formats");
+                if (!formats.is_array() || formats.empty() || formats.size() > 8)
+                    Fail(Field(at, "formats"), "expected one to eight color formats");
+                for (size_t i = 0; i < formats.size(); ++i)
+                    result.color_formats.push_back(Text(formats[i], Field(at, "formats") + "/" + std::to_string(i)));
+            }
+            else result.format = Text(Required(value, "format", at), Field(at, "format"));
             const auto extent = value.contains("extent") ? Text(value.at("extent"), Field(at, "extent")) : "fixed";
             if (extent != "fixed" && extent != "frame") Fail(Field(at, "extent"), "expected fixed or frame");
             result.frame_extent = extent == "frame";

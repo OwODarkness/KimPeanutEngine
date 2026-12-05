@@ -26,6 +26,11 @@ namespace kpengine::runtime
         frame->passes[0].outcome = render::RenderGraphPassOutcome::Executed;
         PerformanceStatsSnapshot snapshot;
         snapshot.profile.graph = frame;
+        snapshot.profile.summary.graph_gpu_frames = 128;
+        render::RenderGraphPassSummary sample_count;
+        sample_count.instance_id = frame->catalog->passes[0].instance_id;
+        sample_count.gpu_samples = 127;
+        snapshot.profile.summary.graph_passes.push_back(sample_count);
         command::CommandRegistry registry;
         const auto registration = RegisterPerformanceStatsCommands(registry, [snapshot] { return snapshot; });
         ASSERT_TRUE(registration.IsSuccess());
@@ -36,8 +41,12 @@ namespace kpengine::runtime
             ASSERT_TRUE(result.IsSuccess()) << name;
             ASSERT_TRUE(result.data.contains("pass.synthetic_new.cpu_ms")) << name;
             EXPECT_DOUBLE_EQ(std::get<double>(result.data.at("pass.synthetic_new.cpu_ms")), 1.5);
+            EXPECT_EQ(std::get<uint64_t>(result.data.at("summary_graph_gpu_frames")), 128);
             if (std::string_view(name) != "stats.cpu")
+            {
+                EXPECT_EQ(std::get<uint64_t>(result.data.at("pass.synthetic_new.gpu_samples")), 127);
                 EXPECT_DOUBLE_EQ(std::get<double>(result.data.at("total_gpu_ms")), 2.0);
+            }
         }
     }
 

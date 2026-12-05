@@ -39,6 +39,9 @@ namespace kpengine::render
         // capture path.
         EngineWindow,
         FogTransmittance,
+        DiffuseSourceRadiance,
+        DiffuseIrradiance,
+        GiConfidence,
     };
 
     // True only for the views the deferred renderer produces in its own
@@ -67,6 +70,9 @@ namespace kpengine::render
         case CaptureView::ScreenSpaceAoFiltered:
         case CaptureView::MotionVectors:
         case CaptureView::FogTransmittance:
+        case CaptureView::DiffuseSourceRadiance:
+        case CaptureView::DiffuseIrradiance:
+        case CaptureView::GiConfidence:
             return true;
         case CaptureView::SceneColor:
         case CaptureView::HostOutput:

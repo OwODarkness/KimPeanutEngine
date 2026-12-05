@@ -513,6 +513,7 @@ namespace kpengine::graphics
     {
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(device_->GetPhysicalDevice(), &properties);
+        capabilities_.max_color_attachments = properties.limits.maxColorAttachments;
         capabilities_.max_readonly_storage_buffer_bytes =
             properties.limits.maxStorageBufferRange;
         capabilities_.storage_buffer_offset_alignment =
@@ -710,6 +711,7 @@ namespace kpengine::graphics
 
     RenderTargetHandle VulkanBackend::CreateRenderTarget(const RenderTargetDesc &desc)
     {
+        if (desc.color_attachments.size() > capabilities_.max_color_attachments) return {};
         return render_target_manager_->Create(desc);
     }
 

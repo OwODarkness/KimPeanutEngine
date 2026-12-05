@@ -23,6 +23,8 @@ Gameplay source values → Render source sink → RenderWorld / MeshProxy
 
 ## Document map
 
+- [Real-time GI](realtime_gi/overview.md) — proposed raster diffuse-GI progression
+  with concrete plans through world-space irradiance; implementation not started.
 - [Design](design.md) — render ownership, frame policy, pass scheduling, and
   the `PipelineDesc` seam.
 - [Lifecycle](lifecycle.md) — initialization, frame work, source updates,

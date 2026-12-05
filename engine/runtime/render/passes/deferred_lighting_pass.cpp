@@ -44,7 +44,7 @@ namespace kpengine::render
                                     const PreparedRenderAssetCatalog &assets,
                                     asset::ShaderProgramVariant variant,
                                     graphics::PipelineHandle &pipeline,
-                                    bool ray_query)
+                                    bool ray_query, bool gi_inputs = false)
         {
             const auto program = GetDeferredLightingProgram(assets, variant);
             if (!program)
@@ -59,7 +59,7 @@ namespace kpengine::render
             graphics::PipelineDesc desc{};
             desc.vert_shader = vertex->data.get();
             desc.frag_shader = fragment->data.get();
-            desc.color_attachment_formats = {TextureFormat::TEXTURE_FORMAT_RGBA16F};
+            desc.color_attachment_formats.assign(gi_inputs ? 3 : 1, TextureFormat::TEXTURE_FORMAT_RGBA16F);
             desc.depth_attachment_format = TextureFormat::TEXTURE_FORMAT_UNKNOW;
             desc.binding_descs = {{0, sizeof(data::Vertex), false}};
             desc.attri_descs = {
@@ -102,6 +102,8 @@ namespace kpengine::render
                 {15, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
                  ShaderStage::SHADER_STAGE_FRAGMENT},
             }};
+            desc.descriptor_binding_descs[0].push_back({16, 1,
+                graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
             if (ray_query)
             {
                 desc.descriptor_binding_descs[0].push_back({
@@ -129,12 +131,20 @@ namespace kpengine::render
                                       ray_query_pipeline_, true);
     }
 
+    bool DeferredLightingPass::PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets)
+    {
+        return gi_pipeline_.IsValid() || CreateLightingPipeline(backend, assets,
+            asset::ShaderProgramVariant::DiffuseInputs, gi_pipeline_, false, true);
+    }
+
     void DeferredLightingPass::Cleanup(graphics::RenderBackend &backend)
     {
         if (pipeline_.IsValid())
             backend.DestroyPipelineResource(pipeline_);
         if (ray_query_pipeline_.IsValid())
             backend.DestroyPipelineResource(ray_query_pipeline_);
+        if (gi_pipeline_.IsValid()) backend.DestroyPipelineResource(gi_pipeline_);
+        gi_pipeline_ = {};
         pipeline_ = {};
         ray_query_pipeline_ = {};
         ray_query_shadows_supported_ = false;
@@ -249,6 +259,7 @@ namespace kpengine::render
             !inputs.directional_shadow_target.IsValid() ||
             !inputs.spot_shadow_target.IsValid() || !inputs.point_shadow_target.IsValid())
             return result;
+        if (inputs.gi_inputs && inputs.ray_query_shadows_requested) return result;
         const bool ray_query_shadows = inputs.ray_query_shadows_requested &&
             ray_query_shadows_supported_ && inputs.scene_tlas.IsValid() &&
             ray_query_pipeline_.IsValid();
@@ -259,8 +270,8 @@ namespace kpengine::render
                    ray_query_shadows ? "ray_query" : "shadow_map_fallback");
             ray_query_shadow_path_active_ = ray_query_shadows;
         }
-        const graphics::PipelineHandle pipeline = ray_query_shadows
-            ? ray_query_pipeline_ : pipeline_;
+        const graphics::PipelineHandle pipeline = inputs.gi_inputs ? gi_pipeline_ :
+            (ray_query_shadows ? ray_query_pipeline_ : pipeline_);
         if (!pipeline.IsValid() ||
             !fullscreen_resources.Mesh().IsValid() ||
             !fullscreen_resources.LinearSampler().IsValid())
@@ -360,6 +371,8 @@ namespace kpengine::render
             graphics::SampledTextureBinding{0, 15,
                 inputs.screen_space_ao,
                 fullscreen_resources.LinearSampler()},
+            graphics::SampledTextureBinding{0, 16,
+                inputs.gbuffer.GetColorAttachmentTexture(6), fullscreen_resources.LinearSampler()},
             storage,
             graphics::UniformBufferBinding{0, 5, lighting_constants.buffer,
                 lighting_constants.offset, lighting_constants.range},

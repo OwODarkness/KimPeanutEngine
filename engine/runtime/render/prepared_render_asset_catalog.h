@@ -45,6 +45,7 @@ namespace kpengine::render
         EditorUiBloomProgram,
         DefaultWhiteTexture,
         DefaultFlatNormalTexture,
+        GiComposeProgram,
         Count,
     };
 

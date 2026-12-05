@@ -119,11 +119,48 @@ namespace kpengine::render
         c.metrics.push_back({"cluster_storage_bytes", GraphMetricUnit::Bytes, GraphMetricAggregation::Sum, "ClusteredLighting"});
         for (const auto *metric : {"cluster_assignment_cpu_ms", "cluster_upload_cpu_ms"})
             c.metrics.push_back({metric, GraphMetricUnit::Milliseconds, GraphMetricAggregation::Sum, "ClusteredLighting"});
-        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(7, true));
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b1000111, true));
         c.inputs["directional"] = Texture(Role::DirectionalShadow); c.inputs["spot"] = Texture(Role::SpotShadow); c.inputs["point"] = Texture(Role::PointShadow);
         c.inputs["ao"] = Texture(Role::ScreenSpaceAoFiltered); c.inputs["ao"].optional = true;
         c.inputs["tlas"] = Group(Role::SceneTlas, Kind::AccelerationStructure, Usage::AccelerationStructureRead, Stage::FragmentShader); c.inputs["tlas"].optional = true;
-        c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment); add(FixedRenderPassId::DeferredLighting, std::move(c));
+        c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment);
+        auto gi_lighting = c;
+        add(FixedRenderPassId::DeferredLighting, std::move(c));
+        gi_lighting.type = "render.gi_lighting";
+        gi_lighting.inputs.erase("tlas");
+        gi_lighting.outputs["hdr"].frame_role = Role::GiLighting;
+        auto bundle = RendererFrameTargets::DescribeSceneHdr(1, 1);
+        bundle.color_attachments.resize(3, bundle.color_attachments.front());
+        gi_lighting.outputs["hdr"].layout = bundle;
+        add(FixedRenderPassId::GiLighting, std::move(gi_lighting));
+        c = {}; c.type = "render.gi_irradiance"; c.owner = "Render/GiComposePass";
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(5));
+        c.outputs["irradiance"] = Texture(Role::SceneHdr, Usage::ColorAttachment);
+        c.outputs["irradiance"].frame_role = Role::GiIrradiance;
+        for (const auto *name : {"irradiance_r", "irradiance_g", "irradiance_b", "confidence"})
+        {
+            c.parameters[name] = {PipelineParameterContract::Kind::Number, data::PipelineParameter{0.0}, 0.0,
+                std::string_view(name) == "confidence" ? 1.0 : 65504.0};
+            c.parameters[name].impact = PipelineParameterContract::Impact::RecordingOnly;
+        }
+        add(FixedRenderPassId::GiIrradiance, std::move(c));
+        c = {}; c.type = "render.gi_compose"; c.owner = "Render/GiComposePass";
+        c.inputs["lighting"] = Texture(Role::GiLighting); c.inputs["lighting"].layout = bundle;
+        c.inputs["irradiance"] = Texture(Role::SceneHdr); c.inputs["irradiance"].frame_role = Role::GiIrradiance;
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(5));
+        c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment);
+        c.parameters["requested_mode"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{0}}, 0.0, 3.0};
+        c.parameters["requested_mode"].impact = PipelineParameterContract::Impact::RecordingOnly;
+        for (const auto *name : {"rays", "steps", "history_samples"})
+        {
+            c.parameters[name] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{16}}, 1.0, 256.0};
+            c.parameters[name].impact = PipelineParameterContract::Impact::RecordingOnly;
+        }
+        c.parameters["trace_distance"] = {PipelineParameterContract::Kind::Number, data::PipelineParameter{8.0}, 0.01, 1000.0};
+        c.parameters["trace_distance"].impact = PipelineParameterContract::Impact::RecordingOnly;
+        for (const auto *metric : {"gi_requested_mode", "gi_effective_mode", "gi_fallback_reason", "gi_unknown_coverage", "gi_reset_reason"})
+            c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "GI0"});
+        add(FixedRenderPassId::GiCompose, std::move(c));
         c = {}; c.type = "render.height_fog"; c.owner = "Render/HeightFogPass";
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0, true));
         c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment); c.outputs["hdr"].loads = {RenderGraphAttachmentOp::Load};
@@ -156,7 +193,10 @@ namespace kpengine::render
             c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b11111, true));
             c.inputs["directional"] = Texture(Role::DirectionalShadow); c.inputs["spot"] = Texture(Role::SpotShadow); c.inputs["point"] = Texture(Role::PointShadow);
             c.inputs["ao_raw"] = Texture(Role::ScreenSpaceAoRaw); c.inputs["ao_filtered"] = Texture(Role::ScreenSpaceAoFiltered); c.inputs["hdr"] = Texture(Role::SceneHdr);
-            for (auto name : {"ao_raw", "ao_filtered", "hdr"}) c.inputs[name].optional = true;
+            c.inputs["gi_lighting"] = Texture(Role::GiLighting, Usage::Sampled, Scope::Colors(2));
+            c.inputs["gi_lighting"].layout = bundle;
+            c.inputs["gi_irradiance"] = Texture(Role::SceneHdr); c.inputs["gi_irradiance"].frame_role = Role::GiIrradiance;
+            for (auto name : {"ao_raw", "ao_filtered", "hdr", "gi_lighting", "gi_irradiance"}) c.inputs[name].optional = true;
             c.outputs["color"] = Texture(debug ? Role::DebugViewOutput : Role::CaptureOutput, Usage::ColorAttachment);
             c.failure_policy = RenderGraphPassFailurePolicy::Optional;
             add(debug ? FixedRenderPassId::DebugView : FixedRenderPassId::CaptureView, std::move(c));
@@ -187,6 +227,7 @@ namespace kpengine::render
         constexpr const char *names[]{"diagnostic_capture", "ray_query_shadow", "blas_build", "tlas_build", "path_trace", "debug_view", "ssao", "ssao_diagnostic", "taa", "height_fog"};
         for (size_t i = 0; i < kRenderFrameConditionFields.size(); ++i)
             environment.features[names[i]] = conditions.*kRenderFrameConditionFields[i];
+        environment.features["gi_inputs"] = true;
         environment.capabilities = {{"ray_tracing", true}, {"path_tracing", true}};
         for (const auto &entry : kProviders)
         {

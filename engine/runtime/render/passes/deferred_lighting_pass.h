@@ -59,6 +59,7 @@ namespace kpengine::render
         graphics::AccelerationStructureHandle scene_tlas;
         bool ray_query_shadows_requested = false;
         ClusterLightingSettings cluster_settings;
+        bool gi_inputs = false;
     };
 
     class DeferredLightingPass final
@@ -73,6 +74,7 @@ namespace kpengine::render
                               const PreparedRenderAssetCatalog &assets,
                               bool ray_query_shadows_supported);
         void Cleanup(graphics::RenderBackend &backend);
+        bool PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets);
         bool HasRayQueryPipeline() const noexcept { return ray_query_pipeline_.IsValid(); }
         bool ResourcesReady(bool ray_query_shadows_supported) const noexcept
         {
@@ -111,6 +113,7 @@ namespace kpengine::render
         ClusteredLighting clustered_lighting_;
         graphics::PipelineHandle pipeline_;
         graphics::PipelineHandle ray_query_pipeline_;
+        graphics::PipelineHandle gi_pipeline_;
         bool ray_query_shadows_supported_ = false;
         bool ray_query_shadow_path_active_ = false;
     };

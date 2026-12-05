@@ -19,6 +19,8 @@ namespace kpengine::resource
                 return "bindless";
             case asset::ShaderProgramVariant::RayQuery:
                 return "ray_query";
+            case asset::ShaderProgramVariant::DiffuseInputs:
+                return "diffuse_inputs";
             case asset::ShaderProgramVariant::Instanced:
                 return "instanced";
             case asset::ShaderProgramVariant::Bound:

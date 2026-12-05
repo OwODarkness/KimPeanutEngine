@@ -41,6 +41,7 @@ namespace kpengine::render
                  asset::AssetType::KPAT_Texture},
                 {BuiltInRenderAsset::DefaultFlatNormalTexture,
                  "texture/default/default_flat_normal.png", asset::AssetType::KPAT_Texture},
+                {BuiltInRenderAsset::GiComposeProgram, "shader/gi_compose.shader", asset::AssetType::KPAT_ShaderProgram},
             }};
 
         bool PayloadMatchesType(const PreparedRenderPayload &payload, asset::AssetType type)

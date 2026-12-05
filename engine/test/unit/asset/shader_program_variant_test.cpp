@@ -18,7 +18,8 @@ TEST(ShaderProgramVariantTest, GathersOnlyTheRequestedVariant)
         "variants": [
             {"name": "bound", "defines": ["KP_USE_BINDLESS 0"]},
             {"name": "bindless", "defines": ["KP_USE_BINDLESS 1"]},
-            {"name": "instanced", "defines": ["KP_SCENE_INSTANCING 1"]}
+            {"name": "instanced", "defines": ["KP_SCENE_INSTANCING 1"]},
+            {"name": "diffuse_inputs", "defines": ["KP_GI_INPUTS 1"]}
         ],
         "shaders": [
             {"stage": "vertex", "format": "glsl", "file": "test.vert", "entry": "main"},
@@ -45,6 +46,16 @@ TEST(ShaderProgramVariantTest, GathersOnlyTheRequestedVariant)
         EXPECT_NE(shader.get(), bound.front().get());
         EXPECT_NE(std::find(shader->desc.defines.begin(), shader->desc.defines.end(),
                             "KP_SCENE_INSTANCING 1"), shader->desc.defines.end());
+    }
+    const auto diffuse = program->GatherShaders(kpengine::asset::ShaderProgramVariant::DiffuseInputs);
+    ASSERT_EQ(diffuse.size(), 2u);
+    for (const auto &shader : diffuse)
+    {
+        ASSERT_NE(shader, nullptr);
+        EXPECT_EQ(shader->variant, kpengine::asset::ShaderProgramVariant::DiffuseInputs);
+        EXPECT_NE(shader.get(), bound.front().get());
+        EXPECT_NE(std::find(shader->desc.defines.begin(), shader->desc.defines.end(),
+                            "KP_GI_INPUTS 1"), shader->desc.defines.end());
     }
     for (const auto &shader : bound)
     {

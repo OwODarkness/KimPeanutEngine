@@ -95,6 +95,9 @@ namespace kpengine::render
                      graphics::RenderTargetStoreOp::Store,
                      {0.f, 0.f, 0.f, 0.f}}},
             };
+            desc.color_attachments.push_back({TextureFormat::TEXTURE_FORMAT_RGBA16F,
+                graphics::RenderTargetLoadOp::Clear, graphics::RenderTargetStoreOp::Store,
+                {0.f, 0.f, 0.f, 0.f}});
             desc.depth = graphics::RenderTargetDepthAttachment{
                 TextureFormat::TEXTURE_FORMAT_D32,
                 graphics::RenderTargetLoadOp::Clear,

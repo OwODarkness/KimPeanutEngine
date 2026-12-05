@@ -2,7 +2,8 @@
     "version": 1,
     "variants": [
         {"name": "bound", "defines": []},
-        {"name": "ray_query", "defines": ["KP_RAY_QUERY 1"]}
+        {"name": "ray_query", "defines": ["KP_RAY_QUERY 1"]},
+        {"name": "diffuse_inputs", "defines": ["KP_GI_INPUTS 1"]}
     ],
     "shaders": [
         {
