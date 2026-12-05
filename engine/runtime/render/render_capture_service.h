@@ -45,6 +45,12 @@ namespace kpengine::render
         HiZMinimum,
         HiZMaximum,
         HiZValidity,
+        SsgiRaw,
+        SsgiFiltered,
+        SsgiCoverage,
+        SsgiSteps,
+        SsgiHitClass,
+        SsgiUnknown,
     };
 
     // True only for the views the deferred renderer produces in its own
@@ -79,6 +85,12 @@ namespace kpengine::render
         case CaptureView::HiZMinimum:
         case CaptureView::HiZMaximum:
         case CaptureView::HiZValidity:
+        case CaptureView::SsgiRaw:
+        case CaptureView::SsgiFiltered:
+        case CaptureView::SsgiCoverage:
+        case CaptureView::SsgiSteps:
+        case CaptureView::SsgiHitClass:
+        case CaptureView::SsgiUnknown:
             return true;
         case CaptureView::SceneColor:
         case CaptureView::HostOutput:

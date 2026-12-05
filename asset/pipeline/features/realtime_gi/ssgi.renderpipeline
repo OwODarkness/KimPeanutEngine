@@ -1,0 +1,284 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "ssgi",
+  "interface": {
+    "inputs": {
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      },
+      "ao": {
+        "kind": "texture"
+      },
+      "depth0": {
+        "kind": "texture"
+      },
+      "depth2": {
+        "kind": "texture"
+      },
+      "depth4": {
+        "kind": "texture"
+      },
+      "depth6": {
+        "kind": "texture"
+      },
+      "tlas": {
+        "kind": "acceleration_structure"
+      }
+    },
+    "targets": {
+      "hdr": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "hdr": {
+        "kind": "texture"
+      },
+      "gi_lighting": {
+        "kind": "texture"
+      },
+      "gi_irradiance": {
+        "kind": "texture"
+      },
+      "ssgi_raw": {
+        "kind": "texture"
+      },
+      "ssgi_filtered": {
+        "kind": "texture"
+      }
+    },
+    "parameters": {
+      "requested_mode": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 3
+      },
+      "rays": {
+        "type": "integer",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 32
+      },
+      "steps": {
+        "type": "integer",
+        "default": 64,
+        "minimum": 1,
+        "maximum": 256
+      },
+      "trace_distance": {
+        "type": "number",
+        "default": 8,
+        "minimum": 0.01,
+        "maximum": 1000
+      },
+      "traversal": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "clustered_lighting": {
+        "type": "boolean",
+        "default": true
+      }
+    }
+  },
+  "resources": {
+    "unused_source_hdr": {
+      "kind": "texture",
+      "format": "rgba16f",
+      "extent": "frame"
+    },
+    "raw": {
+      "kind": "texture",
+      "formats": [
+        "rgba16f",
+        "rgba16f",
+        "rgba16f"
+      ],
+      "extent": "frame",
+      "extent_shift": 1
+    },
+    "horizontal": {
+      "kind": "texture",
+      "format": "rgba16f",
+      "extent": "frame",
+      "extent_shift": 1
+    },
+    "vertical": {
+      "kind": "texture",
+      "format": "rgba16f",
+      "extent": "frame",
+      "extent_shift": 1
+    },
+    "resolved": {
+      "kind": "texture",
+      "format": "rgba16f",
+      "extent": "frame"
+    }
+  },
+  "components": {
+    "source": {
+      "asset": "../lighting/lighting.renderpipeline",
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "directional": "$inputs.directional",
+        "spot": "$inputs.spot",
+        "point": "$inputs.point",
+        "ao": "$inputs.ao",
+        "tlas": "$inputs.tlas"
+      },
+      "targets": {
+        "hdr": "$resources.unused_source_hdr"
+      },
+      "parameters": {
+        "clustered_lighting": {
+          "parameter": "clustered_lighting"
+        }
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "trace",
+      "type": "render.ssgi_trace",
+      "type_version": 1,
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "lighting": "source.gi_lighting",
+        "depth0": "$inputs.depth0",
+        "depth2": "$inputs.depth2",
+        "depth4": "$inputs.depth4",
+        "depth6": "$inputs.depth6"
+      },
+      "outputs": {
+        "raw": {
+          "resource": "$resources.raw",
+          "load": "native"
+        }
+      },
+      "parameters": {
+        "requested_mode": {
+          "parameter": "requested_mode"
+        },
+        "rays": {
+          "parameter": "rays"
+        },
+        "steps": {
+          "parameter": "steps"
+        },
+        "trace_distance": {
+          "parameter": "trace_distance"
+        },
+        "traversal": {
+          "parameter": "traversal"
+        }
+      }
+    },
+    {
+      "id": "filter_x",
+      "type": "render.ssgi_filter",
+      "type_version": 1,
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "depth0": "$inputs.depth0",
+        "raw": "trace.raw",
+        "source": "trace.raw"
+      },
+      "outputs": {
+        "filtered": {
+          "resource": "$resources.horizontal",
+          "load": "native"
+        }
+      },
+      "parameters": {
+        "axis": 0
+      }
+    },
+    {
+      "id": "filter_y",
+      "type": "render.ssgi_filter",
+      "type_version": 1,
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "depth0": "$inputs.depth0",
+        "raw": "trace.raw",
+        "source": "filter_x.filtered"
+      },
+      "outputs": {
+        "filtered": {
+          "resource": "$resources.vertical",
+          "load": "native"
+        }
+      },
+      "parameters": {
+        "axis": 1
+      }
+    },
+    {
+      "id": "resolve",
+      "type": "render.ssgi_resolve",
+      "type_version": 1,
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "depth0": "$inputs.depth0",
+        "raw": "trace.raw",
+        "source": "filter_y.filtered"
+      },
+      "outputs": {
+        "irradiance": {
+          "resource": "$resources.resolved",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "compose",
+      "type": "render.ssgi_compose",
+      "type_version": 1,
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "lighting": "source.gi_lighting",
+        "irradiance": "resolve.irradiance"
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$targets.hdr",
+          "load": "native"
+        }
+      },
+      "parameters": {
+        "requested_mode": {
+          "parameter": "requested_mode"
+        },
+        "rays": {
+          "parameter": "rays"
+        },
+        "steps": {
+          "parameter": "steps"
+        },
+        "trace_distance": {
+          "parameter": "trace_distance"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "hdr": "compose.hdr",
+    "gi_lighting": "source.gi_lighting",
+    "gi_irradiance": "resolve.irradiance",
+    "ssgi_raw": "trace.raw",
+    "ssgi_filtered": "filter_y.filtered"
+  }
+}

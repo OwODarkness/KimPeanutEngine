@@ -67,7 +67,7 @@ namespace kpengine::render
         NativePipelinePassCatalog catalog;
         const auto add = [&](FixedRenderPassId id, NativePipelinePassContract contract) {
             contract.native_key = static_cast<uint64_t>(id); contract.max_instances = 1;
-            if (id == FixedRenderPassId::HierarchicalDepthReduce || id == FixedRenderPassId::ToneMap || id == FixedRenderPassId::RayTracingToneMap ||
+            if (id == FixedRenderPassId::ScreenSpaceGiFilter || id == FixedRenderPassId::HierarchicalDepthReduce || id == FixedRenderPassId::ToneMap || id == FixedRenderPassId::RayTracingToneMap ||
                 id == FixedRenderPassId::ScreenSpaceAoEstimate || id == FixedRenderPassId::ScreenSpaceAoFilter)
                 contract.max_instances = 0;
             contract.retained_external_reads = true;
@@ -161,7 +161,9 @@ namespace kpengine::render
         c.parameters["trace_distance"].impact = PipelineParameterContract::Impact::RecordingOnly;
         for (const auto *metric : {"gi_requested_mode", "gi_effective_mode", "gi_fallback_reason", "gi_unknown_coverage", "gi_reset_reason"})
             c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "GI0"});
+        auto ssgi_compose = c; ssgi_compose.type = "render.ssgi_compose";
         add(FixedRenderPassId::GiCompose, std::move(c));
+        add(FixedRenderPassId::ScreenSpaceGiCompose, std::move(ssgi_compose));
         c = {}; c.type = "render.hiz_initialize"; c.owner = "Render/HierarchicalDepthPass";
         c.required_capabilities = {"hiz_rg32f"}; c.side_effect = true;
         c.inputs["source"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0, true));
@@ -177,6 +179,34 @@ namespace kpengine::render
         interval.loads = {RenderGraphAttachmentOp::None};
         c.inputs["source"] = interval;
         add(FixedRenderPassId::HierarchicalDepthReduce, std::move(c));
+        c = {}; c.type = "render.ssgi_trace"; c.owner = "Render/ScreenSpaceGiPass";
+        c.required_capabilities = {"ssgi"};
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b100111));
+        c.inputs["lighting"] = Texture(Role::GiLighting, Usage::Sampled, Scope::Colors(0b110)); c.inputs["lighting"].layout = bundle;
+        for (auto name : {"depth0", "depth2", "depth4", "depth6"})
+        { PipelinePortContract depth; depth.formats = {TextureFormat::TEXTURE_FORMAT_RG32F}; c.inputs[name] = depth; }
+        c.outputs["raw"] = Texture(Role::GiLighting, Usage::ColorAttachment); c.outputs["raw"].frame_role = Role::SsgiRaw; c.outputs["raw"].layout = bundle;
+        c.parameters["requested_mode"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{1}}, 0.0, 3.0};
+        c.parameters["rays"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{8}}, 1.0, 32.0};
+        c.parameters["steps"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{64}}, 1.0, 256.0};
+        c.parameters["trace_distance"] = {PipelineParameterContract::Kind::Number, data::PipelineParameter{8.0}, 0.01, 1000.0};
+        c.parameters["traversal"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{0}}, 0.0, 1.0};
+        for (auto &[name, parameter] : c.parameters) parameter.impact = PipelineParameterContract::Impact::RecordingOnly;
+        for (auto name : {"ssgi_rays", "ssgi_steps", "ssgi_traversal"})
+            c.metrics.push_back({name, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "ScreenSpaceGiPass"});
+        add(FixedRenderPassId::ScreenSpaceGiTrace, std::move(c));
+        c = {}; c.type = "render.ssgi_filter"; c.owner = "Render/ScreenSpaceGiPass"; c.required_capabilities = {"ssgi"};
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b100010));
+        c.inputs["raw"] = Texture(Role::GiLighting, Usage::Sampled, Scope::Colors(0b10)); c.inputs["raw"].frame_role = Role::SsgiRaw; c.inputs["raw"].layout = bundle;
+        c.inputs["source"] = Texture(Role::SceneHdr, Usage::Sampled, Scope::Colors(1)); c.inputs["source"].frame_role.reset();
+        c.inputs["source"].formats.clear();
+        c.inputs["depth0"] = {}; c.inputs["depth0"].formats = {TextureFormat::TEXTURE_FORMAT_RG32F};
+        c.outputs["filtered"] = Texture(Role::SceneHdr, Usage::ColorAttachment); c.outputs["filtered"].frame_role = Role::SsgiFiltered;
+        c.parameters["axis"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{0}}, 0.0, 1.0};
+        auto resolve = c; resolve.type = "render.ssgi_resolve"; resolve.parameters.clear();
+        resolve.outputs.erase("filtered"); resolve.outputs["irradiance"] = Texture(Role::SceneHdr, Usage::ColorAttachment); resolve.outputs["irradiance"].frame_role = Role::GiIrradiance;
+        add(FixedRenderPassId::ScreenSpaceGiFilter, std::move(c));
+        add(FixedRenderPassId::ScreenSpaceGiResolve, std::move(resolve));
         c = {}; c.type = "render.height_fog"; c.owner = "Render/HeightFogPass";
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0, true));
         c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment); c.outputs["hdr"].loads = {RenderGraphAttachmentOp::Load};
@@ -214,6 +244,10 @@ namespace kpengine::render
             c.inputs["gi_irradiance"] = Texture(Role::SceneHdr); c.inputs["gi_irradiance"].frame_role = Role::GiIrradiance;
             PipelinePortContract hiz; hiz.optional = true;
             c.inputs["hiz"] = hiz;
+            auto raw = hiz; raw.frame_role = Role::SsgiRaw; raw.scope = Scope::Colors(0b111);
+            c.inputs["ssgi_raw"] = raw;
+            auto filtered = hiz; filtered.frame_role = Role::SsgiFiltered;
+            c.inputs["ssgi_filtered"] = filtered;
             for (auto name : {"ao_raw", "ao_filtered", "hdr", "gi_lighting", "gi_irradiance"}) c.inputs[name].optional = true;
             c.outputs["color"] = Texture(debug ? Role::DebugViewOutput : Role::CaptureOutput, Usage::ColorAttachment);
             c.failure_policy = RenderGraphPassFailurePolicy::Optional;
@@ -247,9 +281,10 @@ namespace kpengine::render
             environment.features[names[i]] = conditions.*kRenderFrameConditionFields[i];
         environment.features["gi_inputs"] = true;
         environment.features["hiz_inputs"] = true;
+        environment.features["ssgi_inputs"] = true;
         for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
             environment.features["hiz_level_" + std::to_string(level)] = true;
-        environment.capabilities = {{"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}};
+        environment.capabilities = {{"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}, {"ssgi", true}};
         for (const auto &entry : kProviders)
         {
             PipelineImportProvider provider; const auto role = entry.role;

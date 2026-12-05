@@ -150,6 +150,18 @@
           "when": {
             "feature": "hiz_inputs"
           }
+        },
+        "ssgi_raw": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
+        },
+        "ssgi_filtered": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
         }
       },
       "targets": {
@@ -238,6 +250,7 @@
     "path_trace": false,
     "gi_inputs": true,
     "ray_query_shadow": false,
-    "hiz_inputs": false
+    "hiz_inputs": false,
+    "ssgi_inputs": false
   }
 }

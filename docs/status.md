@@ -1,16 +1,21 @@
 # Project Status
 
-- **Real-time GI (2026-12-05; GI0/GI1 scoped implementation verified)** — Authored
+- **Real-time GI (2026-12-05; GI0–GI2 scoped implementation verified)** — Authored
   emissive G-buffer, shared diffuse-source lighting, confidence composition,
   controls and diagnostics work with PT disabled. Both APIs preserve Sponza
   exactly at zero confidence with jitter fixed. Three optimized 300-frame pairs
   attribute the input-path costs. Conservative RG32F Hi-Z matches across APIs;
-  optimized Vulkan static 1080p hierarchy p95 is 0.095232 ms. GI2–GI5 remain
-  proposed and no GI estimator is enabled. General SDF/multi-bounce remain deferred. →
+  optimized Vulkan static 1080p hierarchy p95 is 0.095232 ms. Opt-in GI2 adds
+  bounded half-resolution diffuse screen traces and bilateral reconstruction.
+  Cornell off identity passes on both APIs; three 1080p Sponza pairs measure
+  graph GPU p95 11.89–12.74 ms versus 4.54–4.95 ms for GI1. This 8-ray tier
+  exceeds the proposed GI3 cost budget. GI3–GI5 and physical thin-wall/reference
+  quality acceptance remain open. General SDF/multi-bounce remain deferred. →
   [overview](render/realtime_gi/overview.md),
   [roadmap](render/realtime_gi/TODO.md),
   [GI0 evidence](../.spec/journal/2026-12-05-render-gi0.md),
-  [GI1 evidence](../.spec/journal/2026-12-05-render-gi1.md)
+  [GI1 evidence](../.spec/journal/2026-12-05-render-gi1.md),
+  [GI2 evidence](../.spec/journal/2026-12-05-render-gi2.md)
 
 - **Render graph RG6 (2026-12-04; bounded CPU consumer verified)** — CPU clustered
   local lighting, shared 1,024-light storage ABI and correct overflow/allocation

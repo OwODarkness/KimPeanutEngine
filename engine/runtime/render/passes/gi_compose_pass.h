@@ -18,7 +18,7 @@ namespace kpengine::render
         bool Record(FrameContext &frame, const RenderTarget &lighting, const RenderTarget &irradiance,
                     const RenderTarget &gbuffer, const FullscreenPassResources &fullscreen,
                     graphics::CommandRecorder &recorder, Vector4f constant_irradiance,
-                    bool write_constant);
+                    bool write_constant, bool enabled = true);
     private:
         graphics::PipelineHandle pipeline_{};
     };

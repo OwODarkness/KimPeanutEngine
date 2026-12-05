@@ -39,7 +39,10 @@ details and stage checklists belong in the linked submodule documents.
   → [evidence](../../.spec/journal/2026-12-05-render-gi0.md)
 - [x] **GI1 implemented (2026-12-05):** conservative RG32F Hi-Z, cross-API
   parity and static 1080p GPU budget. → [evidence](../../.spec/journal/2026-12-05-render-gi1.md)
-- [ ] **GI2–GI5 proposed:** continue with half-resolution SSGI;
+- [x] **GI2 implemented (2026-12-05):** half-resolution diffuse screen traces,
+  bilateral reconstruction, Cornell/Sponza and cross-API checks. The 8-ray tier
+  exceeds the proposed GI3 cost budget. → [evidence](../../.spec/journal/2026-12-05-render-gi2.md)
+- [ ] **GI3–GI5 proposed:** continue with temporal irradiance;
   accept each stage using the [GI roadmap](realtime_gi/TODO.md). This program
   reuses graph contracts and does not close RG7/RG8 or start Shader Sandbox.
 

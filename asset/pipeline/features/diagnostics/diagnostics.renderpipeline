@@ -36,6 +36,14 @@
       "hiz": {
         "kind": "texture",
         "optional": true
+      },
+      "ssgi_raw": {
+        "kind": "texture",
+        "optional": true
+      },
+      "ssgi_filtered": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "targets": {
@@ -162,6 +170,18 @@
           "when": {
             "feature": "hiz_inputs"
           }
+        },
+        "ssgi_raw": {
+          "source": "$inputs.ssgi_raw",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
+        },
+        "ssgi_filtered": {
+          "source": "$inputs.ssgi_filtered",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
         }
       },
       "outputs": {
@@ -276,6 +296,18 @@
           "source": "$inputs.hiz",
           "when": {
             "feature": "hiz_inputs"
+          }
+        },
+        "ssgi_raw": {
+          "source": "$inputs.ssgi_raw",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
+        },
+        "ssgi_filtered": {
+          "source": "$inputs.ssgi_filtered",
+          "when": {
+            "feature": "ssgi_inputs"
           }
         }
       },

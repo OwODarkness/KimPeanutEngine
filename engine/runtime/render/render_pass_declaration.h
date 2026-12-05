@@ -43,6 +43,8 @@ namespace kpengine::render
         SceneTlas,
         GiLighting,
         GiIrradiance,
+        SsgiRaw,
+        SsgiFiltered,
         Count,
     };
 
@@ -93,6 +95,10 @@ namespace kpengine::render
         GiCompose,
         HierarchicalDepthInitialize,
         HierarchicalDepthReduce,
+        ScreenSpaceGiTrace,
+        ScreenSpaceGiFilter,
+        ScreenSpaceGiResolve,
+        ScreenSpaceGiCompose,
         Count,
     };
 

@@ -25,6 +25,12 @@ namespace kpengine::render
             if (view == "fog_transmittance") return CaptureView::FogTransmittance;
             if (view == "diffuse_source") return CaptureView::DiffuseSourceRadiance;
             if (view == "diffuse_irradiance") return CaptureView::DiffuseIrradiance;
+            if (view == "ssgi_raw") return CaptureView::SsgiRaw;
+            if (view == "ssgi_filtered") return CaptureView::SsgiFiltered;
+            if (view == "ssgi_coverage") return CaptureView::SsgiCoverage;
+            if (view == "ssgi_steps") return CaptureView::SsgiSteps;
+            if (view == "ssgi_hit_class") return CaptureView::SsgiHitClass;
+            if (view == "ssgi_unknown") return CaptureView::SsgiUnknown;
             if (view == "hiz_min") return CaptureView::HiZMinimum;
             if (view == "hiz_max") return CaptureView::HiZMaximum;
             if (view == "hiz_validity") return CaptureView::HiZValidity;

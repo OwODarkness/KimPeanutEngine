@@ -36,6 +36,12 @@ namespace kpengine::render
         case CaptureView::HiZMinimum:
         case CaptureView::HiZMaximum:
         case CaptureView::HiZValidity:
+        case CaptureView::SsgiRaw:
+        case CaptureView::SsgiFiltered:
+        case CaptureView::SsgiCoverage:
+        case CaptureView::SsgiSteps:
+        case CaptureView::SsgiHitClass:
+        case CaptureView::SsgiUnknown:
             case CaptureView::HostOutput:
                 return true;
             case CaptureView::EngineWindow:

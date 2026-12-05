@@ -22,6 +22,7 @@ void main()
     lighting_uv.y = 1.0 - lighting_uv.y;
 #endif
     vec4 beauty = texture(lighting_beauty, lighting_uv);
+    if (gi.mode.y > 0.5) { out_color = beauty; return; }
     vec4 fallback = texture(lighting_diffuse_fallback, lighting_uv);
     vec4 estimate = texture(diffuse_irradiance, lighting_uv);
     float confidence = clamp(estimate.a, 0.0, 1.0) * fallback.a;

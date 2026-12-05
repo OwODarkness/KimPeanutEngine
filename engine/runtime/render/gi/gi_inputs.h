@@ -16,10 +16,10 @@ namespace kpengine::render
         float distance = 8.0f;
     };
 
-    // GI0 has transport inputs only. Estimators are admitted by later stages.
-    inline constexpr RealtimeGiMode ResolveGiMode(const GiInputSettings &) noexcept
+    // A native estimator consumer must explicitly admit the requested mode.
+    inline constexpr RealtimeGiMode ResolveGiMode(const GiInputSettings &settings, bool ssgi_available = false) noexcept
     {
-        return RealtimeGiMode::Off;
+        return ssgi_available && settings.requested == RealtimeGiMode::Ssgi ? RealtimeGiMode::Ssgi : RealtimeGiMode::Off;
     }
 
     inline Vector3f GiDiffuseReflectance(Vector3f albedo, float metallic) noexcept

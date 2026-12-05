@@ -459,6 +459,9 @@ void main()
             }
             light_direction = light_delta / max(distance_to_light, 1e-4);
             attenuation = point_range_attenuation(distance_to_light, light.position_range.w);
+            // The rectangle's center approximation still emits only forward.
+            if (light.direction_inner_cone.w > 0.5)
+                attenuation *= max(dot(light.direction_inner_cone.xyz, -light_direction), 0.0);
         }
         else if (light.type == LIGHT_TYPE_SPOT)
         {

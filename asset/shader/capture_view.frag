@@ -233,6 +233,20 @@ void main()
         out_color = vec4(vec3(ao), 1.0);
         return;
     }
+    if (view >= 23u && view <= 28u)
+    {
+        vec4 value = texture(diagnostic_texture, frag_texcoord);
+        if (view <= 24u) out_color = vec4(max(value.rgb, vec3(0)) / (vec3(1) + max(value.rgb, vec3(0))), 1);
+        else if (view == 25u || view == 26u) out_color = vec4(vec3(view == 25u ? value.g : value.b), 1);
+        else if (view == 27u)
+        {
+            int code = int(value.a + 0.5);
+            vec3 colors[9] = vec3[9](vec3(0),vec3(0,1,0),vec3(1,0,0),vec3(1,0,1),vec3(0,0,1),vec3(1,1,0),vec3(0,1,1),vec3(1,.5,0),vec3(1));
+            out_color = vec4(colors[clamp(code,0,8)],1);
+        }
+        else out_color = vec4(value.rgb,1);
+        return;
+    }
     if (view >= 20u && view <= 22u)
     {
         ivec2 extent = textureSize(diagnostic_texture, 0);

@@ -45,14 +45,14 @@ namespace kpengine::render
 
     bool GiComposePass::Record(FrameContext &frame, const RenderTarget &lighting, const RenderTarget &irradiance,
         const RenderTarget &gbuffer, const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder,
-        Vector4f constant_irradiance, bool write_constant)
+        Vector4f constant_irradiance, bool write_constant, bool enabled)
     {
         if (!pipeline_.IsValid() || !lighting.IsValid() || !irradiance.IsValid() || !gbuffer.IsValid() ||
             !fullscreen.Mesh().IsValid() || !fullscreen.LinearSampler().IsValid() ||
             (!write_constant && lighting.GetColorAttachmentCount() != 3)) return false;
         struct alignas(16) Constants { Vector4f irradiance; Vector4f mode; };
         static_assert(sizeof(Constants) == 32);
-        const auto constants = frame.AllocateUniform(Constants{constant_irradiance, {write_constant ? 1.f : 0.f, 0.f, 0.f, 0.f}});
+        const auto constants = frame.AllocateUniform(Constants{constant_irradiance, {write_constant ? 1.f : 0.f, enabled ? 0.f : 1.f, 0.f, 0.f}});
         if (!constants.IsValid()) return false;
         const auto sampler = fullscreen.LinearSampler();
         const auto bindings = frame.AllocateResourceBindingSet(pipeline_, {0, {

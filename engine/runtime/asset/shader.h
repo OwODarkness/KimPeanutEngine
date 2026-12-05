@@ -31,6 +31,7 @@ enum class ShaderProgramVariant : uint8_t
     RayQuery,
     Instanced,
     DiffuseInputs,
+    SsgiFilter,
 };
 
 

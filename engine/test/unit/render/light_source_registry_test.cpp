@@ -383,6 +383,24 @@ TEST(LightGpuDataTest, EncodesEveryLightTypeAndMakesUnresolvedShadowsExplicitlyU
     EXPECT_FLOAT_EQ(spot_gpu->outer_cone_radians, 0.75f);
 }
 
+TEST(LightGpuDataTest, PreservesOneSidedRectangleFacingInThePointApproximation)
+{
+    auto light = MakePointLight();
+    auto &point = std::get<kpengine::render::PointLightData>(light.type_data);
+    point.half_axis_u = {0.65f, 0.f, 0.f};
+    point.half_axis_v = {0.f, 0.f, 0.525f};
+    const auto rectangle = kpengine::render::EncodeLightGpuData(light);
+    ASSERT_TRUE(rectangle);
+    EXPECT_EQ(rectangle->type, static_cast<uint32_t>(kpengine::render::LightGpuType::Point));
+    EXPECT_FLOAT_EQ(rectangle->direction_inner_cone.x_, 0.f);
+    EXPECT_FLOAT_EQ(rectangle->direction_inner_cone.y_, -1.f);
+    EXPECT_FLOAT_EQ(rectangle->direction_inner_cone.z_, 0.f);
+    EXPECT_FLOAT_EQ(rectangle->direction_inner_cone.w_, 1.f);
+    const auto punctual = kpengine::render::EncodeLightGpuData(MakePointLight());
+    ASSERT_TRUE(punctual);
+    EXPECT_FLOAT_EQ(punctual->direction_inner_cone.w_, 0.f);
+}
+
 TEST(LightGpuDataTest, UsesAVersionedBoundedFramePayload)
 {
     std::vector<kpengine::render::Light> lights{};

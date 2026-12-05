@@ -133,6 +133,7 @@ namespace kpengine::render
             height_fog_pass_.Cleanup(*backend_);
             gi_compose_pass_.Cleanup(*backend_);
             hierarchical_depth_pass_.Cleanup(*backend_);
+            screen_space_gi_pass_.Cleanup(*backend_);
             capture_view_pass_.Cleanup(*backend_);
             fullscreen_pass_resources_.Cleanup(*backend_);
             shadow_pass_.Cleanup(*backend_);
@@ -1256,6 +1257,10 @@ namespace kpengine::render
             {FixedRenderPassId::GiIrradiance, [this](const auto &) { return RecordGiPass(true); }},
             {FixedRenderPassId::HierarchicalDepthInitialize, [this](const auto &) { return RecordHierarchicalDepthPass(true); }},
             {FixedRenderPassId::HierarchicalDepthReduce, [this](const auto &) { return RecordHierarchicalDepthPass(false); }},
+            {FixedRenderPassId::ScreenSpaceGiTrace, [this](const auto &) { return RecordScreenSpaceGiTrace(); }},
+            {FixedRenderPassId::ScreenSpaceGiFilter, [this](const auto &) { return RecordScreenSpaceGiFilter(false); }},
+            {FixedRenderPassId::ScreenSpaceGiResolve, [this](const auto &) { return RecordScreenSpaceGiFilter(true); }},
+            {FixedRenderPassId::ScreenSpaceGiCompose, [this](const auto &) { return RecordGiPass(false, true); }},
             {FixedRenderPassId::GiCompose, [this](const auto &) { return RecordGiPass(false); }},
             {FixedRenderPassId::HeightFog, [this](const auto &) { return RecordHeightFogPass(); }},
             {FixedRenderPassId::TemporalAaResolve, [this](const auto &) { return RecordTemporalAaResolvePass(); }},
@@ -1312,6 +1317,7 @@ namespace kpengine::render
             auto environment = CreateRenderFrameEnvironment(conditions);
             environment.width = extent.width; environment.height = extent.height;
             const uint32_t depth_levels = HierarchicalDepth::LevelCount(extent.width, extent.height);
+            environment.capabilities["ssgi"] = backend_->GetCapabilities().rg32f_render_targets && backend_->GetCapabilities().max_sampled_textures_per_shader_stage >= 10 && depth_levels != 0;
             environment.capabilities["hiz_rg32f"] = backend_->GetCapabilities().rg32f_render_targets && depth_levels != 0;
             for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
                 environment.features["hiz_level_" + std::to_string(level)] = level < depth_levels;
@@ -1551,7 +1557,41 @@ namespace kpengine::render
         return recorded;
     }
 
-    bool DeferredRenderer::RecordGiPass(bool write_constant)
+    bool DeferredRenderer::RecordScreenSpaceGiTrace()
+    {
+        if (!active_frame_context_ || !active_pass_context_ || !active_instance_ || !backend_ || !prepared_assets_) return false;
+        const auto texture = [this](const char *name, RenderGraphAccess access = RenderGraphAccess::Read) {
+            return active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(active_instance_->inputs.at(name)), access);
+        };
+        const auto *gbuffer = texture("gbuffer"), *lighting = texture("lighting");
+        const auto *output = active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(active_instance_->outputs.at("raw")), RenderGraphAccess::Write);
+        const auto integer = [this](const char *name) { return static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at(name))); };
+        const ScreenSpaceGiSettings settings{integer("rays"), integer("steps"), float(std::get<double>(active_instance_->parameters.at("trace_distance"))), integer("traversal") != 0, integer("requested_mode") == 1};
+        if (!gbuffer || !lighting || !output || !fullscreen_pass_resources_.Initialize(*backend_) || !screen_space_gi_pass_.PrepareResources(*backend_, *prepared_assets_)) return false;
+        active_pass_context_->RecordMetric("ssgi_rays", settings.rays); active_pass_context_->RecordMetric("ssgi_steps", settings.steps);
+        active_pass_context_->RecordMetric("ssgi_traversal", settings.reference_traversal ? 1 : 0);
+        const bool recorded = screen_space_gi_pass_.RecordTrace(*active_frame_context_, scene_camera_, current_temporal_jitter_,
+            {*gbuffer, *lighting, *output, {texture("depth0"), texture("depth2"), texture("depth4"), texture("depth6")}},
+            settings, fullscreen_pass_resources_, active_pass_context_->GetRecorder());
+        if (recorded) AddProfileDraws(1, 1);
+        return recorded;
+    }
+
+    bool DeferredRenderer::RecordScreenSpaceGiFilter(bool resolve)
+    {
+        if (!active_frame_context_ || !active_pass_context_ || !active_instance_ || !backend_ || !prepared_assets_) return false;
+        const auto texture = [this](const char *name) { return active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(active_instance_->inputs.at(name))); };
+        const auto *gbuffer = texture("gbuffer"), *depth = texture("depth0"), *raw = texture("raw"), *source = texture("source");
+        const auto *output = active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(active_instance_->outputs.at(resolve ? "irradiance" : "filtered")), RenderGraphAccess::Write);
+        if (!gbuffer || !depth || !raw || !source || !output || !fullscreen_pass_resources_.Initialize(*backend_) || !screen_space_gi_pass_.PrepareResources(*backend_, *prepared_assets_)) return false;
+        const uint32_t mode = resolve ? 2 : static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("axis")));
+        const bool recorded = screen_space_gi_pass_.RecordFilter(*active_frame_context_, scene_camera_, current_temporal_jitter_,
+            {*gbuffer, *depth, *raw, *source, *output}, mode, fullscreen_pass_resources_, active_pass_context_->GetRecorder());
+        if (recorded) AddProfileDraws(1, 1);
+        return recorded;
+    }
+
+    bool DeferredRenderer::RecordGiPass(bool write_constant, bool ssgi)
     {
         if (!active_frame_context_ || !active_pass_context_ || !active_instance_ || !backend_ || !prepared_assets_) return false;
         const auto *gbuffer = ResolveFrameTexture(RenderFrameResourceRole::GBuffer);
@@ -1560,6 +1600,7 @@ namespace kpengine::render
         if (!gbuffer || !lighting || !irradiance || !fullscreen_pass_resources_.Initialize(*backend_) ||
             !gi_compose_pass_.PrepareResources(*backend_, *prepared_assets_)) return false;
         Vector4f constant{};
+        bool estimator_enabled = true;
         if (write_constant)
         {
             const auto value = [this](const char *name) { return static_cast<float>(std::get<double>(active_instance_->parameters.at(name))); };
@@ -1574,13 +1615,14 @@ namespace kpengine::render
                 static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("history_samples"))),
                 static_cast<float>(std::get<double>(active_instance_->parameters.at("trace_distance")))};
             active_pass_context_->RecordMetric("gi_requested_mode", requested);
-            active_pass_context_->RecordMetric("gi_effective_mode", static_cast<uint32_t>(ResolveGiMode(settings)));
-            active_pass_context_->RecordMetric("gi_fallback_reason", requested ? 1 : 0);
-            active_pass_context_->RecordMetric("gi_unknown_coverage", 1);
+            active_pass_context_->RecordMetric("gi_effective_mode", static_cast<uint32_t>(ResolveGiMode(settings, ssgi)));
+            active_pass_context_->RecordMetric("gi_fallback_reason", requested && ResolveGiMode(settings, ssgi) == RealtimeGiMode::Off ? 1 : 0);
+            if (!ssgi) active_pass_context_->RecordMetric("gi_unknown_coverage", 1);
+            estimator_enabled = !ssgi || ResolveGiMode(settings, true) == RealtimeGiMode::Ssgi;
             active_pass_context_->RecordMetric("gi_reset_reason", 0);
         }
         const bool recorded = gi_compose_pass_.Record(*active_frame_context_, *lighting, *irradiance, *gbuffer,
-            fullscreen_pass_resources_, active_pass_context_->GetRecorder(), constant, write_constant);
+            fullscreen_pass_resources_, active_pass_context_->GetRecorder(), constant, write_constant, estimator_enabled);
         if (recorded) AddProfileDraws(1, 1);
         return recorded;
     }
@@ -1730,10 +1772,14 @@ namespace kpengine::render
             ? active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(hiz_input->second)) : nullptr;
         if (hiz_view && (!hiz || hiz->GetDescription().color_attachments.size() != 1 ||
             hiz->GetDescription().color_attachments[0].format != TextureFormat::TEXTURE_FORMAT_RG32F)) return false;
+        const bool ssgi_view = view >= CaptureView::SsgiRaw && view <= CaptureView::SsgiUnknown;
+        const auto *ssgi_diagnostic = !ssgi_view ? nullptr : ResolveFrameTexture(view == CaptureView::SsgiFiltered ? RenderFrameResourceRole::SsgiFiltered : RenderFrameResourceRole::SsgiRaw);
+        if (ssgi_view && (!ssgi_diagnostic || ssgi_diagnostic->GetColorAttachmentCount() != (view == CaptureView::SsgiFiltered ? 1 : 3))) return false;
+        const uint32_t diagnostic_attachment = view == CaptureView::SsgiUnknown ? 2 : view >= CaptureView::SsgiCoverage && view <= CaptureView::SsgiHitClass ? 1 : gi_source ? 1 : 0;
         const RenderTarget *const gi_diagnostic = gi_source ? ResolveFrameTexture(RenderFrameResourceRole::GiLighting)
             : gi_estimate ? ResolveFrameTexture(RenderFrameResourceRole::GiIrradiance) : nullptr;
         if ((gi_source || gi_estimate) && !gi_diagnostic) return false;
-        const RenderTarget *const diagnostic = hiz ? hiz : gi_diagnostic ? gi_diagnostic : view == CaptureView::FogTransmittance && frame_mode_.height_fog
+        const RenderTarget *const diagnostic = ssgi_diagnostic ? ssgi_diagnostic : hiz ? hiz : gi_diagnostic ? gi_diagnostic : view == CaptureView::FogTransmittance && frame_mode_.height_fog
             ? ResolveFrameTexture(RenderFrameResourceRole::SceneHdr) : screen_space_ao;
         const CaptureViewFrameInputs inputs{
             *output, *gbuffer, *directional, *spot, *point,
@@ -1743,8 +1789,8 @@ namespace kpengine::render
             shadow_pass_.SpotRecorded(), shadow_pass_.PointRecorded(),
             fullscreen_pass_resources_.LinearSampler(), shadow_pass_.DirectionalSampler(),
             shadow_pass_.SpotSampler(), shadow_pass_.PointSampler(),
-            diagnostic ? diagnostic->GetColorAttachmentTexture(gi_source ? 1 : 0) : gbuffer->GetColorAttachmentTexture(2),
-            diagnostic != nullptr, hiz ? hierarchical_depth_pass_.Sampler() : graphics::SamplerHandle{}};
+            diagnostic ? diagnostic->GetColorAttachmentTexture(diagnostic_attachment) : gbuffer->GetColorAttachmentTexture(2),
+            diagnostic != nullptr, ssgi_view ? screen_space_gi_pass_.Sampler() : hiz ? hierarchical_depth_pass_.Sampler() : graphics::SamplerHandle{}};
         const bool recorded = capture_view_pass_.Record(
             *active_frame_context_, scene_camera_, view, inputs, fullscreen_pass_resources_,
             active_pass_context_->GetRecorder());

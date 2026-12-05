@@ -1,6 +1,6 @@
 # Real-time GI architecture
 
-**Status: GI0/GI1 implemented with scoped evidence; GI2–GI5 proposed.** Parent: [Render plans](../PLANS.md).
+**Status: GI0–GI2 implemented with scoped evidence; GI3–GI5 proposed.** Parent: [Render plans](../PLANS.md).
 Entry: [overview](overview.md). Acceptance ledger: [TODO](TODO.md).
 
 ## Existing foundation and missing operations
@@ -114,7 +114,7 @@ content on every frame; reuse existing revisions and cached signatures.
 
 ## Graph and capability policy
 
-Proposed feature location: `asset/pipeline/features/realtime_gi/`.
+GI2 feature location: `asset/pipeline/features/realtime_gi/`.
 Add versioned native pass contracts for hierarchy, source/tracing, temporal,
 probe gather, world update and composition. Exact fixed/half/atlas extents come
 from the owning descriptor at viewport/settings revision. The existing authoring

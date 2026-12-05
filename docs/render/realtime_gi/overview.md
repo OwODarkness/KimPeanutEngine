@@ -1,9 +1,10 @@
 # Real-time global illumination overview
 
-**Status: GI0/GI1 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
+**Status: GI0–GI2 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
 separate from R6 interactive path tracing and RG6 clustered direct lighting.
 GI0 supplies transport inputs/composition and GI1 supplies conservative depth
-acceleration. GI2–GI7 are not implemented. Start with the
+acceleration. GI2 adds bounded half-resolution diffuse screen traces and spatial
+reconstruction on Vulkan/OpenGL. GI3–GI7 are not implemented. Start with the
 [architecture](PLANS.md), [roadmap](TODO.md), and [execution spec](../../../.spec/specs/render-realtime-gi.md).
 
 ## Goal and scope
@@ -19,6 +20,13 @@ The first release targets opaque diffuse bounce, camera and rigid-object motion,
 and changing punctual lights. Glossy GI/reflections, refraction, participating
 media, deformation, and unrestricted multi-bounce transport are later work.
 Clustered lighting reduces direct-light candidate work; it does not compute GI.
+
+GI2 is opt-in through `pipeline/gi2.renderpipeline`, with path tracing and
+ray-query shadows disabled. Cornell and emissive colored-wall fixtures show
+one visible diffuse bounce; unseen lighting still uses the local fallback.
+At 8 rays and 64 iterations, three 1080p Vulkan Sponza windows measure graph
+GPU p95 11.89–12.74 ms versus 4.54–4.95 ms for GI1. The future GI3 cost and
+temporal-quality budgets remain open. See the [GI2 journal](../../../.spec/journal/2026-12-05-render-gi2.md).
 
 ## Assessment of the supplied sequence
 

@@ -78,6 +78,8 @@ namespace kpengine::asset
                                                       ? ShaderProgramVariant::Bindless
                                                       : name == "ray_query"
                                                             ? ShaderProgramVariant::RayQuery
+                                                            : name == "ssgi_filter"
+                                                                  ? ShaderProgramVariant::SsgiFilter
                                                             : name == "diffuse_inputs"
                                                                   ? ShaderProgramVariant::DiffuseInputs
                                                             : name == "instanced"

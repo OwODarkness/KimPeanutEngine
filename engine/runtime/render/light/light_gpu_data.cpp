@@ -54,6 +54,11 @@ namespace kpengine::render
         {
             const auto &point = std::get<PointLightData>(light.type_data);
             result.position_range = Vector4f{point.position, point.range};
+            if (point.half_axis_u.SquareLength() > 0.f)
+            {
+                const auto normal = point.half_axis_u.CrossProduct(point.half_axis_v).GetSafetyNormalize();
+                result.direction_inner_cone = Vector4f{normal, 1.f};
+            }
             result.type = static_cast<uint32_t>(LightGpuType::Point);
             break;
         }
