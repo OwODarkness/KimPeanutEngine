@@ -103,6 +103,7 @@ namespace kpengine::render
         auto data = CameraConstants(camera, jitter, gbuffer.GetWidth(), gbuffer.GetHeight());
         data.trace_settings = {float(settings.rays), float(settings.steps), settings.distance, settings.enabled ? 1.f : 0.f};
         data.policy.w_ = settings.reference_traversal ? 1.f : 0.f;
+        data.filter_settings.z_ = float(settings.phase);
         for (uint32_t index = 0; index < 4; ++index)
         {
             const auto *depth = inputs.depths[index];

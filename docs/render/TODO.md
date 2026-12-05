@@ -42,7 +42,11 @@ details and stage checklists belong in the linked submodule documents.
 - [x] **GI2 implemented (2026-12-05):** half-resolution diffuse screen traces,
   bilateral reconstruction, Cornell/Sponza and cross-API checks. The 8-ray tier
   exceeds the proposed GI3 cost budget. → [evidence](../../.spec/journal/2026-12-05-render-gi2.md)
-- [ ] **GI3–GI5 proposed:** continue with temporal irradiance;
+- [x] **GI3 implemented (2026-12-05):** submitted irradiance history and
+  surface/revision rejection; measured local noise reduction with modest added
+  pass cost. Proposed GPU/payload and full motion-quality gates remain open.
+  → [evidence](../../.spec/journal/2026-12-05-render-gi3.md)
+- [ ] **GI4–GI5 proposed:** continue with screen-probe sharing;
   accept each stage using the [GI roadmap](realtime_gi/TODO.md). This program
   reuses graph contracts and does not close RG7/RG8 or start Shader Sandbox.
 

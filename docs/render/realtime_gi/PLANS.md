@@ -1,6 +1,6 @@
 # Real-time GI architecture
 
-**Status: GI0–GI2 implemented with scoped evidence; GI3–GI5 proposed.** Parent: [Render plans](../PLANS.md).
+**Status: GI0–GI3 implemented with scoped evidence; GI4–GI5 proposed.** Parent: [Render plans](../PLANS.md).
 Entry: [overview](overview.md). Acceptance ledger: [TODO](TODO.md).
 
 ## Existing foundation and missing operations

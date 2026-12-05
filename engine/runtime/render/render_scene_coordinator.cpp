@@ -69,6 +69,7 @@ namespace kpengine::render
             [this](ShadowHandle handle) { return light_sources_.IsShadowHandleValid(handle); },
             std::move(pending_capture),
             std::move(debug_view),
+            light_world_.GetRevision(),
         };
     }
 

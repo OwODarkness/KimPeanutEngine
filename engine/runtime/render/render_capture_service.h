@@ -51,6 +51,10 @@ namespace kpengine::render
         SsgiSteps,
         SsgiHitClass,
         SsgiUnknown,
+        SsgiTemporal,
+        SsgiHistoryLength,
+        SsgiHistoryWeight,
+        SsgiTemporalConfidence,
     };
 
     // True only for the views the deferred renderer produces in its own
@@ -91,6 +95,10 @@ namespace kpengine::render
         case CaptureView::SsgiSteps:
         case CaptureView::SsgiHitClass:
         case CaptureView::SsgiUnknown:
+        case CaptureView::SsgiTemporal:
+        case CaptureView::SsgiHistoryLength:
+        case CaptureView::SsgiHistoryWeight:
+        case CaptureView::SsgiTemporalConfidence:
             return true;
         case CaptureView::SceneColor:
         case CaptureView::HostOutput:

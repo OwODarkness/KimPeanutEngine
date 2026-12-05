@@ -13,6 +13,7 @@ namespace kpengine::render
         uint32_t rays = 8, steps = 64;
         float distance = 8.f;
         bool reference_traversal = false, enabled = true;
+        uint32_t phase = 0;
         bool Valid() const noexcept
         { return rays && rays <= 32 && steps && steps <= 256 && std::isfinite(distance) && distance >= .01f && distance <= 1000.f; }
         static uint64_t PayloadBytes(uint32_t width, uint32_t height) noexcept

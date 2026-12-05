@@ -31,6 +31,7 @@ namespace kpengine::render
         std::function<bool(ShadowHandle)> is_shadow_handle_valid;
         std::optional<CaptureView> pending_capture;
         std::optional<CaptureView> debug_view;
+        uint64_t light_revision = 0;
     };
 
     // Stable Render-owned coordinator for Gameplay source inboxes and the

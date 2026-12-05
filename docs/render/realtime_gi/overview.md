@@ -1,10 +1,11 @@
 # Real-time global illumination overview
 
-**Status: GI0–GI2 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
+**Status: GI0–GI3 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
 separate from R6 interactive path tracing and RG6 clustered direct lighting.
 GI0 supplies transport inputs/composition and GI1 supplies conservative depth
 acceleration. GI2 adds bounded half-resolution diffuse screen traces and spatial
-reconstruction on Vulkan/OpenGL. GI3–GI7 are not implemented. Start with the
+reconstruction on Vulkan/OpenGL. GI3 adds separately owned submitted-frame
+irradiance history. GI4–GI7 are not implemented. Start with the
 [architecture](PLANS.md), [roadmap](TODO.md), and [execution spec](../../../.spec/specs/render-realtime-gi.md).
 
 ## Goal and scope
@@ -27,6 +28,15 @@ one visible diffuse bounce; unseen lighting still uses the local fallback.
 At 8 rays and 64 iterations, three 1080p Vulkan Sponza windows measure graph
 GPU p95 11.89–12.74 ms versus 4.54–4.95 ms for GI1. The future GI3 cost and
 temporal-quality budgets remain open. See the [GI2 journal](../../../.spec/journal/2026-12-05-render-gi2.md).
+
+GI3's eight-ray temporal tier reduces measured Cornell patch RMS noise by
+75.8%, with mean irradiance within 0.5% of the higher-ray screen reference.
+At 1080p it adds 0.315–0.376 ms in paired GPU graph p95 comparisons to GI2;
+these are differences of window percentiles. Total GI cost and the conservative
+131.837 MiB added logical payload exceed the proposed GI3 budgets. Motion,
+failure/restoration and separate TAA have scoped checks, while continuous
+animated-world quality and timed end-to-end response remain open. See the
+[GI3 journal](../../../.spec/journal/2026-12-05-render-gi3.md).
 
 ## Assessment of the supplied sequence
 

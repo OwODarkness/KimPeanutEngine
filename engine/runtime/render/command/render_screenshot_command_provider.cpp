@@ -31,6 +31,10 @@ namespace kpengine::render
             if (view == "ssgi_steps") return CaptureView::SsgiSteps;
             if (view == "ssgi_hit_class") return CaptureView::SsgiHitClass;
             if (view == "ssgi_unknown") return CaptureView::SsgiUnknown;
+            if (view == "ssgi_temporal") return CaptureView::SsgiTemporal;
+            if (view == "ssgi_history_length") return CaptureView::SsgiHistoryLength;
+            if (view == "ssgi_history_weight") return CaptureView::SsgiHistoryWeight;
+            if (view == "ssgi_temporal_confidence") return CaptureView::SsgiTemporalConfidence;
             if (view == "hiz_min") return CaptureView::HiZMinimum;
             if (view == "hiz_max") return CaptureView::HiZMaximum;
             if (view == "hiz_validity") return CaptureView::HiZValidity;

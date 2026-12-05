@@ -44,6 +44,7 @@ namespace kpengine::render
                 {BuiltInRenderAsset::GiComposeProgram, "shader/gi_compose.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::HierarchicalDepthProgram, "shader/hierarchical_depth.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ScreenSpaceGiProgram, "shader/screen_space_gi.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::TemporalIrradianceProgram, "shader/temporal_irradiance.shader", asset::AssetType::KPAT_ShaderProgram},
             }};
 
         bool PayloadMatchesType(const PreparedRenderPayload &payload, asset::AssetType type)

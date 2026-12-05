@@ -1,6 +1,6 @@
 # Real-time diffuse GI through world-space irradiance
 
-- Status: active; planning complete and GI0–GI2 implemented with scoped validation
+- Status: active; planning complete and GI0–GI3 implemented with scoped validation
 - Owner: Render
 - Parent TODO: [GI roadmap](../../docs/render/realtime_gi/TODO.md)
 - Design: [overview](../../docs/render/realtime_gi/overview.md), [architecture](../../docs/render/realtime_gi/PLANS.md)
@@ -12,8 +12,9 @@ Provide a practical raster diffuse-GI route through world-space irradiance cachi
 using the user's Hi-Z → half-resolution SSGI → temporal → screen-probe →
 world-cache sequence. Keep later SDF/BVH expansion and multi-bounce work at
 overview scope. Subsequent implementation requests add GI0 inputs/composition,
-GI1 conservative depth and GI2 screen tracing/reconstruction. GI3–GI5 remain
-unimplemented; GI2 does not establish the future temporal/world quality tier.
+GI1 conservative depth, GI2 screen tracing/reconstruction and GI3 submitted
+irradiance history. GI4–GI5 remain unimplemented; full temporal/world quality
+tiers and the proposed GPU/payload budgets are not yet accepted.
 
 ## Pre-GI0 state and ownership decision
 
@@ -56,7 +57,9 @@ PT remains a reference; OpenGL retains an honestly labelled supported screen tie
 - [x] Implement GI1 with scoped cross-API/1080p evidence; [journal](../journal/2026-12-05-render-gi1.md).
 - [x] Implement GI2 with scoped Cornell/cross-API/reference/performance evidence;
   [journal](../journal/2026-12-05-render-gi2.md). The 8-ray tier exceeds the future GI3 budget.
-- [ ] Implement GI3–GI5 in separately validated increments when requested.
+- [x] Implement GI3 with scoped submitted-history/motion/noise/performance evidence;
+  [journal](../journal/2026-12-05-render-gi3.md). Proposed GPU/payload budgets fail.
+- [ ] Implement GI4–GI5 in separately validated increments when requested.
 
 ## Validation and risks
 

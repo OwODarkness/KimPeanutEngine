@@ -160,7 +160,13 @@
         },
         "hiz": "hiz_0.interval",
         "ssgi_raw": "raster.ssgi_raw",
-        "ssgi_filtered": "raster.ssgi_filtered"
+        "ssgi_filtered": "raster.ssgi_filtered",
+        "ssgi_temporal": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "ssgi_temporal_inputs"
+          }
+        }
       },
       "targets": {
         "capture": "$imports.capture",
@@ -468,7 +474,8 @@
     "gi_inputs": true,
     "ray_query_shadow": false,
     "hiz_inputs": true,
-    "ssgi_inputs": true
+    "ssgi_inputs": true,
+    "ssgi_temporal_inputs": false
   },
   "resources": {
     "hiz_0": {

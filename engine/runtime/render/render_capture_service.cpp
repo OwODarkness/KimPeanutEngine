@@ -42,6 +42,10 @@ namespace kpengine::render
         case CaptureView::SsgiSteps:
         case CaptureView::SsgiHitClass:
         case CaptureView::SsgiUnknown:
+        case CaptureView::SsgiTemporal:
+        case CaptureView::SsgiHistoryLength:
+        case CaptureView::SsgiHistoryWeight:
+        case CaptureView::SsgiTemporalConfidence:
             case CaptureView::HostOutput:
                 return true;
             case CaptureView::EngineWindow:

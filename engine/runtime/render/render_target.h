@@ -22,6 +22,7 @@ namespace kpengine::render
     class RenderGraphExecutor;
     class PathTracingPass;
     class TemporalAaPass;
+    class TemporalIrradiancePass;
 
     // Render-module output target. Its RHI attachments remain private so editor,
     // gameplay, and other high-level modules never need Graphics handles.
@@ -54,6 +55,7 @@ namespace kpengine::render
         friend class RenderGraphExecutor;
         friend class PathTracingPass;
         friend class TemporalAaPass;
+        friend class TemporalIrradiancePass;
 
         void Initialize(graphics::RenderBackend &backend, const graphics::RenderTargetDesc &desc);
         // Wraps a target another owner allocated, such as one taken from the

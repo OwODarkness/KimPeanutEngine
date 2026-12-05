@@ -59,7 +59,7 @@ TEST_F(PipelineWorkflowTest, DiscoversOwnerInterfaceConsumersAndStaticAbi)
     EXPECT_GE(description.at("consumers").size(), 2);
     EXPECT_EQ(description.at("active_state"), "renderer_not_attached");
     const auto index = Call({{"op", "index"}});
-    EXPECT_EQ(index.at("roots").size(), 7); EXPECT_EQ(index.at("coverage").at("other_mounts_scanned"), false);
+    EXPECT_EQ(index.at("roots").size(), 8); EXPECT_EQ(index.at("coverage").at("other_mounts_scanned"), false);
     EXPECT_TRUE(index.at("diagnostics").empty()) << index.at("diagnostics");
     const auto cached = Call({{"op", "index"}, {"refresh", false}});
     EXPECT_EQ(cached.at("index_revision"), index.at("index_revision"));

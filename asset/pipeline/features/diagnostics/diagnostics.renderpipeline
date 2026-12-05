@@ -44,6 +44,10 @@
       "ssgi_filtered": {
         "kind": "texture",
         "optional": true
+      },
+      "ssgi_temporal": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "targets": {
@@ -182,6 +186,12 @@
           "when": {
             "feature": "ssgi_inputs"
           }
+        },
+        "ssgi_temporal": {
+          "source": "$inputs.ssgi_temporal",
+          "when": {
+            "feature": "ssgi_temporal_inputs"
+          }
         }
       },
       "outputs": {
@@ -308,6 +318,12 @@
           "source": "$inputs.ssgi_filtered",
           "when": {
             "feature": "ssgi_inputs"
+          }
+        },
+        "ssgi_temporal": {
+          "source": "$inputs.ssgi_temporal",
+          "when": {
+            "feature": "ssgi_temporal_inputs"
           }
         }
       },

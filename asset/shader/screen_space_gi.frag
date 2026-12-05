@@ -105,9 +105,11 @@ uint hash_pixel(uvec2 p)
 
 vec3 cosine_direction(int sample_index, int count, ivec2 pixel, vec3 normal)
 {
-    float radius_squared = (float(sample_index) + 0.5) / float(count);
+    float sequence = gi.filter_settings.z;
+    float offset = sequence == 0.0 ? 0.5 : fract(sequence * 0.569840291);
+    float radius_squared = (float(sample_index) + offset) / float(count);
     float phase = float(hash_pixel(uvec2(pixel)) & 65535u) / 65536.0;
-    float angle = 2.0 * PI * fract(float(sample_index) * 0.61803398875 + phase);
+    float angle = 2.0 * PI * fract(float(sample_index) * 0.61803398875 + phase + sequence * 0.754877666);
     vec3 axis = abs(normal.z) < 0.999 ? vec3(0, 0, 1) : vec3(0, 1, 0);
     vec3 tangent = normalize(cross(axis, normal));
     vec3 bitangent = cross(normal, tangent);

@@ -45,6 +45,8 @@ namespace kpengine::render
         GiIrradiance,
         SsgiRaw,
         SsgiFiltered,
+        GiHistoryRead,
+        GiHistoryWrite,
         Count,
     };
 
@@ -99,6 +101,7 @@ namespace kpengine::render
         ScreenSpaceGiFilter,
         ScreenSpaceGiResolve,
         ScreenSpaceGiCompose,
+        TemporalIrradiance,
         Count,
     };
 

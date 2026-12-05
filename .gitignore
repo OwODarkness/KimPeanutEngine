@@ -49,6 +49,9 @@ deprecated/
 /asset/*
 !/asset/pipeline/
 /asset/pipeline/**
+!/asset/pipeline/gi3.renderpipeline
+!/asset/pipeline/raster/gi3.renderpipeline
+!/asset/pipeline/features/realtime_gi/ssgi_temporal.renderpipeline
 !/asset/pipeline/gi2.renderpipeline
 !/asset/pipeline/raster/gi2.renderpipeline
 !/asset/pipeline/features/
@@ -72,6 +75,8 @@ deprecated/
 !/asset/shader/ray_tracing_path_tracer.rchit
 !/asset/shader/deferred_lighting.shader
 !/asset/shader/deferred_lighting.frag
+!/asset/shader/temporal_irradiance.frag
+!/asset/shader/temporal_irradiance.shader
 !/asset/shader/screen_space_gi.frag
 !/asset/shader/screen_space_gi.shader
 !/asset/shader/hierarchical_depth.frag
@@ -122,6 +127,7 @@ deprecated/
 !/asset/material/r7_fixture_*.material
 !/asset/material/gi0_*.material
 !/asset/material/gi2_*.material
+!/asset/material/gi3_*.material
 !/asset/material/r7_pbr_*.material
 !/asset/material/sponza_raster_baseline.material
 

@@ -16,6 +16,25 @@ GI3 accumulates its own irradiance; directly sampling final previous beauty
 would mix specular and prior GI. Its compute bindings are not an API template
 for this engine's currently fragment/RT recorder.
 
+## GI3 temporal adaptation
+
+Inspected gkNextEngine at revision
+`4ba5b7cd106c282e7ed166ff853aeea87b392680`:
+[`Process.NativeTemporalReproject.comp.slang`](https://github.com/gameknife/gkNextEngine/blob/4ba5b7cd106c282e7ed166ff853aeea87b392680/assets/shaders/Process.NativeTemporalReproject.comp.slang)
+and [`Process.TemporalPostFilter.comp.slang`](https://github.com/gameknife/gkNextEngine/blob/4ba5b7cd106c282e7ed166ff853aeea87b392680/assets/shaders/Process.TemporalPostFilter.comp.slang).
+Its compatible history sampling, luminance moments and neighborhood constraints
+inform GI3. Here the history is diffuse irradiance, not final beauty; previous-
+view surface depth comes from our existing G-buffer, and each renderer generation
+owns separate banks. Reuse fragment/graph submission contracts rather than its
+compute/bindless bindings. No source copied.
+
+Local small-emitter experiments showed that treating a random bright sample as
+a lighting change biases energy. GI3 therefore uses variance-aware bounds and
+cached scene/material/light/environment revision rejection for real changes;
+motion, coverage and compatible-tap support control remaining reuse. See the
+[GI3 evidence](../../../.spec/journal/2026-12-05-render-gi3.md) for the failed
+experiments and final local noise/energy measurements.
+
 ## Independent geometry coverage
 
 [Epic's Lumen technical documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine)

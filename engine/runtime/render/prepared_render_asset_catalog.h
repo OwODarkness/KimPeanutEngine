@@ -48,6 +48,7 @@ namespace kpengine::render
         GiComposeProgram,
         HierarchicalDepthProgram,
         ScreenSpaceGiProgram,
+        TemporalIrradianceProgram,
         Count,
     };
 

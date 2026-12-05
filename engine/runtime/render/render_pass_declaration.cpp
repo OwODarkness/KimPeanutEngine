@@ -2,6 +2,7 @@
 #include "render_graph/pipeline_compiler.h"
 #include "renderer_frame_targets.h"
 #include "passes/temporal_aa_pass.h"
+#include "passes/temporal_irradiance_pass.h"
 #include "passes/tone_map_pipeline_contract.h"
 #include "render_world/scene_draw_list.h"
 #include "gi/hierarchical_depth.h"
@@ -25,6 +26,7 @@ namespace kpengine::render
             {"shadow.point", Role::PointShadow}, {"frame.capture", Role::CaptureOutput},
             {"frame.debug", Role::DebugViewOutput}, {"path_trace.output", Role::SceneHdr},
             {"path_trace.history", Role::PathTraceHistory}, {"path_trace.guide", Role::PathTraceGuide},
+            {"ssgi.history", Role::GiHistoryRead}, {"ssgi.output", Role::GiHistoryWrite},
             {"taa.history", Role::TemporalAaHistoryRead}, {"taa.output", Role::TemporalAaOutput},
             {"scene.geometry", Role::SceneGeometry}, {"scene.instances", Role::SceneInstances},
             {"scene.scratch", Role::SceneScratch}, {"scene.blas", Role::SceneBlas}, {"scene.tlas", Role::SceneTlas},
@@ -195,6 +197,26 @@ namespace kpengine::render
         for (auto name : {"ssgi_rays", "ssgi_steps", "ssgi_traversal"})
             c.metrics.push_back({name, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "ScreenSpaceGiPass"});
         add(FixedRenderPassId::ScreenSpaceGiTrace, std::move(c));
+        c = {}; c.type = "render.ssgi_temporal"; c.owner = "Render/TemporalIrradiancePass";
+        c.required_capabilities = {"ssgi"};
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b110010));
+        c.inputs["raw"] = Texture(Role::GiLighting, Usage::Sampled, Scope::Colors(0b11)); c.inputs["raw"].frame_role = Role::SsgiRaw; c.inputs["raw"].layout = bundle;
+        c.inputs["depth0"] = {}; c.inputs["depth0"].formats = {TextureFormat::TEXTURE_FORMAT_RG32F};
+        c.inputs["history"] = Texture(Role::SceneHdr, Usage::Sampled, Scope::Colors(0b1111));
+        c.inputs["history"].frame_role = Role::GiHistoryRead; c.inputs["history"].formats.clear();
+        c.inputs["history"].layout = TemporalIrradiancePass::DescribeHistory(1, 1); c.inputs["history"].required_provider = "ssgi.history";
+        c.outputs["history"] = c.inputs["history"]; c.outputs["history"].usage = Usage::ColorAttachment; c.outputs["history"].stage = Stage::None;
+        c.outputs["history"].frame_role = Role::GiHistoryWrite; c.outputs["history"].required_provider = "ssgi.output";
+        c.parameters["enabled"] = {PipelineParameterContract::Kind::Boolean, data::PipelineParameter{true}};
+        c.parameters["rotate_sequence"] = {PipelineParameterContract::Kind::Boolean, data::PipelineParameter{true}};
+        c.parameters["requested_mode"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{1}}, 0.0, 3.0};
+        c.parameters["max_samples"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{16}}, 1.0, 16.0};
+        c.parameters["history_weight"] = {PipelineParameterContract::Kind::Number, data::PipelineParameter{0.9}, 0.0, 0.9};
+        for (auto &[name, parameter] : c.parameters) parameter.impact = PipelineParameterContract::Impact::History;
+        for (auto name : {"history_valid", "history_phase", "history_reset", "history_reset_count", "history_submitted_frames"})
+            c.metrics.push_back({name, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "TemporalIrradiancePass"});
+        c.metrics.push_back({"history_payload", GraphMetricUnit::Bytes, GraphMetricAggregation::Latest, "TemporalIrradiancePass"});
+        add(FixedRenderPassId::TemporalIrradiance, std::move(c));
         c = {}; c.type = "render.ssgi_filter"; c.owner = "Render/ScreenSpaceGiPass"; c.required_capabilities = {"ssgi"};
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b100010));
         c.inputs["raw"] = Texture(Role::GiLighting, Usage::Sampled, Scope::Colors(0b10)); c.inputs["raw"].frame_role = Role::SsgiRaw; c.inputs["raw"].layout = bundle;
@@ -248,6 +270,8 @@ namespace kpengine::render
             c.inputs["ssgi_raw"] = raw;
             auto filtered = hiz; filtered.frame_role = Role::SsgiFiltered;
             c.inputs["ssgi_filtered"] = filtered;
+            auto temporal = hiz; temporal.frame_role = Role::GiHistoryWrite; temporal.scope = Scope::Colors(0b11);
+            c.inputs["ssgi_temporal"] = temporal;
             for (auto name : {"ao_raw", "ao_filtered", "hdr", "gi_lighting", "gi_irradiance"}) c.inputs[name].optional = true;
             c.outputs["color"] = Texture(debug ? Role::DebugViewOutput : Role::CaptureOutput, Usage::ColorAttachment);
             c.failure_policy = RenderGraphPassFailurePolicy::Optional;
@@ -282,6 +306,7 @@ namespace kpengine::render
         environment.features["gi_inputs"] = true;
         environment.features["hiz_inputs"] = true;
         environment.features["ssgi_inputs"] = true;
+        environment.features["ssgi_temporal_inputs"] = true;
         for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
             environment.features["hiz_level_" + std::to_string(level)] = true;
         environment.capabilities = {{"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}, {"ssgi", true}};
@@ -289,7 +314,13 @@ namespace kpengine::render
         {
             PipelineImportProvider provider; const auto role = entry.role;
             provider.writable = role != Role::TemporalAaHistoryRead && role != Role::PathTraceHistory && role != Role::SceneGeometry && role != Role::SceneInstances;
-            if (role >= Role::SceneBlas) provider.kind = Kind::AccelerationStructure;
+            if (role == Role::GiHistoryRead || role == Role::GiHistoryWrite)
+            {
+                provider.frame_extent = true; provider.frame_extent_shift = 1;
+                provider.writable = role == Role::GiHistoryWrite;
+                provider.texture = TemporalIrradiancePass::DescribeHistory(1, 1);
+            }
+            else if (role >= Role::SceneBlas) provider.kind = Kind::AccelerationStructure;
             else if (role >= Role::SceneGeometry) provider.kind = Kind::Buffer;
             else
             {

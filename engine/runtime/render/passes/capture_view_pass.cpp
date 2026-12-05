@@ -104,7 +104,7 @@ namespace kpengine::render
     {
         const bool uses_diagnostic_texture =
             view == CaptureView::DiffuseSourceRadiance || view == CaptureView::DiffuseIrradiance || view == CaptureView::GiConfidence || view == CaptureView::HiZMinimum || view == CaptureView::HiZMaximum || view == CaptureView::HiZValidity ||
-            (view >= CaptureView::SsgiRaw && view <= CaptureView::SsgiUnknown) ||
+            (view >= CaptureView::SsgiRaw && view <= CaptureView::SsgiTemporalConfidence) ||
             view == CaptureView::FogTransmittance ||
             view == CaptureView::ScreenSpaceAoRaw ||
             view == CaptureView::ScreenSpaceAoFiltered;

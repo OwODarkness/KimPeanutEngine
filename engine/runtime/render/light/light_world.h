@@ -124,6 +124,7 @@ namespace kpengine::render
 
         void ApplyPendingCommands();
         std::vector<Light> Snapshot() const;
+        uint64_t GetRevision() const;
         std::optional<Light> Find(LightHandle handle) const;
         bool IsRegistered(LightHandle handle) const;
         void Clear();
@@ -150,6 +151,7 @@ namespace kpengine::render
         };
         using LightCommand = std::variant<CreateLightCommand, UpdateLightCommand, DestroyLightCommand>;
         std::vector<LightCommand> pending_commands_;
+        uint64_t revision_ = 1;
     };
 }
 

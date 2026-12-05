@@ -163,6 +163,7 @@ namespace kpengine::render
                             lights_.find(value.handle.id) == lights_.end())
                         {
                             lights_.emplace(value.handle.id, Light{value.handle, value.desc});
+                            ++revision_;
                         }
                     }
                     else if constexpr (std::is_same_v<Command, UpdateLightCommand>)
@@ -171,6 +172,7 @@ namespace kpengine::render
                         if (it != lights_.end() && it->second.handle == value.handle)
                         {
                             it->second.desc = value.desc;
+                            ++revision_;
                         }
                     }
                     else
@@ -179,6 +181,7 @@ namespace kpengine::render
                         if (it != lights_.end() && it->second.handle == value.handle)
                         {
                             lights_.erase(it);
+                            ++revision_;
                             (void)handles_.Destroy(value.handle);
                         }
                     }
@@ -186,6 +189,12 @@ namespace kpengine::render
                 command);
         }
         pending_commands_.clear();
+    }
+
+    uint64_t LightWorld::GetRevision() const
+    {
+        std::scoped_lock lock(mutex_);
+        return revision_;
     }
 
     std::vector<Light> LightWorld::Snapshot() const
@@ -225,6 +234,7 @@ namespace kpengine::render
         lights_.clear();
         pending_commands_.clear();
         handles_ = {};
+        ++revision_;
     }
 
     bool LightWorld::IsHandleRegistered(LightHandle handle) const

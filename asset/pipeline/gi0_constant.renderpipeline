@@ -162,6 +162,12 @@
           "when": {
             "feature": "ssgi_inputs"
           }
+        },
+        "ssgi_temporal": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "ssgi_temporal_inputs"
+          }
         }
       },
       "targets": {
@@ -254,6 +260,7 @@
     "ssao": false,
     "height_fog": false,
     "hiz_inputs": false,
-    "ssgi_inputs": false
+    "ssgi_inputs": false,
+    "ssgi_temporal_inputs": false
   }
 }
