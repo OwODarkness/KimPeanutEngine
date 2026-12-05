@@ -49,7 +49,9 @@ TEST(GiInputsTest, EmissiveAttachmentAndGiPortsHaveExactLayoutsAndPermissions)
     ASSERT_NE(lighting, nullptr);
     ASSERT_TRUE(lighting->outputs.at("hdr").layout);
     EXPECT_EQ(lighting->outputs.at("hdr").layout->color_attachments.size(), 3U);
-    EXPECT_FALSE(lighting->inputs.contains("tlas"));
+    ASSERT_TRUE(lighting->inputs.contains("tlas"));
+    EXPECT_TRUE(lighting->inputs.at("tlas").optional);
+    EXPECT_EQ(lighting->inputs.at("tlas").usage, RenderGraphUsage::AccelerationStructureRead);
     const auto compose = catalog.Find("render.gi_compose");
     ASSERT_NE(compose, nullptr);
     EXPECT_EQ(compose->inputs.at("lighting").frame_role, RenderFrameResourceRole::GiLighting);

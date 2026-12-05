@@ -248,6 +248,12 @@
               }
             ]
           }
+        },
+        "tlas": {
+          "source": "$inputs.tlas",
+          "when": {
+            "feature": "ray_query_shadow"
+          }
         }
       },
       "outputs": {

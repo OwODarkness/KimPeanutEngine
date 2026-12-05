@@ -366,9 +366,9 @@ namespace kpengine::render
                         return false;
                     }
                     if (use.attachment_op != RenderGraphAttachmentOp::None &&
-                        use.usage == RenderGraphUsage::ColorAttachment && count != 1)
+                        use.usage == RenderGraphUsage::ColorAttachment && count == 0)
                     {
-                        error = "Explicit attachment load override requires a single color attachment";
+                        error = "Explicit attachment load override requires color attachments";
                         return false;
                     }
                 }

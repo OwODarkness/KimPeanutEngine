@@ -6,6 +6,7 @@
 #include "passes/tone_map_pipeline_contract.h"
 #include "render_world/scene_draw_list.h"
 #include "gi/hierarchical_depth.h"
+#include "passes/screen_probe_gather_pass.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -21,11 +22,18 @@ namespace kpengine::render
         using Scope = RenderGraphAttachmentScope;
         struct Provider { const char *name; Role role; };
         constexpr Provider kProviders[]{
+            {"ssgi.probe_anchors", Role::ProbeAnchors},
+            {"ssgi.probe_radiance", Role::ProbeRadiance},
+            {"ssgi.probe_filtered", Role::ProbeFiltered},
+            {"ssgi.probe_coefficients", Role::ProbeCoefficients},
+            {"ssgi.probe_mask", Role::ProbeMask},
+
             {"frame.scene_color", Role::SceneColor}, {"frame.gbuffer", Role::GBuffer},
             {"shadow.directional", Role::DirectionalShadow}, {"shadow.spot", Role::SpotShadow},
             {"shadow.point", Role::PointShadow}, {"frame.capture", Role::CaptureOutput},
             {"frame.debug", Role::DebugViewOutput}, {"path_trace.output", Role::SceneHdr},
             {"path_trace.history", Role::PathTraceHistory}, {"path_trace.guide", Role::PathTraceGuide},
+            {"ssgi.filtered_history", Role::GiFilteredHistoryRead}, {"ssgi.filtered_output", Role::GiFilteredHistoryWrite},
             {"ssgi.history", Role::GiHistoryRead}, {"ssgi.output", Role::GiHistoryWrite},
             {"taa.history", Role::TemporalAaHistoryRead}, {"taa.output", Role::TemporalAaOutput},
             {"scene.geometry", Role::SceneGeometry}, {"scene.instances", Role::SceneInstances},
@@ -117,7 +125,7 @@ namespace kpengine::render
         for (const auto *metric : {"clustered_lighting", "admitted_lights", "light_admission_omitted",
                                   "cluster_count", "cluster_overflow", "cluster_max_list",
                                   "cluster_mean_list", "cluster_p95_list", "cluster_assignment_reused",
-                                  "cluster_storage_fallback"})
+                                  "cluster_storage_fallback", "area_lights", "area_shadow_samples"})
             c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Sum, "ClusteredLighting"});
         c.metrics.push_back({"cluster_storage_bytes", GraphMetricUnit::Bytes, GraphMetricAggregation::Sum, "ClusteredLighting"});
         for (const auto *metric : {"cluster_assignment_cpu_ms", "cluster_upload_cpu_ms"})
@@ -130,7 +138,6 @@ namespace kpengine::render
         auto gi_lighting = c;
         add(FixedRenderPassId::DeferredLighting, std::move(c));
         gi_lighting.type = "render.gi_lighting";
-        gi_lighting.inputs.erase("tlas");
         gi_lighting.outputs["hdr"].frame_role = Role::GiLighting;
         auto bundle = RendererFrameTargets::DescribeSceneHdr(1, 1);
         bundle.color_attachments.resize(3, bundle.color_attachments.front());
@@ -196,13 +203,56 @@ namespace kpengine::render
         for (auto &[name, parameter] : c.parameters) parameter.impact = PipelineParameterContract::Impact::RecordingOnly;
         for (auto name : {"ssgi_rays", "ssgi_steps", "ssgi_traversal"})
             c.metrics.push_back({name, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "ScreenSpaceGiPass"});
+        auto masked = c; masked.type = "render.ssgi_masked";
+        masked.inputs["acceptance"] = Texture(Role::ProbeMask);
+        masked.inputs["acceptance"].formats = {TextureFormat::TEXTURE_FORMAT_R8_UNORM};
+        masked.outputs["raw"].loads = {RenderGraphAttachmentOp::Load};
+        add(FixedRenderPassId::ScreenSpaceGiMasked, std::move(masked));
         add(FixedRenderPassId::ScreenSpaceGiTrace, std::move(c));
+        const auto probe_port = [&](Role role, ScreenProbeTarget target, Usage usage = Usage::Sampled) {
+            auto port = Texture(role, usage); port.layout = ScreenProbeGatherPass::DescribeTarget(target, 16, 16);
+            port.required_provider = std::string("ssgi.probe_") +
+                (target == ScreenProbeTarget::Anchors ? "anchors" : target == ScreenProbeTarget::Radiance ? "radiance" :
+                 target == ScreenProbeTarget::Filtered ? "filtered" : target == ScreenProbeTarget::Coefficients ? "coefficients" : "mask");
+            return port;
+        };
+        const auto probe = [&](FixedRenderPassId id, const char *type, ScreenProbeTarget target, Role role,
+            std::initializer_list<const char *> inputs) {
+            NativePipelinePassContract p; p.type = type; p.owner = "Render/ScreenProbeGatherPass"; p.required_capabilities = {"ssgi"};
+            const auto trace = catalog.Find("render.ssgi_trace");
+            p.parameters = trace->parameters;
+            for (const auto *name : inputs)
+            {
+                if (std::string_view(name) == "anchors") p.inputs[name] = probe_port(Role::ProbeAnchors, ScreenProbeTarget::Anchors);
+                else if (std::string_view(name) == "radiance") p.inputs[name] = probe_port(Role::ProbeRadiance, ScreenProbeTarget::Radiance);
+                else if (std::string_view(name) == "filtered") p.inputs[name] = probe_port(Role::ProbeFiltered, ScreenProbeTarget::Filtered);
+                else if (std::string_view(name) == "coefficients") p.inputs[name] = probe_port(Role::ProbeCoefficients, ScreenProbeTarget::Coefficients);
+                else p.inputs[name] = trace->inputs.at(name);
+            }
+            p.outputs["result"] = probe_port(role, target, Usage::ColorAttachment);
+            if (id == FixedRenderPassId::ScreenProbeGather)
+            { p.outputs["result"] = trace->outputs.at("raw"); }
+            if (id == FixedRenderPassId::ScreenProbeMask)
+            { p.inputs["raw"] = trace->outputs.at("raw"); p.inputs["raw"].usage = Usage::Sampled; p.inputs["raw"].stage = Stage::FragmentShader; }
+            p.metrics.push_back({"probe_payload", GraphMetricUnit::Bytes, GraphMetricAggregation::Latest, "ScreenProbeGatherPass"});
+            p.metrics.push_back({"probe_ray_capacity", GraphMetricUnit::Count, GraphMetricAggregation::Latest, "ScreenProbeGatherPass"});
+            add(id, std::move(p));
+        };
+        probe(FixedRenderPassId::ScreenProbePlace, "render.probe_place", ScreenProbeTarget::Anchors, Role::ProbeAnchors, {"gbuffer", "depth0"});
+        probe(FixedRenderPassId::ScreenProbeTrace, "render.probe_trace", ScreenProbeTarget::Radiance, Role::ProbeRadiance, {"gbuffer", "lighting", "anchors", "depth0", "depth2", "depth4", "depth6"});
+        probe(FixedRenderPassId::ScreenProbeFilter, "render.probe_filter", ScreenProbeTarget::Filtered, Role::ProbeFiltered, {"radiance"});
+        probe(FixedRenderPassId::ScreenProbeIntegrate, "render.probe_integrate", ScreenProbeTarget::Coefficients, Role::ProbeCoefficients, {"filtered", "radiance", "anchors"});
+        probe(FixedRenderPassId::ScreenProbeGather, "render.probe_gather", ScreenProbeTarget::Coefficients, Role::SsgiRaw, {"gbuffer", "lighting", "depth0", "anchors", "coefficients"});
+        probe(FixedRenderPassId::ScreenProbeMask, "render.probe_mask", ScreenProbeTarget::Mask, Role::ProbeMask, {});
         c = {}; c.type = "render.ssgi_temporal"; c.owner = "Render/TemporalIrradiancePass";
         c.required_capabilities = {"ssgi"};
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b110010));
         c.inputs["raw"] = Texture(Role::GiLighting, Usage::Sampled, Scope::Colors(0b11)); c.inputs["raw"].frame_role = Role::SsgiRaw; c.inputs["raw"].layout = bundle;
         c.inputs["depth0"] = {}; c.inputs["depth0"].formats = {TextureFormat::TEXTURE_FORMAT_RG32F};
         c.inputs["history"] = Texture(Role::SceneHdr, Usage::Sampled, Scope::Colors(0b1111));
+        c.inputs["filtered_history"] = Texture(Role::GiFilteredHistoryRead);
+        c.inputs["filtered_history"].formats = {TextureFormat::TEXTURE_FORMAT_RGBA16F};
+        c.inputs["filtered_history"].optional = true; c.inputs["filtered_history"].required_provider = "ssgi.filtered_history";
         c.inputs["history"].frame_role = Role::GiHistoryRead; c.inputs["history"].formats.clear();
         c.inputs["history"].layout = TemporalIrradiancePass::DescribeHistory(1, 1); c.inputs["history"].required_provider = "ssgi.history";
         c.outputs["history"] = c.inputs["history"]; c.outputs["history"].usage = Usage::ColorAttachment; c.outputs["history"].stage = Stage::None;
@@ -272,6 +322,13 @@ namespace kpengine::render
             c.inputs["ssgi_filtered"] = filtered;
             auto temporal = hiz; temporal.frame_role = Role::GiHistoryWrite; temporal.scope = Scope::Colors(0b11);
             c.inputs["ssgi_temporal"] = temporal;
+            auto probe_diagnostic = hiz;
+            probe_diagnostic.frame_role = Role::ProbeAnchors; probe_diagnostic.scope = Scope::Colors(1);
+            c.inputs["probe_anchors"] = probe_diagnostic;
+            probe_diagnostic.frame_role = Role::ProbeRadiance; probe_diagnostic.scope = Scope::Colors(3);
+            c.inputs["probe_radiance"] = probe_diagnostic;
+            probe_diagnostic.frame_role = Role::ProbeMask; probe_diagnostic.scope = Scope::Colors(1);
+            c.inputs["probe_acceptance"] = probe_diagnostic;
             for (auto name : {"ao_raw", "ao_filtered", "hdr", "gi_lighting", "gi_irradiance"}) c.inputs[name].optional = true;
             c.outputs["color"] = Texture(debug ? Role::DebugViewOutput : Role::CaptureOutput, Usage::ColorAttachment);
             c.failure_policy = RenderGraphPassFailurePolicy::Optional;
@@ -307,6 +364,7 @@ namespace kpengine::render
         environment.features["hiz_inputs"] = true;
         environment.features["ssgi_inputs"] = true;
         environment.features["ssgi_temporal_inputs"] = true;
+        environment.features["screen_probe_inputs"] = true;
         for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
             environment.features["hiz_level_" + std::to_string(level)] = true;
         environment.capabilities = {{"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}, {"ssgi", true}};
@@ -314,7 +372,15 @@ namespace kpengine::render
         {
             PipelineImportProvider provider; const auto role = entry.role;
             provider.writable = role != Role::TemporalAaHistoryRead && role != Role::PathTraceHistory && role != Role::SceneGeometry && role != Role::SceneInstances;
-            if (role == Role::GiHistoryRead || role == Role::GiHistoryWrite)
+            if (role >= Role::ProbeAnchors && role <= Role::ProbeMask)
+                provider.texture = ScreenProbeGatherPass::DescribeTarget(static_cast<ScreenProbeTarget>(static_cast<uint8_t>(role) - static_cast<uint8_t>(Role::ProbeAnchors)), 16, 16);
+            else if (role == Role::GiFilteredHistoryRead || role == Role::GiFilteredHistoryWrite)
+            {
+                provider.frame_extent = true; provider.frame_extent_shift = 1;
+                provider.writable = role == Role::GiFilteredHistoryWrite;
+                provider.texture = RendererFrameTargets::DescribeSceneHdr(1, 1);
+            }
+            else if (role == Role::GiHistoryRead || role == Role::GiHistoryWrite)
             {
                 provider.frame_extent = true; provider.frame_extent_shift = 1;
                 provider.writable = role == Role::GiHistoryWrite;
@@ -354,7 +420,12 @@ namespace kpengine::render
         const NativePipelinePassCatalog &catalog, const PipelineCompileEnvironment &environment)
     {
         CompiledRenderFramePlan plan;
-        auto compiled = CompilePipelineArtifact(std::move(artifact), catalog, environment);
+        auto sized_environment = environment;
+        for (const auto &entry : kProviders)
+            if (entry.role >= Role::ProbeAnchors && entry.role <= Role::ProbeMask)
+                sized_environment.providers.at(entry.name).texture = ScreenProbeGatherPass::DescribeTarget(
+                    static_cast<ScreenProbeTarget>(static_cast<uint8_t>(entry.role) - static_cast<uint8_t>(Role::ProbeAnchors)), environment.width, environment.height);
+        auto compiled = CompilePipelineArtifact(std::move(artifact), catalog, sized_environment);
         if (!compiled)
         {
             for (const auto &error : compiled.diagnostics)

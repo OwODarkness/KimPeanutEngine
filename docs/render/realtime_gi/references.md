@@ -70,7 +70,36 @@ textures and the existing Vulkan RT scene. No SDK integration or source copying
 is authorized by this plan; respect the source license. Scrolling/relocation,
 multi-volume policy and multi-bounce feedback are not inherited by implication.
 
-## Existing engine mappings
+## Screen-probe integration and temporal stability
+
+GI4 inspected RTXGI's
+[`ProbeOctahedral.hlsl`](https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/f33e496ca31b3f0eec1c4e2cbaa8bb620e337fa6/rtxgi-sdk/shaders/ddgi/include/ProbeOctahedral.hlsl)
+for octahedral addressing and Filament's
+[`CubemapSH.cpp`](https://github.com/google/filament/blob/v1.56.0/libs/ibl/src/CubemapSH.cpp)
+for SH integration/convolution conventions. Local quadrature and constant-field
+tests establish our normalization; these references do not prove our visibility.
+
+For static and moving-camera shaking, inspected actual pinned implementations:
+
+- [Falcor SVGFPass.cpp](https://github.com/NVIDIAGameWorks/Falcor/blob/759aad033ff610fb0d82c74f7e0a508d0096d5f2/Source/RenderPasses/SVGFPass/SVGFPass.cpp)
+  feeds a selected spatial-filter output back into reprojection; its
+  [reprojection shader](https://github.com/NVIDIAGameWorks/Falcor/blob/759aad033ff610fb0d82c74f7e0a508d0096d5f2/Source/RenderPasses/SVGFPass/SVGFReproject.ps.slang)
+  separates geometric history validity from a zero illumination sample.
+- [Three.js TemporalReprojectNode](https://github.com/mrdoob/three.js/blob/7f139c64ff15ba457833cabccd4aa8c7216f8ee8/examples/jsm/tsl/display/TemporalReprojectNode.js)
+  accepts external history. The shared denoiser's
+  [stochastic SSR example](https://github.com/mrdoob/three.js/blob/7f139c64ff15ba457833cabccd4aa8c7216f8ee8/examples/webgpu_postprocessing_ssr_stochastic.html)
+  explicitly connects its denoised output as that history. This is a component
+  topology reference, not a claim that its SSGI demo uses the same wiring.
+- [Q2RTX aSVGF](https://github.com/NVIDIA/Q2RTX/blob/f2526e9a165949f66e91e82f0d63aa7bb2567b4d/src/refresh/vkpt/shader/asvgf.glsl)
+  separates sparse low-frequency indirect illumination and geometry-guided
+  filtering. Its low-frequency history strategy differs from Falcor feedback.
+
+Adaptation: reuse the existing submitted history owner and vertical GI filter,
+with a probe-sized clamp footprint and valid finite zero-hit diffuse estimates.
+No source copied or third-party denoiser dependency added. Local noise, bias,
+motion and cost measurements remain necessary; upstream results are not ours.
+
+## Engine ownership mappings
 
 [Engine reference index](../../engine-reference/README.md) and
 [RenderGraph studies](../render_graph/references.md) remain the ownership guide.

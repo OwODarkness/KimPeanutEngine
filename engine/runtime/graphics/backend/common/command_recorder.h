@@ -71,7 +71,7 @@ namespace kpengine::graphics
         // Begins an offscreen render pass. The target must be ended before
         // beginning another target or ending the frame.
         virtual bool BeginRenderTarget(RenderTargetHandle target) = 0;
-        // Overrides the load operation for a target with one color attachment.
+        // Overrides the load operation uniformly for every color attachment.
         virtual bool BeginRenderTargetWithColorLoad(RenderTargetHandle, RenderTargetLoadOp)
         {
             return false;

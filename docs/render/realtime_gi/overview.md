@@ -1,11 +1,13 @@
 # Real-time global illumination overview
 
-**Status: GI0–GI3 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
+**Status: GI0–GI4 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
 separate from R6 interactive path tracing and RG6 clustered direct lighting.
 GI0 supplies transport inputs/composition and GI1 supplies conservative depth
 acceleration. GI2 adds bounded half-resolution diffuse screen traces and spatial
 reconstruction on Vulkan/OpenGL. GI3 adds separately owned submitted-frame
-irradiance history. GI4–GI7 are not implemented. Start with the
+irradiance history. GI4 adds directional screen probes and filtered irradiance
+feedback as an opt-in tier; its quality/cost gates remain open. GI5–GI7 are not
+implemented. Start with the
 [architecture](PLANS.md), [roadmap](TODO.md), and [execution spec](../../../.spec/specs/render-realtime-gi.md).
 
 ## Goal and scope
@@ -37,6 +39,17 @@ these are differences of window percentiles. Total GI cost and the conservative
 failure/restoration and separate TAA have scoped checks, while continuous
 animated-world quality and timed end-to-end response remain open. See the
 [GI3 journal](../../../.spec/journal/2026-12-05-render-gi3.md).
+
+GI4 shares directional traces with per-receiver fallback and reduces measured
+Cornell fluctuation, but changes local mean irradiance. Its first guarded
+optimized Sponza pair is slower than GI3, and its conservative added texture
+payload was about 149.08 MiB at 64 probe directions. The current user-requested
+256-direction/16-fallback-ray quality setting further reduces local wall/floor
+fluctuation by 61.2% / 43.0%, with about 184.94 MiB added logical payload.
+It is not the default or an accepted performance
+optimization. Vulkan Cornell now supports finite-area ray-query shadows with
+PT off; OpenGL's center-map fallback is not the same reference. See the
+[GI4 journal](../../../.spec/journal/2026-12-05-render-gi4.md).
 
 ## Assessment of the supplied sequence
 

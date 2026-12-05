@@ -609,7 +609,7 @@ namespace kpengine::render
                 if (use.usage == RenderGraphUsage::ColorAttachment &&
                     use.attachment_op != RenderGraphAttachmentOp::None)
                 {
-                    if (attachment->GetColorAttachmentCount() != 1 || color_load)
+                    if (attachment->GetColorAttachmentCount() == 0 || color_load)
                         return false;
                     color_load = use.attachment_op == RenderGraphAttachmentOp::Load
                         ? graphics::RenderTargetLoadOp::Load : graphics::RenderTargetLoadOp::Clear;

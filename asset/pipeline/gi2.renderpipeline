@@ -166,6 +166,24 @@
           "when": {
             "feature": "ssgi_temporal_inputs"
           }
+        },
+        "probe_anchors": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_radiance": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_acceptance": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
         }
       },
       "targets": {
@@ -475,7 +493,8 @@
     "ray_query_shadow": false,
     "hiz_inputs": true,
     "ssgi_inputs": true,
-    "ssgi_temporal_inputs": false
+    "ssgi_temporal_inputs": false,
+    "screen_probe_inputs": false
   },
   "resources": {
     "hiz_0": {

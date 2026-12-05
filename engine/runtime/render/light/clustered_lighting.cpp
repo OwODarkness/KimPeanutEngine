@@ -66,7 +66,9 @@ namespace kpengine::render
         for (uint32_t i = 0; i < result.header.identity[1]; ++i)
         {
             if (!lights[i].enabled) continue;
-            if (lights[i].type == static_cast<uint32_t>(LightGpuType::Directional))
+            // A center-point sphere does not bound every rectangular-emitter sample.
+            if (lights[i].type == static_cast<uint32_t>(LightGpuType::Directional) ||
+                (lights[i].type == static_cast<uint32_t>(LightGpuType::Point) && lights[i].direction_inner_cone.w_ > .5f))
                 result.words.push_back(i);
             else
             {

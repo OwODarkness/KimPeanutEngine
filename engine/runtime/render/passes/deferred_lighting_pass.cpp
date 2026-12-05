@@ -23,10 +23,10 @@ namespace kpengine::render
     {
         std::shared_ptr<const asset::ShaderProgramResource> GetDeferredLightingProgram(
             const PreparedRenderAssetCatalog &assets,
-            asset::ShaderProgramVariant variant)
+            asset::ShaderProgramVariant variant, bool gi_ray_query = false)
         {
             const auto program = assets.Get<asset::ShaderProgramResource>(
-                assets.GetBuiltIn(BuiltInRenderAsset::DeferredLightingProgram));
+                assets.GetBuiltIn(gi_ray_query ? BuiltInRenderAsset::DeferredGiRayQueryProgram : BuiltInRenderAsset::DeferredLightingProgram));
             if (!program)
                 return nullptr;
             for (const ShaderStage stage : {ShaderStage::SHADER_STAGE_VERTEX,
@@ -46,7 +46,7 @@ namespace kpengine::render
                                     graphics::PipelineHandle &pipeline,
                                     bool ray_query, bool gi_inputs = false)
         {
-            const auto program = GetDeferredLightingProgram(assets, variant);
+            const auto program = GetDeferredLightingProgram(assets, variant, gi_inputs && ray_query);
             if (!program)
                 return false;
             const auto vertex = assets.Get<asset::ShaderResource>(program->GetData(
@@ -131,10 +131,12 @@ namespace kpengine::render
                                       ray_query_pipeline_, true);
     }
 
-    bool DeferredLightingPass::PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets)
+    bool DeferredLightingPass::PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool ray_query)
     {
-        return gi_pipeline_.IsValid() || CreateLightingPipeline(backend, assets,
-            asset::ShaderProgramVariant::DiffuseInputs, gi_pipeline_, false, true);
+        auto &pipeline = ray_query ? gi_ray_query_pipeline_ : gi_pipeline_;
+        return pipeline.IsValid() || CreateLightingPipeline(backend, assets,
+            ray_query ? asset::ShaderProgramVariant::RayQuery : asset::ShaderProgramVariant::DiffuseInputs,
+            pipeline, ray_query, true);
     }
 
     void DeferredLightingPass::Cleanup(graphics::RenderBackend &backend)
@@ -143,6 +145,8 @@ namespace kpengine::render
             backend.DestroyPipelineResource(pipeline_);
         if (ray_query_pipeline_.IsValid())
             backend.DestroyPipelineResource(ray_query_pipeline_);
+        if (gi_ray_query_pipeline_.IsValid()) backend.DestroyPipelineResource(gi_ray_query_pipeline_);
+        gi_ray_query_pipeline_ = {};
         if (gi_pipeline_.IsValid()) backend.DestroyPipelineResource(gi_pipeline_);
         gi_pipeline_ = {};
         pipeline_ = {};
@@ -259,18 +263,20 @@ namespace kpengine::render
             !inputs.directional_shadow_target.IsValid() ||
             !inputs.spot_shadow_target.IsValid() || !inputs.point_shadow_target.IsValid())
             return result;
-        if (inputs.gi_inputs && inputs.ray_query_shadows_requested) return result;
         const bool ray_query_shadows = inputs.ray_query_shadows_requested &&
             ray_query_shadows_supported_ && inputs.scene_tlas.IsValid() &&
             ray_query_pipeline_.IsValid();
         result.ray_query_shadows_active = ray_query_shadows;
+        for (const auto &light : inputs.lights)
+            if (light.enabled && light.type == static_cast<uint32_t>(LightGpuType::Point) && light.direction_inner_cone.w_ > .5f) ++result.area_lights;
+        result.area_shadow_samples = ray_query_shadows && result.area_lights ? 64 : 0;
         if (ray_query_shadows != ray_query_shadow_path_active_)
         {
             KP_LOG("RenderLog", LOG_LEVEL_INFO, "Deferred lighting shadow path: %s",
                    ray_query_shadows ? "ray_query" : "shadow_map_fallback");
             ray_query_shadow_path_active_ = ray_query_shadows;
         }
-        const graphics::PipelineHandle pipeline = inputs.gi_inputs ? gi_pipeline_ :
+        const graphics::PipelineHandle pipeline = inputs.gi_inputs ? (ray_query_shadows ? gi_ray_query_pipeline_ : gi_pipeline_) :
             (ray_query_shadows ? ray_query_pipeline_ : pipeline_);
         if (!pipeline.IsValid() ||
             !fullscreen_resources.Mesh().IsValid() ||

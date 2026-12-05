@@ -12,8 +12,17 @@ layout(binding = 7) uniform sampler2D surface_material;
 layout(binding = 8) uniform sampler2D diffuse_source;
 layout(binding = 9) uniform sampler2D diffuse_fallback;
 layout(location = 1) out vec4 out_metadata;
+#if KP_SCREEN_PROBE_TRACE
+vec4 out_unknown;
+#else
 layout(location = 2) out vec4 out_unknown;
+#endif
+#if KP_SSGI_MASKED
+layout(binding = 10) uniform sampler2D probe_acceptance;
+layout(std140, binding = 11) uniform SsgiConstants
+#else
 layout(std140, binding = 10) uniform SsgiConstants
+#endif
 #else
 layout(binding = 0) uniform sampler2D source_irradiance;
 layout(binding = 1) uniform sampler2D receiver_metadata;
@@ -31,6 +40,12 @@ layout(std140, binding = 5) uniform SsgiConstants
     vec4 depth_levels;
     vec4 policy;
     vec4 filter_settings;
+#if KP_SCREEN_PROBE_TRACE
+    vec4 probe_extent;
+    vec4 output_extent;
+    vec4 directions[256];
+    vec4 normalization[3];
+#endif
 } gi;
 layout(location = 0) out vec4 out_irradiance;
 
@@ -214,10 +229,38 @@ int trace_ray(vec3 origin, vec3 direction, float minimum_distance, out ivec2 hit
     return STEP_LIMIT;
 }
 
+#if KP_SCREEN_PROBE_TRACE
+void main()
+{
+    out_irradiance = out_metadata = out_unknown = vec4(0);
+    ivec2 pixel = fragment_top(ivec2(gi.output_extent.xy));
+    int direction_size = int(gi.probe_extent.w);
+    ivec2 tile = pixel / direction_size, local = pixel % direction_size;
+    vec4 anchor = texelFetch(surface_albedo, radiance_pixel(tile, ivec2(gi.probe_extent.xy)), 0);
+    int code = int(anchor.r + 0.5) - 1;
+    if (gi.trace_settings.w < 0.5 || code < 0) return;
+    ivec2 receiver = tile * 16 + ivec2(code % 16, code / 16);
+    vec3 position, normal; vec4 identity;
+    if (!surface(receiver, position, normal, identity)) return;
+    float angle = 2.0 * PI * float(hash_pixel(uvec2(tile)) & 65535u) / 65536.0;
+    vec3 world_direction = gi.directions[local.y * direction_size + local.x].xyz;
+    world_direction.xy = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * world_direction.xy;
+    vec3 direction = normalize((gi.view * vec4(world_direction, 0)).xyz);
+    float bias = min(0.05, max(0.01, -position.z * 0.001));
+    ivec2 hit; int iterations;
+    int outcome = trace_ray(position + normal * bias, direction, bias * 1.5, hit, iterations);
+    vec3 radiance = outcome == HIT ? max(texelFetch(diffuse_source, radiance_pixel(hit, ivec2(gi.extent.xy)), 0).rgb, vec3(0)) : vec3(0);
+    out_irradiance = vec4(finite3(radiance) ? min(radiance, vec3(65504)) : vec3(0), outcome == HIT ? 1.0 : 0.0);
+    out_metadata = vec4(float(iterations) / gi.trace_settings.y, float(outcome), 1, outcome == HIT ? 1 : 0);
+}
+#else
 void main()
 {
     out_irradiance = out_metadata = out_unknown = vec4(0.0);
     ivec2 half_pixel = fragment_top(ivec2(gi.extent.zw));
+#if KP_SSGI_MASKED
+    if (texelFetch(probe_acceptance, radiance_pixel(half_pixel, ivec2(gi.extent.zw)), 0).r > 0.5) discard;
+#endif
     ivec2 receiver = half_pixel * 2;
     int selection = -1; float nearest = 3.402823e38;
     for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x)
@@ -231,7 +274,13 @@ void main()
     if (selection < 0) return;
     out_metadata.r = float(selection + 1);
     vec3 position, normal; vec4 identity;
-    if (gi.trace_settings.w < 0.5 || !surface(receiver, position, normal, identity)) return;
+    if (gi.trace_settings.w < 0.5 || !surface(receiver, position, normal, identity))
+    {
+#if KP_SSGI_MASKED
+        out_metadata = vec4(0);
+#endif
+        return;
+    }
     ivec2 native = geometry_pixel(receiver, ivec2(gi.extent.xy));
     vec3 albedo = max(texelFetch(surface_albedo, native, 0).rgb, vec3(0));
     float metallic = clamp(texelFetch(surface_material, native, 0).r, 0.0, 1.0);
@@ -256,13 +305,16 @@ void main()
         else sum += unknown_radiance;
     }
     vec3 irradiance = min(sum * (PI / float(count)), vec3(65504.0));
-    out_irradiance = vec4(finite3(irradiance) ? irradiance : vec3(0), hits > 0 ? 1.0 : 0.0);
+    // A valid diffuse fallback sample still belongs in the temporal average.
+    bool estimate_valid = finite3(irradiance) && (hits > 0 || any(greaterThan(rho, vec3(1e-5))));
+    out_irradiance = vec4(estimate_valid ? irradiance : vec3(0), estimate_valid ? 1.0 : 0.0);
     int dominant = 1; for (int i = 2; i < 9; ++i) if (outcomes[i] > outcomes[dominant]) dominant = i;
     out_metadata = vec4(float(selection + 1), float(hits) / float(count),
         float(steps) / (float(count) * gi.trace_settings.y), float(dominant));
     out_unknown = vec4(outcomes[EXIT_SCREEN], outcomes[NEAR_PLANE] + outcomes[INVALID_RAY],
         outcomes[DISTANCE_LIMIT] + outcomes[EMPTY_SCREEN], outcomes[STEP_LIMIT] + outcomes[BACKFACE]) / float(count);
 }
+#endif
 #else
 bool receiver_at(ivec2 half_pixel, out ivec2 top, out vec3 position, out vec3 normal, out vec4 identity)
 {
@@ -286,21 +338,23 @@ void main()
     if (!valid) return;
     if (resolve) top = pixel;
     ivec2 center = resolve ? pixel / 2 : pixel;
+    // Probe noise spans a 16-pixel tile; reconstruct it at that footprint.
+    int stride = !resolve && int(texelFetch(receiver_metadata, radiance_pixel(center, ivec2(gi.extent.zw)), 0).a + 0.5) == 9 ? 4 : 1;
     vec3 sum = vec3(0); float valid_weight = 0.0, geometry_weight = 0.0;
     for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x)
     {
         if ((resolve && (abs(x) > 1 || abs(y) > 1)) || (!resolve && ((mode == 0 && y != 0) || (mode == 1 && x != 0)))) continue;
-        ivec2 neighbor = center + ivec2(x, y), other_top;
+        ivec2 neighbor = center + ivec2(x, y) * stride, other_top;
         vec3 other_position, other_normal; vec4 other_identity;
         if (!receiver_at(neighbor, other_top, other_position, other_normal, other_identity) || any(notEqual(identity, other_identity))) continue;
         float agreement = dot(normal, other_normal);
         if (agreement < 0.9) continue;
         float depth_delta = abs(other_position.z - position.z);
-        float depth_scale = max(0.02, -position.z * 0.01);
+        float depth_scale = max(0.02, -position.z * 0.01) * float(stride);
         float plane = abs(dot(other_position - position, normal));
         float plane_scale = min(0.15, max(0.02, -position.z * 0.005));
         if (depth_delta > depth_scale * 3.0 || plane > plane_scale * 3.0) continue;
-        vec2 distance = vec2(other_top - top) * 0.5;
+        vec2 distance = vec2(other_top - top) * (0.5 / float(stride));
         float weight = exp(-dot(distance, distance) / 4.5 - depth_delta / depth_scale - plane / plane_scale) * pow(max(agreement, 0.0), 32.0);
         vec4 value = texelFetch(source_irradiance, radiance_pixel(neighbor, ivec2(gi.extent.zw)), 0);
         geometry_weight += weight;

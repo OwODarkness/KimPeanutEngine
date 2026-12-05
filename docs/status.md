@@ -1,6 +1,6 @@
 # Project Status
 
-- **Real-time GI (2026-12-05; GI0–GI3 scoped implementation verified)** — Authored
+- **Real-time GI (2026-12-05; GI0–GI4 scoped implementation)** — Authored
   emissive G-buffer, shared diffuse-source lighting, confidence composition,
   controls and diagnostics work with PT disabled. Both APIs preserve Sponza
   exactly at zero confidence with jitter fixed. Three optimized 300-frame pairs
@@ -13,14 +13,23 @@
   motion/revision rejection and local Cornell RMS noise reduction of 75.8%.
   Three same-budget pairs add 0.315–0.376 ms in GPU graph p95; total GPU cost
   and 131.837 MiB conservative added logical payload exceed proposed budgets.
-  GI4–GI5, full motion/response and physical thin-wall/reference quality remain
-  open. General SDF/multi-bounce remain deferred. →
+  Opt-in GI4 adds directional screen probes, masked fallback and recurrent
+  filtered irradiance history. Matched local Cornell RMS improves by 31.5–58.5%,
+  with a 5.5–13.8% decrease in mean irradiance. The first guarded optimized
+  1080p Sponza pair regresses from 11.801 to 13.744 ms GPU p50; GI4 is not
+  promoted as a performance win. Raising quality from 64/8 to 256 probe
+  directions/16 fallback rays further reduces local wall/floor RMS by 61.2% /
+  43.0%, with about 184.94 MiB conservative added logical texture payload.
+  Vulkan Cornell uses finite-area ray-query
+  shadows while PT remains off. GI4 acceptance, GI5, full motion/response and
+  physical thin-wall/reference quality remain open. SDF/multi-bounce are deferred. →
   [overview](render/realtime_gi/overview.md),
   [roadmap](render/realtime_gi/TODO.md),
   [GI0 evidence](../.spec/journal/2026-12-05-render-gi0.md),
   [GI1 evidence](../.spec/journal/2026-12-05-render-gi1.md),
   [GI2 evidence](../.spec/journal/2026-12-05-render-gi2.md),
-  [GI3 evidence](../.spec/journal/2026-12-05-render-gi3.md)
+  [GI3 evidence](../.spec/journal/2026-12-05-render-gi3.md),
+  [GI4 evidence](../.spec/journal/2026-12-05-render-gi4.md)
 
 - **Render graph RG6 (2026-12-04; bounded CPU consumer verified)** — CPU clustered
   local lighting, shared 1,024-light storage ABI and correct overflow/allocation

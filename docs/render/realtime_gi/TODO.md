@@ -1,6 +1,6 @@
 # Real-time GI roadmap
 
-**Status: GI0–GI3 implemented with scoped validation; GI4 next.**
+**Status: GI0–GI4 implemented with scoped validation; GI4 acceptance and GI5 remain open.**
 Parent: [Render roadmap](../TODO.md). Design: [PLANS](PLANS.md).
 Spec: [execution contract](../../../.spec/specs/render-realtime-gi.md).
 
@@ -10,7 +10,7 @@ Spec: [execution contract](../../../.spec/specs/render-realtime-gi.md).
 | [GI1](.plan/GI1.md) | Implemented; scoped checks passed | RG32F hierarchy, odd/orthographic/sky cross-API parity, resize and static 1080p p95 0.095232 ms; [evidence](../../../.spec/journal/2026-12-05-render-gi1.md) |
 | [GI2](.plan/GI2.md) | Implemented; scoped checks passed | One-bounce color bleed, off identity on both APIs, bounded traversal oracle and 3×300-frame pairs; 8-ray cost exceeds the proposed GI3 budget; [evidence](../../../.spec/journal/2026-12-05-render-gi2.md) |
 | [GI3](.plan/GI3.md) | Implemented; scoped checks passed | Submitted history, motion/revision rejection, local RMS noise −75.8%, three matched 300-frame pairs; proposed cost/memory and full motion-quality gates remain open; [evidence](../../../.spec/journal/2026-12-05-render-gi3.md) |
-| [GI4](.plan/GI4.md) | Proposed | Directional screen probes, edge fallback, quality/cost comparison against GI3 |
+| [GI4](.plan/GI4.md) | Opt-in implementation; acceptance open | Directional probes, masked fallback, recurrent filtered history and Vulkan area shadows; local noise improves, first optimized pair regresses; [evidence](../../../.spec/journal/2026-12-05-render-gi4.md) |
 | [GI5](.plan/GI5.md) | Proposed | Independent Vulkan world updates, visibility-aware interpolation, off-screen response, bounded memory/refresh and lifetime evidence |
 | GI6 | Deferred; overview only | Decide wider BVH miss fallback and optional software/SDF path from coverage/capability evidence |
 | GI7 | Deferred; overview only | Separate multi-bounce transport/convergence design and energy/staleness acceptance |
@@ -26,7 +26,9 @@ for parallel agents or concurrent builds.
 - [x] Implement GI1 conservative Hi-Z with PT off (2026-12-05); no GI estimator enabled.
 - [x] Implement GI2 half-resolution SSGI and scoped hit/miss/thickness checks (2026-12-05).
 - [x] Implement GI3 temporal irradiance with GI2 as its measured baseline (2026-12-05).
-- [ ] Continue GI4 directional screen-probe sharing.
+- [x] Implement GI4 directional screen-probe sharing and submitted filtered feedback.
+- [ ] Close GI4 moving-camera/reference bias, three matched optimized pairs,
+  cost/payload budgets and final cross-API/fixture acceptance.
 - [ ] Close GI3's proposed ≤3 ms GI cost / ≤128 MiB payload and full motion-quality
   gates; the eight-ray tier does not meet the cost/memory budgets.
 - [ ] Close quantitative physical thin-wall leakage/reference-image acceptance;

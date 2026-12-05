@@ -233,6 +233,15 @@ void main()
         out_color = vec4(vec3(ao), 1.0);
         return;
     }
+    if (view >= 33u && view <= 36u)
+    {
+        vec4 value=texture(diagnostic_texture,frag_texcoord);
+        if(view==33u) out_color=vec4(value.r>.5?1:0,clamp(value.g/capture_constants.depth_params.x,0,1),value.r/256,1);
+        else if(view==34u) out_color=vec4(max(value.rgb,vec3(0))/(vec3(1)+max(value.rgb,vec3(0))),1);
+        else if(view==35u) out_color=vec4(value.z,value.x,value.w,1);
+        else out_color=vec4(vec3(value.r),1);
+        return;
+    }
     if (view >= 29u && view <= 32u)
     {
         vec4 value = texture(diagnostic_texture, frag_texcoord);
@@ -248,8 +257,8 @@ void main()
         else if (view == 27u)
         {
             int code = int(value.a + 0.5);
-            vec3 colors[9] = vec3[9](vec3(0),vec3(0,1,0),vec3(1,0,0),vec3(1,0,1),vec3(0,0,1),vec3(1,1,0),vec3(0,1,1),vec3(1,.5,0),vec3(1));
-            out_color = vec4(colors[clamp(code,0,8)],1);
+            vec3 colors[10] = vec3[10](vec3(0),vec3(0,1,0),vec3(1,0,0),vec3(1,0,1),vec3(0,0,1),vec3(1,1,0),vec3(0,1,1),vec3(1,.5,0),vec3(1),vec3(.5,0,1));
+            out_color = vec4(colors[clamp(code,0,9)],1);
         }
         else out_color = vec4(value.rgb,1);
         return;

@@ -44,6 +44,9 @@ struct LightGpuData
     uint reserved0;
     uint reserved1;
     uint reserved2;
+    uint reserved3;
+    uint reserved4;
+    uint reserved5;
 };
 
 layout(std430, binding = 4) readonly buffer FrameLighting
@@ -387,6 +390,18 @@ bool find_cluster_list(vec3 world_position, out uint offset, out uint count)
     return count != 0xffffffffu;
 }
 
+vec3 direct_brdf(vec3 normal, vec3 view_direction, vec3 light_direction,
+                 vec3 albedo, float metallic, float roughness, vec3 f0)
+{
+    vec3 halfway=normalize(view_direction+light_direction);
+    float n_dot_l=max(dot(normal,light_direction),0.0);
+    float ndf=distribution_ggx(normal,halfway,roughness);
+    float geometry=geometry_smith(normal,view_direction,light_direction,roughness);
+    vec3 fresnel=fresnel_schlick(max(dot(halfway,view_direction),0.0),f0);
+    vec3 specular=ndf*geometry*fresnel/max(4.0*max(dot(normal,view_direction),0.0)*n_dot_l,1e-5);
+    return (vec3(1)-fresnel)*(1-metallic)*albedo/PI+specular;
+}
+
 void main()
 {
 #if KP_GI_INPUTS
@@ -440,6 +455,34 @@ void main()
             continue;
         }
 
+#if KP_RAY_QUERY
+        if(light.type==LIGHT_TYPE_POINT && light.direction_inner_cone.w>0.5)
+        {
+            vec3 u=uintBitsToFloat(uvec3(light.reserved0,light.reserved1,light.reserved2));
+            vec3 v=uintBitsToFloat(uvec3(light.reserved3,light.reserved4,light.reserved5));
+            float area=4.0*length(cross(u,v));
+            if(area<=1e-8)continue;
+            // Fixed area quadrature avoids adding frame noise to direct shadows.
+            for(int y=0;y<8;++y)for(int x=0;x<8;++x)
+            {
+                vec2 square=2.0*(vec2(x,y)+0.5)/8.0-1.0;
+                vec3 emitter=light.position_range.xyz+square.x*u+square.y*v;
+                vec3 delta=emitter-world_position;float d2=dot(delta,delta),distance=sqrt(d2);
+                if(distance<=1e-4||distance>=light.position_range.w)continue;
+                vec3 direction=delta/distance;
+                float cosine=max(dot(normal,direction),0.0);
+                float emitter_cosine=max(dot(light.direction_inner_cone.xyz,-direction),0.0);
+                if(cosine<=0.0||emitter_cosine<=0.0)continue;
+                float visibility=light.outer_cone_radians>0.5 ? ray_query_point_visibility(world_position,normal,emitter) : 1.0;
+                vec3 incident=light.color_intensity.rgb*light.color_intensity.a*(area/64.0)*emitter_cosine/d2;
+                direct+=direct_brdf(normal,view_direction,direction,albedo,metallic,roughness,f0)*incident*cosine*visibility;
+#if KP_GI_INPUTS
+                out_diffuse_source.rgb+=(vec3(1)-f0)*(1-metallic)*albedo/PI*incident*cosine*visibility;
+#endif
+            }
+            continue;
+        }
+#endif
         vec3 light_direction;
         float attenuation = 1.0;
         bool directional = light.type == LIGHT_TYPE_DIRECTIONAL;
@@ -481,19 +524,13 @@ void main()
         {
             continue;
         }
-        vec3 halfway = normalize(view_direction + light_direction);
         float n_dot_l = max(dot(normal, light_direction), 0.0);
         if (n_dot_l <= 0.0)
         {
             continue;
         }
 
-        float ndf = distribution_ggx(normal, halfway, roughness);
-        float geometry = geometry_smith(normal, view_direction, light_direction, roughness);
-        vec3 fresnel = fresnel_schlick(max(dot(halfway, view_direction), 0.0), f0);
-        vec3 specular = ndf * geometry * fresnel /
-                        max(4.0 * max(dot(normal, view_direction), 0.0) * n_dot_l, 1e-5);
-        vec3 diffuse_weight = (vec3(1.0) - fresnel) * (1.0 - metallic);
+        vec3 brdf=direct_brdf(normal,view_direction,light_direction,albedo,metallic,roughness,f0);
         vec3 radiance = light.color_intensity.rgb * light.color_intensity.a * attenuation;
         float shadow_visibility = 1.0;
 #if KP_RAY_QUERY
@@ -533,7 +570,7 @@ void main()
         out_diffuse_source.rgb += (vec3(1.0) - f0) * (1.0 - metallic) * albedo / PI *
                                   radiance * n_dot_l * shadow_visibility;
 #endif
-        direct += (diffuse_weight * albedo / PI + specular) * radiance * n_dot_l *
+        direct += brdf * radiance * n_dot_l *
                   shadow_visibility;
     }
 

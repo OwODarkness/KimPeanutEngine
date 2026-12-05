@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "vulkan_resource_usage.h"
 #include "vulkan_render_target_manager.h"
 
@@ -321,12 +322,13 @@ namespace kpengine::graphics
             return reject("target has no attachments");
         }
 
-        if (color_load && target.color_attachments.size() != 1)
-            return reject("color load override requires one color attachment");
+        if (color_load && target.color_attachments.empty())
+            return reject("color load override requires color attachments");
 
         TargetState &state = states_[index];
         if (color_load == RenderTargetLoadOp::Load &&
-            state.color_layouts[0] == VK_IMAGE_LAYOUT_UNDEFINED)
+            std::any_of(state.color_layouts.begin(), state.color_layouts.end(),
+                [](VkImageLayout layout) { return layout == VK_IMAGE_LAYOUT_UNDEFINED; }))
             return reject("cannot load an undefined color attachment");
 
         std::vector<VkRenderingAttachmentInfo> color_attachments;

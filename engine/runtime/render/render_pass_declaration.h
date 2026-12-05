@@ -47,6 +47,14 @@ namespace kpengine::render
         SsgiFiltered,
         GiHistoryRead,
         GiHistoryWrite,
+        ProbeAnchors,
+        ProbeRadiance,
+        ProbeFiltered,
+        ProbeCoefficients,
+        ProbeMask,
+        GiFilteredHistoryRead,
+        GiFilteredHistoryWrite,
+
         Count,
     };
 
@@ -102,6 +110,13 @@ namespace kpengine::render
         ScreenSpaceGiResolve,
         ScreenSpaceGiCompose,
         TemporalIrradiance,
+        ScreenProbePlace,
+        ScreenProbeTrace,
+        ScreenProbeFilter,
+        ScreenProbeIntegrate,
+        ScreenProbeGather,
+        ScreenProbeMask,
+        ScreenSpaceGiMasked,
         Count,
     };
 

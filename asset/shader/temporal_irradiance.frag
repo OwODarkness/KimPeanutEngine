@@ -128,12 +128,13 @@ void main()
     vec3 minimum=current.rgb,maximum=current.rgb;
     float mean=0,second=0,count=0;
     vec3 view_normal=(gi.view*vec4(normal,0)).xyz;
+    int neighborhood_stride=gi.policy.y>.5 && int(texelFetch(raw_metadata,pixel,0).a+.5)==9 ? 4 : 1;
     for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)
     {
-        ivec2 neighbor=half_pixel+ivec2(x,y),other_full;
+        ivec2 neighbor=half_pixel+ivec2(x,y)*neighborhood_stride,other_full;
         vec3 other_position,other_normal;vec4 other_identity;
         if(!receiver(neighbor,other_full,other_position,other_normal,other_identity)||any(notEqual(identity,other_identity)))continue;
-        if(dot(normal,other_normal)<.9||abs(other_position.z-position.z)>max(.02,-position.z*.03)||
+        if(dot(normal,other_normal)<.9||abs(other_position.z-position.z)>max(.02,-position.z*.03)*float(neighborhood_stride)||
             abs(dot(other_position-position,view_normal))>max(.03,-position.z*.015))continue;
         vec4 value=texelFetch(raw_irradiance,radiance_pixel(neighbor),0);
         if(value.a<=0||!finite3(value.rgb))continue;

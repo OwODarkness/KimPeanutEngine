@@ -10,6 +10,21 @@
 using namespace kpengine;
 using namespace kpengine::render;
 
+TEST(ClusteredLightingTest, RectangleEmitterRemainsGlobalInsteadOfUsingAnIncorrectCenterSphere)
+{
+    RenderCamera camera; camera.SetAspect(1.5f); camera.SetFOV(65);
+    const auto camera_data = camera.GetCameraData();
+    ClusterLightingView view{camera_data.view.Transpose(), camera_data.proj.Transpose(), 600, 400, .1f, 80, false};
+    std::vector<LightGpuData> lights(12);
+    for (auto &light : lights)
+    { light.enabled = 1; light.type = static_cast<uint32_t>(LightGpuType::Point); light.position_range = {0, 0, -3, 2}; }
+    lights[0].direction_inner_cone.w_ = 1;
+    const auto data = BuildClusteredLighting(lights, view, {});
+    ASSERT_EQ(data.header.identity[3], 1);
+    ASSERT_EQ(data.header.grid[3], 1);
+    ASSERT_FALSE(data.words.empty()); EXPECT_EQ(data.words.front(), 0);
+}
+
 namespace
 {
     ClusterLightingView View(bool orthographic = false)

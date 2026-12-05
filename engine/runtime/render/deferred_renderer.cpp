@@ -134,6 +134,7 @@ namespace kpengine::render
             gi_compose_pass_.Cleanup(*backend_);
             hierarchical_depth_pass_.Cleanup(*backend_);
             screen_space_gi_pass_.Cleanup(*backend_);
+            screen_probe_gather_pass_.Cleanup(*backend_);
             temporal_irradiance_pass_.Cleanup(*backend_);
             capture_view_pass_.Cleanup(*backend_);
             fullscreen_pass_resources_.Cleanup(*backend_);
@@ -248,7 +249,11 @@ namespace kpengine::render
         if (ready && live(FixedRenderPassId::TemporalIrradiance))
             ready = fullscreen_pass_resources_.Initialize(*backend_) &&
                 temporal_irradiance_pass_.PrepareResources(*backend_, *prepared_assets_) &&
-                temporal_irradiance_pass_.EnsureHistoryTargets(*backend_, target->GetWidth(), target->GetHeight());
+                temporal_irradiance_pass_.EnsureHistoryTargets(*backend_, target->GetWidth(), target->GetHeight(), live(FixedRenderPassId::ScreenProbeGather));
+        if (ready && live(FixedRenderPassId::ScreenProbeGather))
+            ready = fullscreen_pass_resources_.Initialize(*backend_) &&
+                screen_probe_gather_pass_.PrepareResources(*backend_, *prepared_assets_) &&
+                screen_probe_gather_pass_.EnsureTargets(*backend_, target->GetWidth(), target->GetHeight());
         frame_prepared_ = ready;
         return ready;
     }
@@ -662,7 +667,8 @@ namespace kpengine::render
         {
             const auto &parameters = active_frame_plan_->pipeline->instances.at(*key).bindings.parameters;
             TemporalIrradianceSettings settings;
-            settings.enabled = std::get<bool>(parameters.at("enabled")) && std::get<int64_t>(parameters.at("requested_mode")) == 1;
+            settings.enabled = std::get<bool>(parameters.at("enabled")) && (std::get<int64_t>(parameters.at("requested_mode")) == 1 ||
+                (std::get<int64_t>(parameters.at("requested_mode")) == 2 && FindNativePassKey(FixedRenderPassId::ScreenProbeGather)));
             settings.rotate_sequence = std::get<bool>(parameters.at("rotate_sequence"));
             settings.max_samples = static_cast<uint32_t>(std::get<int64_t>(parameters.at("max_samples")));
             settings.history_weight = static_cast<float>(std::get<double>(parameters.at("history_weight")));
@@ -1091,6 +1097,20 @@ namespace kpengine::render
                 case RenderFrameResourceRole::PathTraceGuide:
                     target = path_tracing_pass_.GuideTarget();
                     break;
+                case RenderFrameResourceRole::ProbeAnchors:
+                    target = screen_probe_gather_pass_.Target(ScreenProbeTarget::Anchors); break;
+                case RenderFrameResourceRole::ProbeRadiance:
+                    target = screen_probe_gather_pass_.Target(ScreenProbeTarget::Radiance); break;
+                case RenderFrameResourceRole::ProbeFiltered:
+                    target = screen_probe_gather_pass_.Target(ScreenProbeTarget::Filtered); break;
+                case RenderFrameResourceRole::ProbeCoefficients:
+                    target = screen_probe_gather_pass_.Target(ScreenProbeTarget::Coefficients); break;
+                case RenderFrameResourceRole::ProbeMask:
+                    target = screen_probe_gather_pass_.Target(ScreenProbeTarget::Mask); break;
+                case RenderFrameResourceRole::GiFilteredHistoryRead:
+                    target = temporal_irradiance_pass_.FilteredHistoryTarget(temporal_irradiance_pass_.State().ReadIndex()); break;
+                case RenderFrameResourceRole::GiFilteredHistoryWrite:
+                    target = temporal_irradiance_pass_.FilteredHistoryTarget(temporal_irradiance_pass_.State().WriteIndex()); break;
                 case RenderFrameResourceRole::GiHistoryRead:
                     target = temporal_irradiance_pass_.HistoryTarget(temporal_irradiance_pass_.State().ReadIndex());
                     break;
@@ -1281,6 +1301,13 @@ namespace kpengine::render
             {FixedRenderPassId::HierarchicalDepthInitialize, [this](const auto &) { return RecordHierarchicalDepthPass(true); }},
             {FixedRenderPassId::HierarchicalDepthReduce, [this](const auto &) { return RecordHierarchicalDepthPass(false); }},
             {FixedRenderPassId::TemporalIrradiance, [this](const auto &) { return RecordTemporalIrradiance(); }},
+            {FixedRenderPassId::ScreenProbePlace, [this](const auto &) { return RecordScreenProbe(ScreenProbeStage::Place); }},
+            {FixedRenderPassId::ScreenProbeTrace, [this](const auto &) { return RecordScreenProbe(ScreenProbeStage::Trace); }},
+            {FixedRenderPassId::ScreenProbeFilter, [this](const auto &) { return RecordScreenProbe(ScreenProbeStage::Filter); }},
+            {FixedRenderPassId::ScreenProbeIntegrate, [this](const auto &) { return RecordScreenProbe(ScreenProbeStage::Integrate); }},
+            {FixedRenderPassId::ScreenProbeGather, [this](const auto &) { return RecordScreenProbe(ScreenProbeStage::Gather); }},
+            {FixedRenderPassId::ScreenProbeMask, [this](const auto &) { return RecordScreenProbe(ScreenProbeStage::Mask); }},
+            {FixedRenderPassId::ScreenSpaceGiMasked, [this](const auto &) { return RecordScreenSpaceGiTrace(); }},
             {FixedRenderPassId::ScreenSpaceGiTrace, [this](const auto &) { return RecordScreenSpaceGiTrace(); }},
             {FixedRenderPassId::ScreenSpaceGiFilter, [this](const auto &) { return RecordScreenSpaceGiFilter(false); }},
             {FixedRenderPassId::ScreenSpaceGiResolve, [this](const auto &) { return RecordScreenSpaceGiFilter(true); }},
@@ -1516,7 +1543,7 @@ namespace kpengine::render
             !spot_target || !point_target)
             return false;
         if (!PrepareDeferredLightingPassResources() || (gi_inputs &&
-            !deferred_lighting_pass_.PrepareGiResources(*backend_, *prepared_assets_))) return false;
+            !deferred_lighting_pass_.PrepareGiResources(*backend_, *prepared_assets_, active_instance_ && active_instance_->inputs.contains("tlas")))) return false;
 
         graphics::AccelerationStructureHandle scene_tlas{};
         const bool ray_query_requested =
@@ -1550,6 +1577,8 @@ namespace kpengine::render
         const DeferredLightingRecordResult result = deferred_lighting_pass_.RecordLighting(
             *active_frame_context_, scene_camera_, inputs,
             fullscreen_pass_resources_, active_pass_context_->GetRecorder());
+        active_pass_context_->RecordMetric("area_lights", result.area_lights);
+        active_pass_context_->RecordMetric("area_shadow_samples", result.area_shadow_samples);
         active_pass_context_->RecordMetric("clustered_lighting", result.clustered);
         active_pass_context_->RecordMetric("admitted_lights", result.admitted_lights);
         active_pass_context_->RecordMetric("light_admission_omitted", static_cast<double>(active_lights_->size() - result.admitted_lights));
@@ -1581,6 +1610,31 @@ namespace kpengine::render
         return recorded;
     }
 
+    bool DeferredRenderer::RecordScreenProbe(ScreenProbeStage stage)
+    {
+        if (!active_frame_context_ || !active_pass_context_ || !active_instance_) return false;
+        const auto texture = [this](const char *name) -> const RenderTarget * {
+            const auto found = active_instance_->inputs.find(name);
+            return found == active_instance_->inputs.end() ? nullptr : active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(found->second));
+        };
+        ScreenProbeInputs inputs{texture("gbuffer"), texture("lighting"),
+            {texture("depth0"), texture("depth2"), texture("depth4"), texture("depth6")},
+            texture("anchors"), texture("radiance"), texture("filtered"), texture("coefficients"), texture("raw"),
+            active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(active_instance_->outputs.at("result")), RenderGraphAccess::Write)};
+        const auto integer = [this](const char *name) { return static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at(name))); };
+        ScreenSpaceGiSettings settings{integer("rays"), integer("steps"), float(std::get<double>(active_instance_->parameters.at("trace_distance"))), integer("traversal") != 0, integer("requested_mode") == 2};
+        settings.phase = temporal_irradiance_pass_.State().Phase();
+        const auto *frame = frame_targets_.GetTarget(RenderTargetName::SceneColor);
+        if (!frame) return false;
+        const ScreenProbeLayout layout{frame->GetWidth(), frame->GetHeight()};
+        active_pass_context_->RecordMetric("probe_payload", static_cast<double>(layout.PayloadBytes()));
+        active_pass_context_->RecordMetric("probe_ray_capacity", static_cast<double>(layout.RayCapacity(settings.rays)));
+        const bool recorded = screen_probe_gather_pass_.Record(stage, *active_frame_context_, scene_camera_, current_temporal_jitter_,
+            inputs, settings, fullscreen_pass_resources_, active_pass_context_->GetRecorder());
+        if (recorded) AddProfileDraws(1, 1);
+        return recorded;
+    }
+
     bool DeferredRenderer::RecordTemporalIrradiance()
     {
         if (!active_frame_context_ || !active_pass_context_ || !active_instance_ || !backend_) return false;
@@ -1593,10 +1647,13 @@ namespace kpengine::render
         active_pass_context_->RecordMetric("history_reset", static_cast<uint32_t>(state.ResetReason()));
         active_pass_context_->RecordMetric("history_reset_count", static_cast<double>(state.ResetCount()));
         active_pass_context_->RecordMetric("history_submitted_frames", static_cast<double>(state.SubmittedFrames()));
-        active_pass_context_->RecordMetric("history_payload", static_cast<double>(GiSubmittedHistory::PayloadBytes(gbuffer->GetWidth(), gbuffer->GetHeight())));
+        active_pass_context_->RecordMetric("history_payload", static_cast<double>(temporal_irradiance_pass_.HistoryPayloadBytes()));
+        const auto filtered = active_instance_->inputs.find("filtered_history");
+        const auto *feedback = filtered != active_instance_->inputs.end() && std::get<int64_t>(active_instance_->parameters.at("requested_mode")) == 2
+            ? texture("filtered_history") : nullptr;
         const bool recorded = temporal_irradiance_pass_.Record(*active_frame_context_, scene_camera_,
             previous_submitted_camera_.value_or(scene_camera_.GetCameraData()), current_temporal_jitter_, previous_temporal_jitter_,
-            {*gbuffer, *depth, *raw, *history}, fullscreen_pass_resources_, active_pass_context_->GetRecorder());
+            {*gbuffer, *depth, *raw, *history, feedback}, fullscreen_pass_resources_, active_pass_context_->GetRecorder());
         if (recorded) AddProfileDraws(1, 1);
         return recorded;
     }
@@ -1610,13 +1667,14 @@ namespace kpengine::render
         const auto *gbuffer = texture("gbuffer"), *lighting = texture("lighting");
         const auto *output = active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(active_instance_->outputs.at("raw")), RenderGraphAccess::Write);
         const auto integer = [this](const char *name) { return static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at(name))); };
-        ScreenSpaceGiSettings settings{integer("rays"), integer("steps"), float(std::get<double>(active_instance_->parameters.at("trace_distance"))), integer("traversal") != 0, integer("requested_mode") == 1};
+        ScreenSpaceGiSettings settings{integer("rays"), integer("steps"), float(std::get<double>(active_instance_->parameters.at("trace_distance"))), integer("traversal") != 0, integer("requested_mode") == 1 || (integer("requested_mode") == 2 && FindNativePassKey(FixedRenderPassId::ScreenProbeGather))};
         settings.phase = FindNativePassKey(FixedRenderPassId::TemporalIrradiance) ? temporal_irradiance_pass_.State().Phase() : 0;
-        if (!gbuffer || !lighting || !output || !fullscreen_pass_resources_.Initialize(*backend_) || !screen_space_gi_pass_.PrepareResources(*backend_, *prepared_assets_)) return false;
+        if (!gbuffer || !lighting || !output || !fullscreen_pass_resources_.Initialize(*backend_) || !screen_space_gi_pass_.PrepareResources(*backend_, *prepared_assets_, active_instance_->inputs.contains("acceptance"))) return false;
         active_pass_context_->RecordMetric("ssgi_rays", settings.rays); active_pass_context_->RecordMetric("ssgi_steps", settings.steps);
         active_pass_context_->RecordMetric("ssgi_traversal", settings.reference_traversal ? 1 : 0);
         const bool recorded = screen_space_gi_pass_.RecordTrace(*active_frame_context_, scene_camera_, current_temporal_jitter_,
-            {*gbuffer, *lighting, *output, {texture("depth0"), texture("depth2"), texture("depth4"), texture("depth6")}},
+            {*gbuffer, *lighting, *output, {texture("depth0"), texture("depth2"), texture("depth4"), texture("depth6")},
+                active_instance_->inputs.contains("acceptance") ? texture("acceptance") : nullptr},
             settings, fullscreen_pass_resources_, active_pass_context_->GetRecorder());
         if (recorded) AddProfileDraws(1, 1);
         return recorded;
@@ -1660,10 +1718,10 @@ namespace kpengine::render
                 static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("history_samples"))),
                 static_cast<float>(std::get<double>(active_instance_->parameters.at("trace_distance")))};
             active_pass_context_->RecordMetric("gi_requested_mode", requested);
-            active_pass_context_->RecordMetric("gi_effective_mode", static_cast<uint32_t>(ResolveGiMode(settings, ssgi)));
-            active_pass_context_->RecordMetric("gi_fallback_reason", requested && ResolveGiMode(settings, ssgi) == RealtimeGiMode::Off ? 1 : 0);
+            active_pass_context_->RecordMetric("gi_effective_mode", static_cast<uint32_t>(ResolveGiMode(settings, ssgi, FindNativePassKey(FixedRenderPassId::ScreenProbeGather).has_value())));
+            active_pass_context_->RecordMetric("gi_fallback_reason", requested && ResolveGiMode(settings, ssgi, FindNativePassKey(FixedRenderPassId::ScreenProbeGather).has_value()) == RealtimeGiMode::Off ? 1 : 0);
             if (!ssgi) active_pass_context_->RecordMetric("gi_unknown_coverage", 1);
-            estimator_enabled = !ssgi || ResolveGiMode(settings, true) == RealtimeGiMode::Ssgi;
+            estimator_enabled = !ssgi || ResolveGiMode(settings, true, FindNativePassKey(FixedRenderPassId::ScreenProbeGather).has_value()) != RealtimeGiMode::Off;
             active_pass_context_->RecordMetric("gi_reset_reason", 0);
         }
         const bool recorded = gi_compose_pass_.Record(*active_frame_context_, *lighting, *irradiance, *gbuffer,
@@ -1817,19 +1875,23 @@ namespace kpengine::render
             ? active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(hiz_input->second)) : nullptr;
         if (hiz_view && (!hiz || hiz->GetDescription().color_attachments.size() != 1 ||
             hiz->GetDescription().color_attachments[0].format != TextureFormat::TEXTURE_FORMAT_RG32F)) return false;
+        const bool probe_view = view >= CaptureView::ProbeAnchors && view <= CaptureView::ProbeAcceptance;
+        const auto *probe = probe_view ? ResolveFrameTexture(view == CaptureView::ProbeAnchors ? RenderFrameResourceRole::ProbeAnchors :
+            view == CaptureView::ProbeAcceptance ? RenderFrameResourceRole::ProbeMask : RenderFrameResourceRole::ProbeRadiance) : nullptr;
+        if (probe_view && !probe) return false;
         const bool temporal_view = view >= CaptureView::SsgiTemporal && view <= CaptureView::SsgiTemporalConfidence;
         const bool ssgi_view = view >= CaptureView::SsgiRaw && view <= CaptureView::SsgiUnknown;
         const auto *ssgi_diagnostic = !ssgi_view ? nullptr : ResolveFrameTexture(view == CaptureView::SsgiFiltered ? RenderFrameResourceRole::SsgiFiltered : RenderFrameResourceRole::SsgiRaw);
         if (ssgi_view && (!ssgi_diagnostic || ssgi_diagnostic->GetColorAttachmentCount() != (view == CaptureView::SsgiFiltered ? 1 : 3))) return false;
         const auto *temporal = temporal_view ? ResolveFrameTexture(RenderFrameResourceRole::GiHistoryWrite) : nullptr;
         if (temporal_view && (!temporal || temporal->GetColorAttachmentCount() != 4)) return false;
-        const uint32_t diagnostic_attachment = view == CaptureView::SsgiUnknown ? 2 :
+        const uint32_t diagnostic_attachment = view == CaptureView::ProbeRayWork ? 1 : view == CaptureView::SsgiUnknown ? 2 :
             (view >= CaptureView::SsgiCoverage && view <= CaptureView::SsgiHitClass) ||
             view == CaptureView::SsgiHistoryLength || view == CaptureView::SsgiHistoryWeight ? 1 : gi_source ? 1 : 0;
         const RenderTarget *const gi_diagnostic = gi_source ? ResolveFrameTexture(RenderFrameResourceRole::GiLighting)
             : gi_estimate ? ResolveFrameTexture(RenderFrameResourceRole::GiIrradiance) : nullptr;
         if ((gi_source || gi_estimate) && !gi_diagnostic) return false;
-        const RenderTarget *const diagnostic = temporal ? temporal : ssgi_diagnostic ? ssgi_diagnostic : hiz ? hiz : gi_diagnostic ? gi_diagnostic : view == CaptureView::FogTransmittance && frame_mode_.height_fog
+        const RenderTarget *const diagnostic = probe ? probe : temporal ? temporal : ssgi_diagnostic ? ssgi_diagnostic : hiz ? hiz : gi_diagnostic ? gi_diagnostic : view == CaptureView::FogTransmittance && frame_mode_.height_fog
             ? ResolveFrameTexture(RenderFrameResourceRole::SceneHdr) : screen_space_ao;
         const CaptureViewFrameInputs inputs{
             *output, *gbuffer, *directional, *spot, *point,
@@ -1840,7 +1902,7 @@ namespace kpengine::render
             fullscreen_pass_resources_.LinearSampler(), shadow_pass_.DirectionalSampler(),
             shadow_pass_.SpotSampler(), shadow_pass_.PointSampler(),
             diagnostic ? diagnostic->GetColorAttachmentTexture(diagnostic_attachment) : gbuffer->GetColorAttachmentTexture(2),
-            diagnostic != nullptr, ssgi_view || temporal_view ? screen_space_gi_pass_.Sampler() : hiz ? hierarchical_depth_pass_.Sampler() : graphics::SamplerHandle{}};
+            diagnostic != nullptr, ssgi_view || temporal_view || probe_view ? screen_space_gi_pass_.Sampler() : hiz ? hierarchical_depth_pass_.Sampler() : graphics::SamplerHandle{}};
         const bool recorded = capture_view_pass_.Record(
             *active_frame_context_, scene_camera_, view, inputs, fullscreen_pass_resources_,
             active_pass_context_->GetRecorder());

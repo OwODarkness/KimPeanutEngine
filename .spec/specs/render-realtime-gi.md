@@ -13,7 +13,8 @@ using the user's Hi-Z → half-resolution SSGI → temporal → screen-probe →
 world-cache sequence. Keep later SDF/BVH expansion and multi-bounce work at
 overview scope. Subsequent implementation requests add GI0 inputs/composition,
 GI1 conservative depth, GI2 screen tracing/reconstruction and GI3 submitted
-irradiance history. GI4–GI5 remain unimplemented; full temporal/world quality
+irradiance history. GI4 adds screen-probe sharing, recurrent filtered feedback
+and finite-area Vulkan source shadows. GI5 remains unimplemented; full temporal/world quality
 tiers and the proposed GPU/payload budgets are not yet accepted.
 
 ## Pre-GI0 state and ownership decision
@@ -59,7 +60,9 @@ PT remains a reference; OpenGL retains an honestly labelled supported screen tie
   [journal](../journal/2026-12-05-render-gi2.md). The 8-ray tier exceeds the future GI3 budget.
 - [x] Implement GI3 with scoped submitted-history/motion/noise/performance evidence;
   [journal](../journal/2026-12-05-render-gi3.md). Proposed GPU/payload budgets fail.
-- [ ] Implement GI4–GI5 in separately validated increments when requested.
+- [x] Implement GI4 as an opt-in tier with scoped runtime/stability evidence;
+  [journal](../journal/2026-12-05-render-gi4.md). Quality/cost acceptance remains open.
+- [ ] Complete GI4's remaining gates and implement GI5 when requested.
 
 ## Validation and risks
 

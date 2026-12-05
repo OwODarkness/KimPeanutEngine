@@ -48,6 +48,18 @@
       "ssgi_temporal": {
         "kind": "texture",
         "optional": true
+      },
+      "probe_anchors": {
+        "kind": "texture",
+        "optional": true
+      },
+      "probe_radiance": {
+        "kind": "texture",
+        "optional": true
+      },
+      "probe_acceptance": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "targets": {
@@ -192,6 +204,24 @@
           "when": {
             "feature": "ssgi_temporal_inputs"
           }
+        },
+        "probe_anchors": {
+          "source": "$inputs.probe_anchors",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_radiance": {
+          "source": "$inputs.probe_radiance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_acceptance": {
+          "source": "$inputs.probe_acceptance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
         }
       },
       "outputs": {
@@ -324,6 +354,24 @@
           "source": "$inputs.ssgi_temporal",
           "when": {
             "feature": "ssgi_temporal_inputs"
+          }
+        },
+        "probe_anchors": {
+          "source": "$inputs.probe_anchors",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_radiance": {
+          "source": "$inputs.probe_radiance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_acceptance": {
+          "source": "$inputs.probe_acceptance",
+          "when": {
+            "feature": "screen_probe_inputs"
           }
         }
       },

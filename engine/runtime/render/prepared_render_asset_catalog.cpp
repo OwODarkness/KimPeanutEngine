@@ -45,7 +45,21 @@ namespace kpengine::render
                 {BuiltInRenderAsset::HierarchicalDepthProgram, "shader/hierarchical_depth.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ScreenSpaceGiProgram, "shader/screen_space_gi.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::TemporalIrradianceProgram, "shader/temporal_irradiance.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ScreenProbePlaceProgram, "shader/screen_probe_place.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ScreenProbeTraceProgram, "shader/screen_probe_trace.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ScreenProbeFilterProgram, "shader/screen_probe_filter.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ScreenProbeIntegrateProgram, "shader/screen_probe_integrate.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ScreenProbeGatherProgram, "shader/screen_probe_gather.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ScreenProbeMaskProgram, "shader/screen_probe_mask.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ScreenSpaceGiMaskedProgram, "shader/screen_space_gi_masked.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::DeferredGiRayQueryProgram, "shader/deferred_gi_ray_query.shader", asset::AssetType::KPAT_ShaderProgram},
             }};
+
+        static_assert([] {
+            for (size_t index = 0; index < kBuiltInRequirements.size(); ++index)
+                if (static_cast<size_t>(kBuiltInRequirements[index].role) != index) return false;
+            return true;
+        }(), "Built-in Render asset roles must follow their enum order");
 
         bool PayloadMatchesType(const PreparedRenderPayload &payload, asset::AssetType type)
         {

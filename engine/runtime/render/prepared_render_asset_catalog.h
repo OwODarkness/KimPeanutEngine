@@ -49,6 +49,15 @@ namespace kpengine::render
         HierarchicalDepthProgram,
         ScreenSpaceGiProgram,
         TemporalIrradianceProgram,
+        ScreenProbePlaceProgram,
+        ScreenProbeTraceProgram,
+        ScreenProbeFilterProgram,
+        ScreenProbeIntegrateProgram,
+        ScreenProbeGatherProgram,
+        ScreenProbeMaskProgram,
+        ScreenSpaceGiMaskedProgram,
+        DeferredGiRayQueryProgram,
+
         Count,
     };
 

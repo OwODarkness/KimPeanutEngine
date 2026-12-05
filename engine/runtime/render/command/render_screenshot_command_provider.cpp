@@ -35,6 +35,10 @@ namespace kpengine::render
             if (view == "ssgi_history_length") return CaptureView::SsgiHistoryLength;
             if (view == "ssgi_history_weight") return CaptureView::SsgiHistoryWeight;
             if (view == "ssgi_temporal_confidence") return CaptureView::SsgiTemporalConfidence;
+            if (view == "probe_anchors") return CaptureView::ProbeAnchors;
+            if (view == "probe_radiance") return CaptureView::ProbeRadiance;
+            if (view == "probe_ray_work") return CaptureView::ProbeRayWork;
+            if (view == "probe_acceptance") return CaptureView::ProbeAcceptance;
             if (view == "hiz_min") return CaptureView::HiZMinimum;
             if (view == "hiz_max") return CaptureView::HiZMaximum;
             if (view == "hiz_validity") return CaptureView::HiZValidity;

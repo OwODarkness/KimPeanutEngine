@@ -1,6 +1,7 @@
 #include "render/light/light_gpu_data.h"
 
 #include <algorithm>
+#include <bit>
 
 namespace kpengine::render
 {
@@ -58,6 +59,11 @@ namespace kpengine::render
             {
                 const auto normal = point.half_axis_u.CrossProduct(point.half_axis_v).GetSafetyNormalize();
                 result.direction_inner_cone = Vector4f{normal, 1.f};
+                result.outer_cone_radians = light.shadow.has_value() ? 1.f : 0.f;
+                // Rectangle axes occupy the existing 24-byte reserved tail; stride stays 96.
+                result.reserved = std::bit_cast<std::array<uint32_t, 6>>(std::array{
+                    point.half_axis_u.x_, point.half_axis_u.y_, point.half_axis_u.z_,
+                    point.half_axis_v.x_, point.half_axis_v.y_, point.half_axis_v.z_});
             }
             result.type = static_cast<uint32_t>(LightGpuType::Point);
             break;

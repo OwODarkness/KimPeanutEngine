@@ -14,6 +14,7 @@ namespace kpengine::render
     {
         const RenderTarget &gbuffer, &lighting, &output;
         std::array<const RenderTarget *, 4> depths;
+        const RenderTarget *acceptance = nullptr;
     };
     struct ScreenSpaceGiFilterInputs
     {
@@ -22,7 +23,7 @@ namespace kpengine::render
     class ScreenSpaceGiPass final
     {
     public:
-        bool PrepareResources(graphics::RenderBackend &, const PreparedRenderAssetCatalog &);
+        bool PrepareResources(graphics::RenderBackend &, const PreparedRenderAssetCatalog &, bool masked = false);
         void Cleanup(graphics::RenderBackend &);
         bool RecordTrace(FrameContext &, const RenderCamera &, Vector2f jitter,
             const ScreenSpaceGiTraceInputs &, const ScreenSpaceGiSettings &,
@@ -32,7 +33,7 @@ namespace kpengine::render
             const FullscreenPassResources &, graphics::CommandRecorder &);
         graphics::SamplerHandle Sampler() const noexcept { return sampler_; }
     private:
-        graphics::PipelineHandle trace_pipeline_{}, filter_pipeline_{};
+        graphics::PipelineHandle trace_pipeline_{}, masked_pipeline_{}, filter_pipeline_{};
         graphics::SamplerHandle sampler_{};
     };
 }

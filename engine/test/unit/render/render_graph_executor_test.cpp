@@ -475,3 +475,33 @@ TEST(RenderGraphExecutorTest, ReadOnlyStorageBindingRespectsDeclaredBufferAccess
         EXPECT_EQ(executor.Finalize().Succeeded(), declared_read);
     }
 }
+
+TEST(RenderGraphExecutorTest, PreservingMrtLoadUsesOneWholeTargetAndNeverSamplesItsPredecessor)
+{
+    using namespace kpengine;
+    auto probe = std::make_shared<test::BackendProbe>();
+    test::FakeBackend backend(probe);
+    RendererFrameTargets targets; targets.Initialize(backend, 320, 200);
+    auto *target = targets.GetTarget(RenderTargetName::GBuffer);
+    ASSERT_GT(target->GetColorAttachmentCount(), 1u);
+    RenderGraphBuilder builder;
+    const auto root = builder.CreateTexture("RawMrt");
+    auto gather = builder.AddPass({"Gather", RenderGraphPassCondition::Always, true, true});
+    const auto first = builder.WriteTexture(gather, root, RenderGraphUsage::ColorAttachment);
+    ASSERT_TRUE(first);
+    auto fallback = builder.AddPass({"MaskedFallback", RenderGraphPassCondition::Always, true, true});
+    const auto second = builder.WriteTexture(fallback, *first, RenderGraphUsage::ColorAttachment, RenderGraphAttachmentOp::Load);
+    ASSERT_TRUE(second); builder.ExportTexture(*second, "Result");
+    const auto plan = builder.Compile(); ASSERT_TRUE(plan.Succeeded());
+    RenderGraphBindings bindings; std::string error;
+    ASSERT_TRUE(bindings.AddTexture(*first, RenderFrameResourceRole::SsgiRaw, target, error));
+    ASSERT_TRUE(bindings.AddTexture(*second, RenderFrameResourceRole::SsgiRaw, target, error));
+    ASSERT_TRUE(bindings.Validate(*plan.graph, error)) << error;
+    RenderGraphExecutor executor;
+    ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+    ASSERT_TRUE(executor.ExecuteRenderer({}, [](const RenderGraphPassContext &) { return true; }));
+    EXPECT_TRUE(executor.Finalize().Succeeded());
+    ASSERT_EQ(probe->color_load_overrides.size(), 1u);
+    EXPECT_EQ(probe->color_load_overrides[0].second, graphics::RenderTargetLoadOp::Load);
+    targets.Cleanup();
+}

@@ -55,6 +55,11 @@ namespace kpengine::render
         SsgiHistoryLength,
         SsgiHistoryWeight,
         SsgiTemporalConfidence,
+        ProbeAnchors,
+        ProbeRadiance,
+        ProbeRayWork,
+        ProbeAcceptance,
+
     };
 
     // True only for the views the deferred renderer produces in its own
@@ -99,6 +104,11 @@ namespace kpengine::render
         case CaptureView::SsgiHistoryLength:
         case CaptureView::SsgiHistoryWeight:
         case CaptureView::SsgiTemporalConfidence:
+        case CaptureView::ProbeAnchors:
+        case CaptureView::ProbeRadiance:
+        case CaptureView::ProbeRayWork:
+        case CaptureView::ProbeAcceptance:
+
             return true;
         case CaptureView::SceneColor:
         case CaptureView::HostOutput:

@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <bit>
 
 #include "render/light/light_gpu_data.h"
 #include "render/light/light_source_registry.h"
@@ -498,4 +499,20 @@ TEST(LightGpuDataTest, ResolvesPointCubeBindingAtSlotTwoWithoutChangingStride)
     EXPECT_EQ(frame.lights[0].shadow_kind,
               static_cast<uint32_t>(kpengine::render::LightGpuShadowKind::PointCube));
     EXPECT_EQ(frame.lights[0].shadow_binding_slot, 2U);
+}
+
+TEST(LightGpuDataTest, RectangleAxesFillReservedTailWithoutChangingTheGpuStride)
+{
+    using namespace kpengine; using namespace kpengine::render;
+    LightDesc light; light.type=LightType::Point;
+    light.type_data=PointLightData{{0,3,0},20,{.65f,0,0},{0,0,.525f}};
+    const auto gpu=EncodeLightGpuData(light); ASSERT_TRUE(gpu);
+    const auto axes=std::bit_cast<std::array<float,6>>(gpu->reserved);
+    EXPECT_EQ(axes,(std::array<float,6>{.65f,0,0,0,0,.525f}));
+    EXPECT_EQ(sizeof(LightGpuData),96); EXPECT_EQ(offsetof(LightGpuData,reserved),72);
+    EXPECT_FLOAT_EQ(gpu->direction_inner_cone.w_,1);
+    EXPECT_FLOAT_EQ(gpu->outer_cone_radians,0);
+    light.shadow=ShadowHandle{7,1};
+    const auto shadowed=EncodeLightGpuData(light); ASSERT_TRUE(shadowed);
+    EXPECT_FLOAT_EQ(shadowed->outer_cone_radians,1);
 }

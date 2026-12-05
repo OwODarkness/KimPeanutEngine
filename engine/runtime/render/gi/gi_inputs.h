@@ -17,8 +17,9 @@ namespace kpengine::render
     };
 
     // A native estimator consumer must explicitly admit the requested mode.
-    inline constexpr RealtimeGiMode ResolveGiMode(const GiInputSettings &settings, bool ssgi_available = false) noexcept
+    inline constexpr RealtimeGiMode ResolveGiMode(const GiInputSettings &settings, bool ssgi_available = false, bool probes_available = false) noexcept
     {
+        if (probes_available && settings.requested == RealtimeGiMode::ScreenProbes) return RealtimeGiMode::ScreenProbes;
         return ssgi_available && settings.requested == RealtimeGiMode::Ssgi ? RealtimeGiMode::Ssgi : RealtimeGiMode::Off;
     }
 

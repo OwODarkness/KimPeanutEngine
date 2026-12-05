@@ -46,6 +46,11 @@ namespace kpengine::render
         case CaptureView::SsgiHistoryLength:
         case CaptureView::SsgiHistoryWeight:
         case CaptureView::SsgiTemporalConfidence:
+        case CaptureView::ProbeAnchors:
+        case CaptureView::ProbeRadiance:
+        case CaptureView::ProbeRayWork:
+        case CaptureView::ProbeAcceptance:
+
             case CaptureView::HostOutput:
                 return true;
             case CaptureView::EngineWindow:

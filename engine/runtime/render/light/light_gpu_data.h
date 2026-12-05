@@ -49,7 +49,7 @@ namespace kpengine::render
         uint32_t shadow_binding_slot = 0;
         uint32_t layer_mask = 0;
         uint32_t enabled = 0;
-        std::array<uint32_t, 3> reserved{};
+        std::array<uint32_t, 6> reserved{};
     };
 
     struct alignas(16) LightGpuFrameHeader

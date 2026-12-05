@@ -79,7 +79,7 @@ namespace kpengine::graphics
         }
 
         const RenderTargetResource &resource = (*services_.render_targets)[index];
-        if (color_load && resource.desc.color_attachments.size() != 1)
+        if (color_load && resource.desc.color_attachments.empty())
         {
             draws_suppressed_ = true;
             return false;

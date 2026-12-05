@@ -46,7 +46,10 @@ details and stage checklists belong in the linked submodule documents.
   surface/revision rejection; measured local noise reduction with modest added
   pass cost. Proposed GPU/payload and full motion-quality gates remain open.
   → [evidence](../../.spec/journal/2026-12-05-render-gi3.md)
-- [ ] **GI4–GI5 proposed:** continue with screen-probe sharing;
+- [x] **GI4 opt-in implementation (2026-12-05):** directional screen sharing,
+  masked fallback, filtered history and Vulkan area shadows. Quality/cost gates
+  remain open. → [evidence](../../.spec/journal/2026-12-05-render-gi4.md)
+- [ ] **GI5 proposed:** continue with independently refreshed world irradiance;
   accept each stage using the [GI roadmap](realtime_gi/TODO.md). This program
   reuses graph contracts and does not close RG7/RG8 or start Shader Sandbox.
 
