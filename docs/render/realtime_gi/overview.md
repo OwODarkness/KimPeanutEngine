@@ -1,8 +1,9 @@
 # Real-time global illumination overview
 
-**Status: GI0 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
+**Status: GI0/GI1 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
 separate from R6 interactive path tracing and RG6 clustered direct lighting.
-GI0 supplies transport inputs and diagnostic composition; GI1–GI7 are not implemented. Start with the
+GI0 supplies transport inputs/composition and GI1 supplies conservative depth
+acceleration. GI2–GI7 are not implemented. Start with the
 [architecture](PLANS.md), [roadmap](TODO.md), and [execution spec](../../../.spec/specs/render-realtime-gi.md).
 
 ## Goal and scope

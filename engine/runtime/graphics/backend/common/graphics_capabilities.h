@@ -33,6 +33,7 @@ namespace kpengine::graphics
         uint64_t max_readonly_storage_buffer_bytes = 0;
         uint64_t storage_buffer_offset_alignment = 1;
         uint32_t max_color_attachments = 0;
+        bool rg32f_render_targets = false;
 
         constexpr bool SupportsBindlessTextures() const noexcept
         {
@@ -44,6 +45,8 @@ namespace kpengine::graphics
         {
             switch (format)
             {
+            case TextureFormat::TEXTURE_FORMAT_RG32F:
+                return rg32f_render_targets;
             case TextureFormat::TEXTURE_FORMAT_BC4_UNORM:
                 return bc4_unorm_textures;
             case TextureFormat::TEXTURE_FORMAT_BC5_UNORM:

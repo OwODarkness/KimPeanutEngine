@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "objects": [
+    {
+      "id": "gi1_camera",
+      "name": "GI1 Fixed Camera",
+      "kind": "camera",
+      "transform": {
+        "position": [
+          0,
+          1,
+          5
+        ],
+        "rotation_degrees": [
+          0,
+          -90,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "projection": "perspective",
+      "near_plane": 0.05,
+      "far_plane": 100,
+      "field_of_view_degrees": 50,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "gi0_key",
+      "name": "GI0 Unshadowed Key",
+      "kind": "directional_light",
+      "direction": [
+        0,
+        0,
+        -1
+      ],
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 2,
+      "enabled": true,
+      "casts_shadow": false
+    }
+  ]
+}

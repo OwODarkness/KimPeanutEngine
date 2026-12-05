@@ -121,7 +121,7 @@ namespace kpengine::render
                 {"lifetime", resource.lifetime == RenderGraphResourceLifetime::Imported ? "imported" : "transient"},
                 {"producer_token", Optional(resource.producer_token)}, {"exports", resource.exports},
                 {"first_use", Optional(resource.first_use)}, {"last_use", Optional(resource.last_use)},
-                {"frame_extent", resource.frame_extent}, {"allocation_bytes", nullptr}, {"estimated_bytes", nullptr}};
+                {"frame_extent", resource.frame_extent}, {"extent_shift", resource.frame_extent_shift}, {"allocation_bytes", nullptr}, {"estimated_bytes", nullptr}};
             if (resource.texture)
             {
                 Json formats = Json::array();

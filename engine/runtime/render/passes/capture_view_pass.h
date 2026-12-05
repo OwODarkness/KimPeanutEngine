@@ -31,6 +31,7 @@ namespace kpengine::render
         graphics::SamplerHandle point_shadow_sampler;
         graphics::TextureHandle diagnostic_texture;
         bool diagnostic_texture_available = false;
+        graphics::SamplerHandle diagnostic_sampler;
     };
 
     class CaptureViewPass final

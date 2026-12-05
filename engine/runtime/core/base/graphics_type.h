@@ -21,7 +21,8 @@ enum class TextureFormat
     TEXTURE_FORMAT_BC3_UNORM,
     TEXTURE_FORMAT_BC3_SRGB,
     TEXTURE_FORMAT_D24S8,
-    TEXTURE_FORMAT_D32
+    TEXTURE_FORMAT_D32,
+    TEXTURE_FORMAT_RG32F
 };
 
 // Whether a format stores 8-bit RGBA in the order the common readback seam's

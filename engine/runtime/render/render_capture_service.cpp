@@ -33,6 +33,9 @@ namespace kpengine::render
             case CaptureView::DiffuseSourceRadiance:
             case CaptureView::DiffuseIrradiance:
             case CaptureView::GiConfidence:
+        case CaptureView::HiZMinimum:
+        case CaptureView::HiZMaximum:
+        case CaptureView::HiZValidity:
             case CaptureView::HostOutput:
                 return true;
             case CaptureView::EngineWindow:

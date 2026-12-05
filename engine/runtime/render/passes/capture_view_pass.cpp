@@ -103,7 +103,7 @@ namespace kpengine::render
         graphics::CommandRecorder &recorder)
     {
         const bool uses_diagnostic_texture =
-            view == CaptureView::DiffuseSourceRadiance || view == CaptureView::DiffuseIrradiance || view == CaptureView::GiConfidence ||
+            view == CaptureView::DiffuseSourceRadiance || view == CaptureView::DiffuseIrradiance || view == CaptureView::GiConfidence || view == CaptureView::HiZMinimum || view == CaptureView::HiZMaximum || view == CaptureView::HiZValidity ||
             view == CaptureView::FogTransmittance ||
             view == CaptureView::ScreenSpaceAoRaw ||
             view == CaptureView::ScreenSpaceAoFiltered;
@@ -194,7 +194,7 @@ namespace kpengine::render
                 graphics::SampledTextureBinding{0, 11,
                     inputs.gbuffer.GetColorAttachmentTexture(3), inputs.linear_sampler},
                 graphics::SampledTextureBinding{0, 12, inputs.diagnostic_texture,
-                    inputs.linear_sampler},
+                    inputs.diagnostic_sampler.IsValid() ? inputs.diagnostic_sampler : inputs.linear_sampler},
                 graphics::SampledTextureBinding{0, 13,
                     inputs.gbuffer.GetColorAttachmentTexture(4), inputs.linear_sampler},
             }});

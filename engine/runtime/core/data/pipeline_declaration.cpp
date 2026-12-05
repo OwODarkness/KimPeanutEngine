@@ -113,7 +113,7 @@ namespace kpengine::data
         PipelineResourceDeclaration Resource(const Json &value, const std::string &at, bool imported)
         {
             Object(value, at, imported ? std::initializer_list<std::string_view>{"kind", "provider"}
-                                     : std::initializer_list<std::string_view>{"kind", "format", "formats", "width", "height", "samples", "extent", "bytes"});
+                                     : std::initializer_list<std::string_view>{"kind", "format", "formats", "width", "height", "samples", "extent", "extent_shift", "bytes"});
             PipelineResourceDeclaration result; result.pointer = at;
             const auto kind = Text(Required(value, "kind", at), Field(at, "kind"));
             if (kind == "texture") result.kind = PipelineResourceKind::Texture;
@@ -129,7 +129,7 @@ namespace kpengine::data
                 result.bytes = Unsigned(Required(value, "bytes", at), Field(at, "bytes"), uint64_t{1} << 32);
                 return result;
             }
-            Object(value, at, {"kind", "format", "formats", "width", "height", "samples", "extent"});
+            Object(value, at, {"kind", "format", "formats", "width", "height", "samples", "extent", "extent_shift"});
             if (value.contains("formats"))
             {
                 if (value.contains("format")) Fail(at, "use format or formats, not both");
@@ -143,6 +143,13 @@ namespace kpengine::data
             const auto extent = value.contains("extent") ? Text(value.at("extent"), Field(at, "extent")) : "fixed";
             if (extent != "fixed" && extent != "frame") Fail(Field(at, "extent"), "expected fixed or frame");
             result.frame_extent = extent == "frame";
+            if (value.contains("extent_shift"))
+            {
+                if (!result.frame_extent) Fail(at, "extent_shift requires frame extent");
+                const auto &shift = value.at("extent_shift");
+                if (!shift.is_number_unsigned() || shift.get<uint64_t>() > 12) Fail(at, "extent_shift must be in [0,12]");
+                result.frame_extent_shift = shift.get<uint32_t>();
+            }
             if (result.frame_extent && (value.contains("width") || value.contains("height"))) Fail(at, "frame extent cannot specify fixed dimensions");
             if (!result.frame_extent)
             {

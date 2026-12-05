@@ -29,6 +29,7 @@
 #include "render/passes/temporal_aa_pass.h"
 #include "render/passes/height_fog_pass.h"
 #include "render/passes/gi_compose_pass.h"
+#include "render/passes/hierarchical_depth_pass.h"
 #include "render/passes/capture_view_pass.h"
 #include "render/passes/path_tracing_pass.h"
 #include "render/passes/shadow_pass.h"
@@ -153,6 +154,7 @@ namespace kpengine::render
         bool RecordScreenSpaceAoFilterPass();
         bool RecordHeightFogPass();
         bool RecordGiPass(bool write_constant);
+        bool RecordHierarchicalDepthPass(bool initialize);
         bool RecordTemporalAaResolvePass();
         bool RecordDeferredLightingPass(bool gi_inputs = false);
         bool RecordToneMapPass();
@@ -212,6 +214,8 @@ namespace kpengine::render
         TemporalAaPass temporal_aa_pass_;
         HeightFogPass height_fog_pass_;
         GiComposePass gi_compose_pass_;
+        HierarchicalDepthPass hierarchical_depth_pass_;
+        graphics::Extent2D compiled_frame_extent_{};
         HeightFogSettings height_fog_settings_;
         CaptureViewPass capture_view_pass_;
         PathTracingPass path_tracing_pass_;

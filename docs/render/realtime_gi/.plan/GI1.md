@@ -1,6 +1,8 @@
 # GI1 — conservative hierarchical depth
 
-**Status: proposed.** Depends on [GI0](GI0.md).
+**Status: implemented; scoped correctness and static 1080p GPU budget verified
+(2026-12-05).** Depends on [GI0](GI0.md).
+[Execution evidence](../../../../.spec/journal/2026-12-05-render-gi1.md).
 
 ## Algorithm and representation
 
@@ -44,3 +46,20 @@ Vulkan/OpenGL depth orientation/numeric agreement and input sampling validity.
 Test graph producer ordering, resize, allocation rejection and retirement;
 capture min/max/validity visualizations on textured Sponza. Select affected Math,
 Graphics formats/targets, pipeline compiler and hierarchy tests before CTest.
+
+## Implemented contract
+
+`HierarchicalDepth` owns interval/extent policy; `HierarchicalDepthPass` owns the
+fragment pipeline and nearest sampler. The GI1 root declares up to 13 separate
+graph targets using bounded `extent_shift`; actual frame extent enables only
+levels through 1×1 and invalidates cached plans on resize. Reduction footprints
+anchor at the displayed top-left on both APIs, including odd OpenGL rows.
+The default root exposes level 0 through `hiz_min`, `hiz_max`, `hiz_validity`;
+its diagnostics input can bind a later level for inspection. Depth PNGs are
+normalized by the camera far plane; empty validity is black.
+
+229 unique scoped tests passed. Both APIs match at levels 0/4 on controlled and
+Sponza captures; perspective/orthographic/sky and resize checks passed. Static
+optimized Vulkan 1080p combined hierarchy p95 was 0.095232 ms across 120 distinct
+completed GPU frames. These are scoped results, not raw-float GPU readback or
+moving-scene/full-stress acceptance. GI2 still supplies tracing and thickness.

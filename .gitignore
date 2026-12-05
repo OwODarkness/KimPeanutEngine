@@ -49,6 +49,7 @@ deprecated/
 /asset/*
 !/asset/pipeline/
 /asset/pipeline/**
+!/asset/pipeline/gi1.renderpipeline
 !/asset/pipeline/gi0.renderpipeline
 !/asset/pipeline/gi0_constant.renderpipeline
 !/asset/pipeline/raster/
@@ -66,6 +67,8 @@ deprecated/
 !/asset/shader/ray_tracing_path_tracer.rchit
 !/asset/shader/deferred_lighting.shader
 !/asset/shader/deferred_lighting.frag
+!/asset/shader/hierarchical_depth.frag
+!/asset/shader/hierarchical_depth.shader
 !/asset/shader/gi_compose.frag
 !/asset/shader/gi_compose.shader
 !/asset/shader/pbr_gbuffer.vert

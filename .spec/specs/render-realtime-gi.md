@@ -52,7 +52,8 @@ PT remains a reference; OpenGL retains an honestly labelled supported screen tie
 - [x] Define matched quality, motion, off-screen, memory and timing acceptance.
 - [x] Link from Render/project indexes and record Level 0 validation.
 - [x] Implement GI0 after the user's request; [execution evidence](../journal/2026-12-05-render-gi0.md).
-- [ ] Implement GI1–GI5 in separately validated increments when requested.
+- [x] Implement GI1 with scoped cross-API/1080p evidence; [journal](../journal/2026-12-05-render-gi1.md).
+- [ ] Implement GI2–GI5 in separately validated increments when requested.
 
 ## Validation and risks
 

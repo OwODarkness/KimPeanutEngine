@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "objects": [
+    {
+      "id": "gi1_near",
+      "name": "near",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          -0.02,
+          1.02,
+          4.9
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          0.001,
+          0.001,
+          0.001
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi0_diffuse.material",
+      "casts_shadow": false
+    },
+    {
+      "id": "gi1_middle",
+      "name": "middle",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          -1,
+          0.2,
+          0
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          0.08,
+          0.08,
+          0.08
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi0_diffuse.material",
+      "casts_shadow": false
+    },
+    {
+      "id": "gi1_far",
+      "name": "far",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          15,
+          20,
+          -85
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi0_diffuse.material",
+      "casts_shadow": false
+    },
+    {
+      "id": "gi1_slope",
+      "name": "slope",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          1,
+          1.6,
+          -1
+        ],
+        "rotation_degrees": [
+          75,
+          35,
+          0
+        ],
+        "scale": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi0_diffuse.material",
+      "casts_shadow": false
+    },
+    {
+      "id": "gi1_thin",
+      "name": "thin",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          -0.6,
+          2,
+          -1
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          0.001,
+          0.09,
+          0.09
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi0_diffuse.material",
+      "casts_shadow": false
+    },
+    {
+      "id": "gi1_camera",
+      "name": "GI1 Fixed Camera",
+      "kind": "camera",
+      "transform": {
+        "position": [
+          0,
+          1,
+          5
+        ],
+        "rotation_degrees": [
+          0,
+          -90,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "projection": "perspective",
+      "near_plane": 0.05,
+      "far_plane": 100,
+      "field_of_view_degrees": 50,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "gi0_key",
+      "name": "GI0 Unshadowed Key",
+      "kind": "directional_light",
+      "direction": [
+        0,
+        0,
+        -1
+      ],
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 2,
+      "enabled": true,
+      "casts_shadow": false
+    }
+  ]
+}

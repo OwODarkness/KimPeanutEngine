@@ -4,6 +4,7 @@
 #include "passes/temporal_aa_pass.h"
 #include "passes/tone_map_pipeline_contract.h"
 #include "render_world/scene_draw_list.h"
+#include "gi/hierarchical_depth.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -66,7 +67,7 @@ namespace kpengine::render
         NativePipelinePassCatalog catalog;
         const auto add = [&](FixedRenderPassId id, NativePipelinePassContract contract) {
             contract.native_key = static_cast<uint64_t>(id); contract.max_instances = 1;
-            if (id == FixedRenderPassId::ToneMap || id == FixedRenderPassId::RayTracingToneMap ||
+            if (id == FixedRenderPassId::HierarchicalDepthReduce || id == FixedRenderPassId::ToneMap || id == FixedRenderPassId::RayTracingToneMap ||
                 id == FixedRenderPassId::ScreenSpaceAoEstimate || id == FixedRenderPassId::ScreenSpaceAoFilter)
                 contract.max_instances = 0;
             contract.retained_external_reads = true;
@@ -161,6 +162,21 @@ namespace kpengine::render
         for (const auto *metric : {"gi_requested_mode", "gi_effective_mode", "gi_fallback_reason", "gi_unknown_coverage", "gi_reset_reason"})
             c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "GI0"});
         add(FixedRenderPassId::GiCompose, std::move(c));
+        c = {}; c.type = "render.hiz_initialize"; c.owner = "Render/HierarchicalDepthPass";
+        c.required_capabilities = {"hiz_rg32f"}; c.side_effect = true;
+        c.inputs["source"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0, true));
+        PipelinePortContract interval;
+        interval.formats = {TextureFormat::TEXTURE_FORMAT_RG32F};
+        interval.usage = Usage::ColorAttachment; interval.stage = Stage::None;
+        c.outputs["interval"] = interval;
+        add(FixedRenderPassId::HierarchicalDepthInitialize, std::move(c));
+        c = {}; c.type = "render.hiz_reduce"; c.owner = "Render/HierarchicalDepthPass";
+        c.required_capabilities = {"hiz_rg32f"}; c.side_effect = true;
+        c.outputs["interval"] = interval;
+        interval.usage = Usage::Sampled; interval.stage = Stage::FragmentShader;
+        interval.loads = {RenderGraphAttachmentOp::None};
+        c.inputs["source"] = interval;
+        add(FixedRenderPassId::HierarchicalDepthReduce, std::move(c));
         c = {}; c.type = "render.height_fog"; c.owner = "Render/HeightFogPass";
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0, true));
         c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment); c.outputs["hdr"].loads = {RenderGraphAttachmentOp::Load};
@@ -196,6 +212,8 @@ namespace kpengine::render
             c.inputs["gi_lighting"] = Texture(Role::GiLighting, Usage::Sampled, Scope::Colors(2));
             c.inputs["gi_lighting"].layout = bundle;
             c.inputs["gi_irradiance"] = Texture(Role::SceneHdr); c.inputs["gi_irradiance"].frame_role = Role::GiIrradiance;
+            PipelinePortContract hiz; hiz.optional = true;
+            c.inputs["hiz"] = hiz;
             for (auto name : {"ao_raw", "ao_filtered", "hdr", "gi_lighting", "gi_irradiance"}) c.inputs[name].optional = true;
             c.outputs["color"] = Texture(debug ? Role::DebugViewOutput : Role::CaptureOutput, Usage::ColorAttachment);
             c.failure_policy = RenderGraphPassFailurePolicy::Optional;
@@ -228,7 +246,10 @@ namespace kpengine::render
         for (size_t i = 0; i < kRenderFrameConditionFields.size(); ++i)
             environment.features[names[i]] = conditions.*kRenderFrameConditionFields[i];
         environment.features["gi_inputs"] = true;
-        environment.capabilities = {{"ray_tracing", true}, {"path_tracing", true}};
+        environment.features["hiz_inputs"] = true;
+        for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
+            environment.features["hiz_level_" + std::to_string(level)] = true;
+        environment.capabilities = {{"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}};
         for (const auto &entry : kProviders)
         {
             PipelineImportProvider provider; const auto role = entry.role;

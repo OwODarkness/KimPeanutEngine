@@ -91,6 +91,8 @@ namespace kpengine::render
         GiLighting,
         GiIrradiance,
         GiCompose,
+        HierarchicalDepthInitialize,
+        HierarchicalDepthReduce,
         Count,
     };
 

@@ -34,8 +34,16 @@ namespace
                             if ((name == "$resources.ao_raw" || name.ends_with("/ao_raw"))) role = RenderFrameResourceRole::ScreenSpaceAoRaw;
                             if ((name == "$resources.ao_filtered" || name.ends_with("/ao_filtered"))) role = RenderFrameResourceRole::ScreenSpaceAoFiltered;
                         }
+                auto mask = use.scope.color_mask;
+                if (role == RenderFrameResourceRole::GBuffer &&
+                    plan.pipeline->instances.at(*pass.user_key).contract->native_key == static_cast<uint64_t>(FixedRenderPassId::DeferredLighting))
+                {
+                    // GI0 adds emission; keep the older access corpus comparable.
+                    EXPECT_EQ(mask, 0b1000111u);
+                    mask &= ~uint32_t{0b1000000};
+                }
                 uses.push_back({static_cast<int>(role), static_cast<int>(use.access), static_cast<int>(use.usage),
-                    static_cast<int>(use.stage), use.scope.all, use.scope.color_mask, use.scope.depth, static_cast<int>(use.attachment_op)});
+                    static_cast<int>(use.stage), use.scope.all, mask, use.scope.depth, static_cast<int>(use.attachment_op)});
             }
             std::sort(uses.begin(), uses.end());
             passes.push_back({{"native", *plan.pipeline->instances.at(*pass.user_key).contract->native_key},

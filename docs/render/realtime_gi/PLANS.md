@@ -1,6 +1,6 @@
 # Real-time GI architecture
 
-**Status: GI0 implemented; remaining transport stages proposed.** Parent: [Render plans](../PLANS.md).
+**Status: GI0/GI1 implemented with scoped evidence; GI2–GI5 proposed.** Parent: [Render plans](../PLANS.md).
 Entry: [overview](overview.md). Acceptance ledger: [TODO](TODO.md).
 
 ## Existing foundation and missing operations
@@ -20,9 +20,9 @@ The inspected owners establish these reuse boundaries:
 The common recorder has a compute **stage marker**, but no general compute
 dispatch/pipeline contract. RG6 storage buffers are read-only. They are not a
 writable append list, compute dispatch or GPU spatial hash. Current common
-formats also lack R32F/RG32F color targets. GI1 explicitly adds only the needed
-RG32F format through Core size metadata, Graphics format mappings, validation,
-shader/resource processing and pipeline format parsing; append enum values.
+formats before GI1 lacked R32F/RG32F color targets. GI1 adds RG32F through Core
+size metadata, Graphics mappings/capability checks, validation, shader/resource
+processing and pipeline format parsing; existing enum ordinals remain stable.
 Do not infer capabilities from a backend API's native support.
 
 ## Radiometric and composition contract

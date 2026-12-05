@@ -144,6 +144,12 @@
               }
             ]
           }
+        },
+        "hiz": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "hiz_inputs"
+          }
         }
       },
       "targets": {
@@ -231,6 +237,7 @@
   "features": {
     "path_trace": false,
     "gi_inputs": true,
-    "ray_query_shadow": false
+    "ray_query_shadow": false,
+    "hiz_inputs": false
   }
 }

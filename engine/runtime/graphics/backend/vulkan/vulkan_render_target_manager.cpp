@@ -7,6 +7,7 @@
 #include "log/logger.h"
 #include "vulkan_frame_context.h"
 #include "vulkan_texture.h"
+#include "vulkan_context.h"
 
 namespace kpengine::graphics
 {
@@ -52,6 +53,14 @@ namespace kpengine::graphics
         if (!ValidateRenderTargetDesc(desc))
         {
             return {};
+        }
+        for (const auto &attachment : desc.color_attachments)
+        {
+            if (attachment.format != TextureFormat::TEXTURE_FORMAT_RG32F) continue;
+            VkFormatProperties properties{};
+            vkGetPhysicalDeviceFormatProperties(static_cast<VulkanContext *>(context_.native)->physical_device, VK_FORMAT_R32G32_SFLOAT, &properties);
+            constexpr auto required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+            if ((properties.optimalTilingFeatures & required) != required) return {};
         }
         const RenderTargetHandle handle = handles_.Create();
         if (handle.id == targets_.size())

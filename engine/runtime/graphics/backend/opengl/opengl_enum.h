@@ -28,6 +28,8 @@ namespace kpengine::graphics
             return GL_RGBA8;
         case TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB:
             return GL_SRGB8_ALPHA8;
+        case TextureFormat::TEXTURE_FORMAT_RG32F:
+            return GL_RG32F;
         case TextureFormat::TEXTURE_FORMAT_RGBA16F:
             return GL_RGBA16F;
         case TextureFormat::TEXTURE_FORMAT_BC4_UNORM:
@@ -95,6 +97,7 @@ namespace kpengine::graphics
         case TextureFormat::TEXTURE_FORMAT_R8_UNORM:
             return GL_RED;
         case TextureFormat::TEXTURE_FORMAT_RG8_UNORM:
+        case TextureFormat::TEXTURE_FORMAT_RG32F:
             return GL_RG;
         case TextureFormat::TEXTURE_FORMAT_RGB8_UNORM:
         case TextureFormat::TEXTURE_FORMAT_RGB8_SRGB:
@@ -129,6 +132,8 @@ namespace kpengine::graphics
         case TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB:
             return GL_UNSIGNED_BYTE;
 
+        case TextureFormat::TEXTURE_FORMAT_RG32F:
+            return GL_FLOAT;
         case TextureFormat::TEXTURE_FORMAT_RGBA16F:
             return GL_HALF_FLOAT;
         case TextureFormat::TEXTURE_FORMAT_BC4_UNORM:

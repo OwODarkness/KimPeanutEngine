@@ -1,5 +1,6 @@
 #include "pipeline_compiler.h"
 #include "pipeline_composition.h"
+#include "data/texture_mipmap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -48,6 +49,7 @@ namespace kpengine::render
                 case TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM: formats.push_back("rgba8_unorm"); break;
                 case TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB: formats.push_back("rgba8_srgb"); break;
                 case TextureFormat::TEXTURE_FORMAT_RGBA16F: formats.push_back("rgba16f"); break;
+                case TextureFormat::TEXTURE_FORMAT_RG32F: formats.push_back("rg32f"); break;
                 default: formats.push_back("native_format_" + std::to_string(static_cast<int>(format))); break;
                 }
             }
@@ -80,6 +82,7 @@ namespace kpengine::render
         {
             if (name == "rgba8_unorm") return TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM;
             if (name == "rgba8_srgb") return TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB;
+            if (name == "rg32f") return TextureFormat::TEXTURE_FORMAT_RG32F;
             if (name == "rgba16f") return TextureFormat::TEXTURE_FORMAT_RGBA16F;
             if (name == "r8_unorm") return TextureFormat::TEXTURE_FORMAT_R8_UNORM;
             Fail(pointer, "unsupported transient texture format", "format");
@@ -219,13 +222,21 @@ namespace kpengine::render
                 if (provider.kind == Kind::Texture)
                 {
                     if (!provider.texture) Fail(pointer, "texture provider requires a description", "provider");
+                    if (provider.frame_extent_shift > 12 || (!provider.frame_extent && provider.frame_extent_shift))
+                        Fail(pointer, "invalid frame extent shift", "description");
                     const auto &desc = *provider.texture;
-                    const uint64_t width = provider.frame_extent ? environment_.width : desc.width;
-                    const uint64_t height = provider.frame_extent ? environment_.height : desc.height;
+                    const uint64_t width = provider.frame_extent ? ((environment_.width + (1u << provider.frame_extent_shift) - 1) >> provider.frame_extent_shift) : desc.width;
+                    const uint64_t height = provider.frame_extent ? ((environment_.height + (1u << provider.frame_extent_shift) - 1) >> provider.frame_extent_shift) : desc.height;
                     if (!width || !height || width > 16384 || height > 16384 || desc.sample_count != 1 ||
                         (desc.color_attachments.empty() && !desc.depth) || desc.color_attachments.size() > 8)
                         Fail(pointer, "unsupported texture extent, sample count or attachment count", "description");
-                    const uint64_t bound = width * height * 16 * (desc.color_attachments.size() + (desc.depth ? 1 : 0));
+                    uint64_t bytes_per_pixel = desc.depth ? 4 : 0;
+                    for (const auto &attachment : desc.color_attachments)
+                    {
+                        const auto bytes = data::GetTextureMipByteCount(1, 1, attachment.format);
+                        bytes_per_pixel += bytes ? bytes : 16;
+                    }
+                    const uint64_t bound = width * height * bytes_per_pixel;
                     if (bound > environment_.max_texture_bytes || texture_bytes_ > environment_.max_texture_bytes - bound)
                         Fail(pointer, "conservative texture budget exceeded", "capacity");
                     texture_bytes_ += bound;
@@ -254,7 +265,7 @@ namespace kpengine::render
                 uint64_t transient_key = 1;
                 for (const auto &[id, declaration] : document_.resources)
                 {
-                    PipelineImportProvider description; description.kind = declaration.kind; description.frame_extent = declaration.frame_extent;
+                    PipelineImportProvider description; description.kind = declaration.kind; description.frame_extent = declaration.frame_extent; description.frame_extent_shift = declaration.frame_extent_shift;
                     if (description.kind == Kind::Texture)
                     {
                         graphics::RenderTargetDesc desc; desc.width = declaration.width; desc.height = declaration.height; desc.sample_count = declaration.samples;
@@ -277,7 +288,7 @@ namespace kpengine::render
                 if (description.kind == Kind::Texture)
                 {
                     auto texture = imported ? graph_.ImportTexture(id) : graph_.CreateTexture(id, key);
-                    graph_.DescribeTexture(texture, *description.texture, description.frame_extent); handle = texture;
+                    graph_.DescribeTexture(texture, *description.texture, description.frame_extent, description.frame_extent_shift); handle = texture;
                     Json formats = Json::array();
                     for (const auto &color : description.texture->color_attachments)
                         formats.push_back({{"format", color.format}, {"load", color.load_op}, {"store", color.store_op}, {"clear", color.clear_color}});
@@ -289,9 +300,9 @@ namespace kpengine::render
                             {"sampled", attachment.shader_readable}, {"clear_depth", attachment.clear_depth}, {"clear_stencil", attachment.clear_stencil}};
                     }
                     resource_signature_[id] = {{"kind", description.kind}, {"formats", formats}, {"depth", depth},
-                        {"frame_extent", description.frame_extent}, {"samples", description.texture->sample_count},
-                        {"width", description.frame_extent ? environment_.width : description.texture->width},
-                        {"height", description.frame_extent ? environment_.height : description.texture->height}};
+                        {"frame_extent", description.frame_extent}, {"extent_shift", description.frame_extent_shift}, {"samples", description.texture->sample_count},
+                        {"width", description.frame_extent ? ((environment_.width + (1u << description.frame_extent_shift) - 1) >> description.frame_extent_shift) : description.texture->width},
+                        {"height", description.frame_extent ? ((environment_.height + (1u << description.frame_extent_shift) - 1) >> description.frame_extent_shift) : description.texture->height}};
                 }
                 else if (description.kind == Kind::Buffer)
                 {
@@ -650,7 +661,7 @@ namespace kpengine::render
                 texture = {{"width", desc.width}, {"height", desc.height}, {"samples", desc.sample_count}, {"colors", colors}, {"depth", depth}};
             }
             if (provider.buffer) buffer = {{"capacity", provider.buffer->capacity_bytes}, {"role", provider.buffer->role}, {"update", provider.buffer->update_mode}};
-            providers[name] = {{"kind", provider.kind}, {"texture", texture}, {"buffer", buffer}, {"frame_extent", provider.frame_extent}, {"writable", provider.writable}, {"name", provider.name}};
+            providers[name] = {{"kind", provider.kind}, {"texture", texture}, {"buffer", buffer}, {"frame_extent", provider.frame_extent}, {"extent_shift", provider.frame_extent_shift}, {"writable", provider.writable}, {"name", provider.name}};
         }
         return Json{{"providers", providers}, {"features", environment.features}, {"capabilities", environment.capabilities},
             {"width", environment.width}, {"height", environment.height}, {"max_texture_bytes", environment.max_texture_bytes}}.dump();

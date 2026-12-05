@@ -45,8 +45,8 @@ schedule while the coordinator owns scene preparation.
 
 ## Render-wide stage plans
 
-- [Real-time diffuse GI](realtime_gi/overview.md) — proposed Hi-Z, half-resolution
-  SSGI, temporal reuse, screen probes and independently refreshed world-space
+- [Real-time diffuse GI](realtime_gi/overview.md) — GI0 inputs and GI1 Hi-Z have
+  scoped evidence; proposed SSGI, temporal reuse, screen probes and world-space
   irradiance. [Architecture](realtime_gi/PLANS.md) and GI0–GI5 stage plans keep
   transport/cache policy separate from direct lighting and graph mechanics.
 

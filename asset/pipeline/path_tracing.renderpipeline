@@ -160,6 +160,12 @@
               }
             ]
           }
+        },
+        "hiz": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "hiz_inputs"
+          }
         }
       },
       "targets": {
@@ -252,6 +258,7 @@
   },
   "features": {
     "path_trace": true,
-    "gi_inputs": false
+    "gi_inputs": false,
+    "hiz_inputs": false
   }
 }

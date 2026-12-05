@@ -32,6 +32,10 @@
       "gi_irradiance": {
         "kind": "texture",
         "optional": true
+      },
+      "hiz": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "targets": {
@@ -152,6 +156,12 @@
               }
             ]
           }
+        },
+        "hiz": {
+          "source": "$inputs.hiz",
+          "when": {
+            "feature": "hiz_inputs"
+          }
         }
       },
       "outputs": {
@@ -260,6 +270,12 @@
                 "feature": "gi_inputs"
               }
             ]
+          }
+        },
+        "hiz": {
+          "source": "$inputs.hiz",
+          "when": {
+            "feature": "hiz_inputs"
           }
         }
       },

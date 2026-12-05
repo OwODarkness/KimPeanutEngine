@@ -1,8 +1,9 @@
 # Real-time GI documentation guide
 
 Read the [Render guide](../AGENTS.md), [architecture](PLANS.md), and the
-selected [stage plan](TODO.md) before implementation. GI0 has scoped implementation
-evidence; GI1–GI5 remain proposed. Documentation alone is not runtime evidence.
+selected [stage plan](TODO.md) before implementation. GI0/GI1 have scoped
+implementation evidence; GI2–GI5 remain proposed. Documentation alone is not
+runtime evidence.
 
 - Render owns diffuse-transport policy, budgets, probe/history state, logical
   resources, and pass declarations. Graphics owns GPU allocation, execution,

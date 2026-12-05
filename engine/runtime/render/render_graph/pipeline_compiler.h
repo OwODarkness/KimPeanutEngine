@@ -81,6 +81,7 @@ namespace kpengine::render
         bool frame_extent = false;
         std::string name;
         bool writable = true;
+        uint32_t frame_extent_shift = 0;
     };
 
     struct PipelineCompileEnvironment

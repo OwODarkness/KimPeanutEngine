@@ -233,6 +233,17 @@ void main()
         out_color = vec4(vec3(ao), 1.0);
         return;
     }
+    if (view >= 20u && view <= 22u)
+    {
+        ivec2 extent = textureSize(diagnostic_texture, 0);
+        ivec2 pixel = clamp(ivec2(source_uv * vec2(extent)), ivec2(0), extent - 1);
+        vec2 interval = texelFetch(diagnostic_texture, pixel, 0).rg;
+        bool valid = interval.x >= 0.0 && interval.y > 0.0 && interval.x <= interval.y;
+        float value = view == 22u ? (valid ? 1.0 : 0.0)
+            : valid ? (view == 20u ? interval.x : interval.y) / capture_constants.depth_params.x : 0.0;
+        out_color = vec4(vec3(clamp(value, 0.0, 1.0)), 1.0);
+        return;
+    }
     if (view >= 17u && view <= 19u)
     {
         vec4 sample_value = texture(diagnostic_texture, frag_texcoord);

@@ -75,5 +75,5 @@ KP_COMMAND(CaptureScreenshot,
     Registration(ProviderAttached), Requires(RenderCapture),
     Arguments(
         Arg(path, String, Optional),
-        Arg(view, Enum, Optional, Default("scene_color"), Values("scene_color", "linear_depth", "world_normal", "base_color", "material_params", "shadow_visibility", "spot_shadow_depth", "spot_shadow_visibility", "point_shadow_depth", "point_shadow_visibility", "selection_mask", "screen_space_ao_raw", "screen_space_ao_filtered", "motion_vectors", "fog_transmittance", "diffuse_source", "diffuse_irradiance", "gi_confidence", "host_output", "live2d")),
+        Arg(view, Enum, Optional, Default("scene_color"), Values("scene_color", "linear_depth", "world_normal", "base_color", "material_params", "shadow_visibility", "spot_shadow_depth", "spot_shadow_visibility", "point_shadow_depth", "point_shadow_visibility", "selection_mask", "screen_space_ao_raw", "screen_space_ao_filtered", "motion_vectors", "fog_transmittance", "diffuse_source", "diffuse_irradiance", "gi_confidence", "hiz_min", "hiz_max", "hiz_validity", "host_output", "live2d")),
         Arg(max_dimension, UnsignedInteger, Optional)))

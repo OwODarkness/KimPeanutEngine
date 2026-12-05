@@ -128,6 +128,7 @@ namespace kpengine::render
             add(resource.id); add(resource.name); add(resource.imported ? "imported" : "produced");
             add(std::to_string(static_cast<unsigned>(resource.lifetime)));
             add(resource.frame_extent ? "frame_extent" : "fixed_extent");
+            add(std::to_string(resource.frame_extent_shift));
             if (resource.producer_token) add(std::to_string(*resource.producer_token));
             if (resource.texture)
             {

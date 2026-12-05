@@ -46,6 +46,7 @@ namespace kpengine::render
         DefaultWhiteTexture,
         DefaultFlatNormalTexture,
         GiComposeProgram,
+        HierarchicalDepthProgram,
         Count,
     };
 

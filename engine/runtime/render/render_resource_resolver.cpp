@@ -120,7 +120,7 @@ namespace kpengine::render
         // The same LDR asset can be sampled as sRGB (base color) and linear
         // (normal/metallic/roughness/occlusion), while HDR assets retain their
         // imported RGBA16F format. Each resolved format needs its own GPU image.
-        TextureFormat format = data.format == TextureFormat::TEXTURE_FORMAT_RGBA16F
+        TextureFormat format = (data.format == TextureFormat::TEXTURE_FORMAT_RGBA16F || data.format == TextureFormat::TEXTURE_FORMAT_RG32F)
                                    ? data.format
                                    : color_space == MaterialTextureColorSpace::Linear
                                          ? TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM

@@ -312,6 +312,7 @@ namespace kpengine::render
             std::optional<graphics::RenderTargetDesc> texture;
             std::optional<graphics::BufferDesc> buffer;
             bool frame_extent = false;
+            uint32_t frame_extent_shift = 0;
         };
 
         struct Pass
@@ -425,7 +426,7 @@ namespace kpengine::render
         GraphBufferHandle ImportBuffer(std::string name);
         GraphAccelerationStructureHandle ImportAccelerationStructure(std::string name);
         bool DescribeTexture(GraphTextureHandle texture, graphics::RenderTargetDesc description,
-                             bool frame_extent = false);
+                             bool frame_extent = false, uint32_t frame_extent_shift = 0);
         bool DescribeBuffer(GraphBufferHandle buffer, graphics::BufferDesc description);
 
         // Re-stamps the handle with the resource's current version, which is the
@@ -500,6 +501,7 @@ namespace kpengine::render
             uint32_t latest_version = 0;
             std::optional<graphics::RenderTargetDesc> description;
             bool frame_extent = false;
+            uint32_t frame_extent_shift = 0;
         };
 
         struct BufferRecord

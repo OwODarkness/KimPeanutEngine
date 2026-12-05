@@ -144,6 +144,12 @@
               }
             ]
           }
+        },
+        "hiz": {
+          "source": "$imports.gbuffer",
+          "when": {
+            "feature": "hiz_inputs"
+          }
         }
       },
       "targets": {
@@ -234,6 +240,7 @@
     "ray_query_shadow": false,
     "taa": false,
     "ssao": false,
-    "height_fog": false
+    "height_fog": false,
+    "hiz_inputs": false
   }
 }

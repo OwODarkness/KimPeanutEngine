@@ -1,4 +1,5 @@
 #include "deferred_renderer.h"
+#include "gi/hierarchical_depth.h"
 #include "render_profile_legacy.h"
 #include "render_graph/pipeline_composition.h"
 
@@ -131,6 +132,7 @@ namespace kpengine::render
             temporal_aa_pass_.Cleanup(*backend_);
             height_fog_pass_.Cleanup(*backend_);
             gi_compose_pass_.Cleanup(*backend_);
+            hierarchical_depth_pass_.Cleanup(*backend_);
             capture_view_pass_.Cleanup(*backend_);
             fullscreen_pass_resources_.Cleanup(*backend_);
             shadow_pass_.Cleanup(*backend_);
@@ -1226,7 +1228,11 @@ namespace kpengine::render
             for (const auto &resource : graph.Resources()) if (resource.name == transient.name && resource.texture)
             {
                 auto description = *resource.texture;
-                if (resource.frame_extent) { description.width = extent.width; description.height = extent.height; }
+                if (resource.frame_extent)
+                {
+                    description.width = HierarchicalDepth::Dimension(extent.width, resource.frame_extent_shift);
+                    description.height = HierarchicalDepth::Dimension(extent.height, resource.frame_extent_shift);
+                }
                 return description;
             }
         return {};
@@ -1248,6 +1254,8 @@ namespace kpengine::render
             {FixedRenderPassId::DeferredLighting, [this](const auto &) { return RecordLightingWithShadows(); }},
             {FixedRenderPassId::GiLighting, [this](const auto &) { return RecordLightingWithShadows(true); }},
             {FixedRenderPassId::GiIrradiance, [this](const auto &) { return RecordGiPass(true); }},
+            {FixedRenderPassId::HierarchicalDepthInitialize, [this](const auto &) { return RecordHierarchicalDepthPass(true); }},
+            {FixedRenderPassId::HierarchicalDepthReduce, [this](const auto &) { return RecordHierarchicalDepthPass(false); }},
             {FixedRenderPassId::GiCompose, [this](const auto &) { return RecordGiPass(false); }},
             {FixedRenderPassId::HeightFog, [this](const auto &) { return RecordHeightFogPass(); }},
             {FixedRenderPassId::TemporalAaResolve, [this](const auto &) { return RecordTemporalAaResolvePass(); }},
@@ -1289,10 +1297,24 @@ namespace kpengine::render
 
     const CompiledRenderFramePlan *DeferredRenderer::GetCompiledFramePlan(RenderFrameConditions conditions)
     {
+        const auto *target = frame_targets_.GetTarget(RenderTargetName::SceneColor);
+        const graphics::Extent2D extent{target ? target->GetWidth() : 1, target ? target->GetHeight() : 1};
+        if (compiled_frame_extent_.width != extent.width || compiled_frame_extent_.height != extent.height)
+        {
+            for (auto &cached : frame_plans_) cached.reset();
+            active_frame_plan_ = nullptr;
+            presentation_plan_ = nullptr;
+            compiled_frame_extent_ = extent;
+        }
         auto &plan = frame_plans_[RenderFrameVariantIndex(conditions)];
         if (!plan)
         {
             auto environment = CreateRenderFrameEnvironment(conditions);
+            environment.width = extent.width; environment.height = extent.height;
+            const uint32_t depth_levels = HierarchicalDepth::LevelCount(extent.width, extent.height);
+            environment.capabilities["hiz_rg32f"] = backend_->GetCapabilities().rg32f_render_targets && depth_levels != 0;
+            for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
+                environment.features["hiz_level_" + std::to_string(level)] = level < depth_levels;
             environment.renderer_context_id = renderer_context_id_;
             environment.selected_root = pipeline_artifact_->document->source;
             environment.selection_provenance = pipeline_artifact_->overlay_source.empty()
@@ -1516,6 +1538,19 @@ namespace kpengine::render
         return result.succeeded;
     }
 
+    bool DeferredRenderer::RecordHierarchicalDepthPass(bool initialize)
+    {
+        if (!active_frame_context_ || !active_pass_context_ || !active_instance_ || !backend_ || !prepared_assets_) return false;
+        const auto *source = active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(active_instance_->inputs.at("source")));
+        const auto *output = active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(active_instance_->outputs.at("interval")), RenderGraphAccess::Write);
+        if (!source || !output || !fullscreen_pass_resources_.Initialize(*backend_) ||
+            !hierarchical_depth_pass_.PrepareResources(*backend_, *prepared_assets_)) return false;
+        const bool recorded = hierarchical_depth_pass_.Record(*active_frame_context_, scene_camera_, *source, *output,
+            fullscreen_pass_resources_, active_pass_context_->GetRecorder(), initialize);
+        if (recorded) AddProfileDraws(1, 1);
+        return recorded;
+    }
+
     bool DeferredRenderer::RecordGiPass(bool write_constant)
     {
         if (!active_frame_context_ || !active_pass_context_ || !active_instance_ || !backend_ || !prepared_assets_) return false;
@@ -1689,10 +1724,16 @@ namespace kpengine::render
 
         const bool gi_source = view == CaptureView::DiffuseSourceRadiance;
         const bool gi_estimate = view == CaptureView::DiffuseIrradiance || view == CaptureView::GiConfidence;
+        const bool hiz_view = view == CaptureView::HiZMinimum || view == CaptureView::HiZMaximum || view == CaptureView::HiZValidity;
+        const auto hiz_input = active_instance_->inputs.find("hiz");
+        const RenderTarget *const hiz = hiz_view && hiz_input != active_instance_->inputs.end()
+            ? active_pass_context_->ResolveTexture(std::get<GraphTextureHandle>(hiz_input->second)) : nullptr;
+        if (hiz_view && (!hiz || hiz->GetDescription().color_attachments.size() != 1 ||
+            hiz->GetDescription().color_attachments[0].format != TextureFormat::TEXTURE_FORMAT_RG32F)) return false;
         const RenderTarget *const gi_diagnostic = gi_source ? ResolveFrameTexture(RenderFrameResourceRole::GiLighting)
             : gi_estimate ? ResolveFrameTexture(RenderFrameResourceRole::GiIrradiance) : nullptr;
         if ((gi_source || gi_estimate) && !gi_diagnostic) return false;
-        const RenderTarget *const diagnostic = gi_diagnostic ? gi_diagnostic : view == CaptureView::FogTransmittance && frame_mode_.height_fog
+        const RenderTarget *const diagnostic = hiz ? hiz : gi_diagnostic ? gi_diagnostic : view == CaptureView::FogTransmittance && frame_mode_.height_fog
             ? ResolveFrameTexture(RenderFrameResourceRole::SceneHdr) : screen_space_ao;
         const CaptureViewFrameInputs inputs{
             *output, *gbuffer, *directional, *spot, *point,
@@ -1703,7 +1744,7 @@ namespace kpengine::render
             fullscreen_pass_resources_.LinearSampler(), shadow_pass_.DirectionalSampler(),
             shadow_pass_.SpotSampler(), shadow_pass_.PointSampler(),
             diagnostic ? diagnostic->GetColorAttachmentTexture(gi_source ? 1 : 0) : gbuffer->GetColorAttachmentTexture(2),
-            diagnostic != nullptr};
+            diagnostic != nullptr, hiz ? hierarchical_depth_pass_.Sampler() : graphics::SamplerHandle{}};
         const bool recorded = capture_view_pass_.Record(
             *active_frame_context_, scene_camera_, view, inputs, fullscreen_pass_resources_,
             active_pass_context_->GetRecorder());

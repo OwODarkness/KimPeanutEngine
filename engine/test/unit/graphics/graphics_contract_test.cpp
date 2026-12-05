@@ -72,6 +72,23 @@ TEST(HandleSystem, RejectsForgedAndStaleHandles)
     EXPECT_FALSE(handles.Destroy(forged));
 }
 
+TEST(GraphicsFormats, Rg32fPreservesPrecisionFootprintAndTargetCompatibility)
+{
+    using namespace kpengine::graphics;
+    constexpr auto format = TextureFormat::TEXTURE_FORMAT_RG32F;
+    EXPECT_EQ(ConvertToVulkanTextureFormat(format), VK_FORMAT_R32G32_SFLOAT);
+    EXPECT_EQ(ConvertFromVulkanTextureFormat(VK_FORMAT_R32G32_SFLOAT), format);
+    EXPECT_EQ(kpengine::data::GetTextureMipByteCount(13, 7, format), 13u * 7u * 8u);
+    RenderTargetDesc target; target.width = 13; target.height = 7;
+    target.color_attachments.push_back({format});
+    EXPECT_TRUE(ValidateRenderTargetDesc(target));
+    PipelineDesc pipeline; pipeline.color_attachment_formats = {format};
+    pipeline.depth_attachment_format = TextureFormat::TEXTURE_FORMAT_UNKNOW;
+    EXPECT_TRUE(ValidateRenderTargetPipelineCompatibility(target, pipeline));
+    pipeline.color_attachment_formats = {TextureFormat::TEXTURE_FORMAT_RGBA16F};
+    EXPECT_FALSE(ValidateRenderTargetPipelineCompatibility(target, pipeline));
+}
+
 TEST(GraphicsCapabilities, DefaultsToThePortableBoundResourcePath)
 {
     const kpengine::graphics::GraphicsCapabilities capabilities{};

@@ -543,6 +543,10 @@ namespace kpengine::graphics
             return (format_properties.optimalTilingFeatures &
                     VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
         };
+        VkFormatProperties hiz_format{};
+        vkGetPhysicalDeviceFormatProperties(device_->GetPhysicalDevice(), VK_FORMAT_R32G32_SFLOAT, &hiz_format);
+        constexpr auto hiz_required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        capabilities_.rg32f_render_targets = (hiz_format.optimalTilingFeatures & hiz_required) == hiz_required;
         capabilities_.bc4_unorm_textures =
             supports_sampled_format(VK_FORMAT_BC4_UNORM_BLOCK);
         capabilities_.bc5_unorm_textures =

@@ -1,13 +1,13 @@
 # Real-time GI roadmap
 
-**Status: GI0 implemented and scoped correctness/performance verified; GI1 next.**
+**Status: GI0/GI1 implemented with scoped validation; GI2 next.**
 Parent: [Render roadmap](../TODO.md). Design: [PLANS](PLANS.md).
 Spec: [execution contract](../../../.spec/specs/render-realtime-gi.md).
 
 | Stage | Status | Exit evidence required |
 | --- | --- | --- |
 | [GI0](.plan/GI0.md) | Implemented; scoped checks passed | Diffuse/emissive inputs, exact zero-confidence parity on both APIs, activation/rollback and three optimized 300-GPU-frame pairs; [evidence](../../../.spec/journal/2026-12-05-render-gi0.md) |
-| [GI1](.plan/GI1.md) | Proposed | RG32F backend/format contract, conservative hierarchy, odd sizes and cross-API depth parity |
+| [GI1](.plan/GI1.md) | Implemented; scoped checks passed | RG32F hierarchy, odd/orthographic/sky cross-API parity, resize and static 1080p p95 0.095232 ms; [evidence](../../../.spec/journal/2026-12-05-render-gi1.md) |
 | [GI2](.plan/GI2.md) | Proposed | Visible one-bounce color bleed, bounded trace work, correct hit/miss classification and bilateral edges |
 | [GI3](.plan/GI3.md) | Proposed | Submitted-only history, motion/disocclusion/lighting rejection, stable images and measured GI3 budgets |
 | [GI4](.plan/GI4.md) | Proposed | Directional screen probes, edge fallback, quality/cost comparison against GI3 |
@@ -23,7 +23,8 @@ for parallel agents or concurrent builds.
 - [x] Record the proposed seven-stage sequence, source-backed adaptation,
   concrete designs through GI5, and validation policy (2026-12-05).
 - [x] Implement GI0 and freeze controlled GI-off/reference inputs (2026-12-05).
-- [ ] Implement GI1 conservative Hi-Z; do not enable an unimplemented GI estimator.
+- [x] Implement GI1 conservative Hi-Z with PT off (2026-12-05); no GI estimator enabled.
+- [ ] Implement GI2 half-resolution SSGI and validate hit/miss/thickness behavior.
 - [ ] Close each selected stage's affected RenderGraph/resource/activation gates
   before relying on it. RG6's open moving-workload/normal-close gates and RG7/RG8
   remain tracked in the [graph roadmap](../render_graph/TODO.md); this program

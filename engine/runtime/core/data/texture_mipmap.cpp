@@ -24,6 +24,7 @@ namespace kpengine::data
             case TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM:
             case TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB:
                 return 4;
+            case TextureFormat::TEXTURE_FORMAT_RG32F:
             case TextureFormat::TEXTURE_FORMAT_RGBA16F:
                 return 8;
             default:

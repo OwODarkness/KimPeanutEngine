@@ -76,6 +76,7 @@ namespace kpengine::render
         RenderGraphResourceLifetime lifetime = RenderGraphResourceLifetime::Imported;
         bool imported = false;
         bool frame_extent = false;
+        uint32_t frame_extent_shift = 0;
         std::optional<uint32_t> producer_token;
         std::optional<std::size_t> first_use;
         std::optional<std::size_t> last_use;

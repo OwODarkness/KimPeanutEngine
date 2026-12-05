@@ -96,6 +96,10 @@ namespace kpengine::graphics
         GLint color_attachments = 0, draw_buffers = 0;
         glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &color_attachments);
         glGetIntegerv(GL_MAX_DRAW_BUFFERS, &draw_buffers);
+        GLint hiz_supported = 0, hiz_renderable = 0;
+        glGetInternalformativ(GL_TEXTURE_2D, GL_RG32F, GL_INTERNALFORMAT_SUPPORTED, 1, &hiz_supported);
+        glGetInternalformativ(GL_TEXTURE_2D, GL_RG32F, GL_FRAMEBUFFER_RENDERABLE, 1, &hiz_renderable);
+        capabilities_.rg32f_render_targets = hiz_supported != 0 && hiz_renderable != GL_NONE;
         capabilities_.max_color_attachments = static_cast<uint32_t>(std::max(0, std::min(color_attachments, draw_buffers)));
         capabilities_.max_readonly_storage_buffer_bytes = static_cast<uint64_t>(storage_limit);
         capabilities_.storage_buffer_offset_alignment = static_cast<uint64_t>(storage_alignment);
@@ -675,6 +679,8 @@ namespace kpengine::graphics
         {
             return {};
         }
+        for (const auto &attachment : desc.color_attachments)
+            if (!capabilities_.SupportsTextureFormat(attachment.format)) return {};
         const RenderTargetHandle handle = render_target_handles_.Create();
         if (handle.id == render_targets_.size())
         {

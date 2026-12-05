@@ -37,7 +37,9 @@ details and stage checklists belong in the linked submodule documents.
 - [x] **GI0 implemented (2026-12-05):** diffuse/emissive inputs, diagnostic
   composition, exact zero-confidence parity, controls and optimized attribution.
   → [evidence](../../.spec/journal/2026-12-05-render-gi0.md)
-- [ ] **GI1–GI5 proposed:** continue with conservative Hi-Z;
+- [x] **GI1 implemented (2026-12-05):** conservative RG32F Hi-Z, cross-API
+  parity and static 1080p GPU budget. → [evidence](../../.spec/journal/2026-12-05-render-gi1.md)
+- [ ] **GI2–GI5 proposed:** continue with half-resolution SSGI;
   accept each stage using the [GI roadmap](realtime_gi/TODO.md). This program
   reuses graph contracts and does not close RG7/RG8 or start Shader Sandbox.
 

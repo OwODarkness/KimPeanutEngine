@@ -221,11 +221,16 @@ namespace kpengine::render
     }
 
     bool RenderGraphBuilder::DescribeTexture(GraphTextureHandle texture,
-                                              graphics::RenderTargetDesc description, bool frame_extent)
+                                              graphics::RenderTargetDesc description, bool frame_extent, uint32_t frame_extent_shift)
     {
         if (!IsValidTexture(texture))
         {
             RecordDeclarationError("Texture description references a foreign or stale handle.");
+            return false;
+        }
+        if (frame_extent_shift > 12 || (!frame_extent && frame_extent_shift))
+        {
+            RecordDeclarationError("Invalid frame extent shift.");
             return false;
         }
         if (frame_extent) description.width = description.height = 1;
@@ -238,6 +243,7 @@ namespace kpengine::render
         auto &resource = textures_[texture.resource];
         resource.description = std::move(description);
         resource.frame_extent = frame_extent;
+        resource.frame_extent_shift = frame_extent_shift;
         return true;
     }
 
@@ -1334,7 +1340,7 @@ namespace kpengine::render
         for (uint32_t index = 0; index < textures_.size(); ++index)
             if (used(0, index)) resources.push_back({GraphTextureHandle{graph_id_, index, 0},
                 textures_[index].name, textures_[index].lifetime, textures_[index].description,
-                std::nullopt, textures_[index].frame_extent});
+                std::nullopt, textures_[index].frame_extent, textures_[index].frame_extent_shift});
         for (uint32_t index = 0; index < buffers_.size(); ++index)
             if (used(1, index)) resources.push_back({GraphBufferHandle{graph_id_, index, 0},
                 buffers_[index].name, buffers_[index].lifetime, std::nullopt, buffers_[index].description});
@@ -1381,7 +1387,7 @@ namespace kpengine::render
                     resource.imported = value.imported;
                     if (value.producer) resource.producer_token = value.producer->index + 1;
                     if constexpr (requires { record.frame_extent; })
-                    { resource.texture = record.description; resource.frame_extent = record.frame_extent; }
+                    { resource.texture = record.description; resource.frame_extent = record.frame_extent; resource.frame_extent_shift = record.frame_extent_shift; }
                     else if constexpr (requires { record.description; }) resource.buffer = record.description;
                     for (const auto &interval : lifetimes)
                         if (interval.handle.index() == kind && resource_index(interval.handle) == index &&

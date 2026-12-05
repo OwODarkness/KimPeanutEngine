@@ -42,6 +42,9 @@ namespace kpengine::render
         DiffuseSourceRadiance,
         DiffuseIrradiance,
         GiConfidence,
+        HiZMinimum,
+        HiZMaximum,
+        HiZValidity,
     };
 
     // True only for the views the deferred renderer produces in its own
@@ -73,6 +76,9 @@ namespace kpengine::render
         case CaptureView::DiffuseSourceRadiance:
         case CaptureView::DiffuseIrradiance:
         case CaptureView::GiConfidence:
+        case CaptureView::HiZMinimum:
+        case CaptureView::HiZMaximum:
+        case CaptureView::HiZValidity:
             return true;
         case CaptureView::SceneColor:
         case CaptureView::HostOutput:
