@@ -59,6 +59,9 @@ namespace kpengine::render
                 {BuiltInRenderAsset::WorldGiQueryProgram, "shader/world_gi_query.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::WorldGiGatherProgram, "shader/world_gi_gather.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::WorldGiMaskedProgram, "shader/world_gi_masked.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::AreaShadowTraceProgram, "shader/area_shadow_trace.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::AreaShadowResolveProgram, "shader/area_shadow_resolve.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::DeferredGiAreaShadowProgram, "shader/deferred_gi_area_shadow.shader", asset::AssetType::KPAT_ShaderProgram},
             }};
 
         static_assert([] {

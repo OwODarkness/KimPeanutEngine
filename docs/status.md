@@ -27,7 +27,10 @@
   independent PT-off Vulkan world probes with directional irradiance/distance
   atlases, unknown-screen transport fill, fixed-camera off-screen bounce,
   camera retention, OpenGL screen fallback and isolated rollback evidence.
-  Sponza-259 admits the full light list. GI4/GI5 acceptance, full motion/response and
+  Sponza-259 admits the full light list. Current optimization adds bounded shared
+  ray loops and independent half-resolution area visibility reconstruction;
+  [checks and remaining acceptance](../.spec/journal/2026-12-05-render-rtgi-optimization.md).
+  GI4/GI5 acceptance, full motion/response and
   physical thin-wall/reference quality remain open. SDF/multi-bounce are deferred. →
   [overview](render/realtime_gi/overview.md),
   [roadmap](render/realtime_gi/TODO.md),

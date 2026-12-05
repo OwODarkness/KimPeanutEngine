@@ -49,6 +49,7 @@ deprecated/
 /asset/*
 !/asset/pipeline/
 /asset/pipeline/**
+!/asset/pipeline/features/lighting/gi_source.renderpipeline
 !/asset/pipeline/gi3.renderpipeline
 !/asset/pipeline/raster/gi3.renderpipeline
 !/asset/pipeline/features/realtime_gi/ssgi_temporal.renderpipeline
@@ -75,6 +76,10 @@ deprecated/
 !/asset/shader/ray_tracing_path_tracer.rchit
 !/asset/shader/deferred_lighting.shader
 !/asset/shader/deferred_lighting.frag
+!/asset/shader/deferred_gi_area_shadow.shader
+!/asset/shader/area_shadow.frag
+!/asset/shader/area_shadow_trace.shader
+!/asset/shader/area_shadow_resolve.shader
 !/asset/shader/temporal_irradiance.frag
 !/asset/shader/temporal_irradiance.shader
 !/asset/shader/screen_space_gi.frag

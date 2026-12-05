@@ -54,6 +54,9 @@
       },
       "world_lights": {
         "kind": "buffer"
+      },
+      "area_history": {
+        "kind": "texture"
       }
     },
     "targets": {
@@ -91,6 +94,12 @@
         "kind": "texture"
       },
       "world_query": {
+        "kind": "texture"
+      },
+      "area_raw": {
+        "kind": "texture"
+      },
+      "area_output": {
         "kind": "texture"
       }
     },
@@ -133,6 +142,14 @@
       },
       "world_rays": {
         "kind": "texture"
+      },
+      "area_raw": {
+        "kind": "texture",
+        "optional": true
+      },
+      "area_visibility": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "parameters": {
@@ -189,15 +206,18 @@
         "default": 0.9,
         "minimum": 0,
         "maximum": 0.9
+      },
+      "area_shadow_reconstruction": {
+        "type": "boolean",
+        "default": true
+      },
+      "area_shadow_reference": {
+        "type": "boolean",
+        "default": false
       }
     }
   },
   "resources": {
-    "unused_source_hdr": {
-      "kind": "texture",
-      "format": "rgba16f",
-      "extent": "frame"
-    },
     "raw": {
       "kind": "texture",
       "formats": [
@@ -222,17 +242,20 @@
   },
   "components": {
     "source": {
-      "asset": "../lighting/lighting.renderpipeline",
+      "asset": "../lighting/gi_source.renderpipeline",
       "inputs": {
         "gbuffer": "$inputs.gbuffer",
         "directional": "$inputs.directional",
         "spot": "$inputs.spot",
         "point": "$inputs.point",
         "ao": "$inputs.ao",
-        "tlas": "$inputs.tlas"
-      },
-      "targets": {
-        "hdr": "$resources.unused_source_hdr"
+        "tlas": "$inputs.tlas",
+        "area_shadow": {
+          "source": "area_resolve.history",
+          "when": {
+            "feature": "area_shadow"
+          }
+        }
       },
       "parameters": {
         "clustered_lighting": {
@@ -242,6 +265,53 @@
     }
   },
   "passes": [
+    {
+      "id": "area_trace",
+      "type": "render.area_shadow_trace",
+      "type_version": 1,
+      "when": {
+        "feature": "area_shadow"
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "depth": "$inputs.depth0",
+        "tlas": "$inputs.tlas"
+      },
+      "outputs": {
+        "raw": {
+          "resource": "$targets.area_raw",
+          "load": "native"
+        }
+      },
+      "parameters": {
+        "enabled": {
+          "parameter": "area_shadow_reconstruction"
+        },
+        "reference": {
+          "parameter": "area_shadow_reference"
+        }
+      }
+    },
+    {
+      "id": "area_resolve",
+      "type": "render.area_shadow_resolve",
+      "type_version": 1,
+      "when": {
+        "feature": "area_shadow"
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "depth": "$inputs.depth0",
+        "raw": "area_trace.raw",
+        "previous": "$inputs.area_history"
+      },
+      "outputs": {
+        "history": {
+          "resource": "$targets.area_output",
+          "load": "native"
+        }
+      }
+    },
     {
       "id": "world_trace",
       "type": "render.world_trace",
@@ -730,6 +800,18 @@
       "source": "world_trace.rays",
       "when": {
         "feature": "world_updates"
+      }
+    },
+    "area_raw": {
+      "source": "area_trace.raw",
+      "when": {
+        "feature": "area_shadow"
+      }
+    },
+    "area_visibility": {
+      "source": "area_resolve.history",
+      "when": {
+        "feature": "area_shadow"
       }
     }
   }

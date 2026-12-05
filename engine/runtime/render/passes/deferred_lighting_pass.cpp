@@ -23,10 +23,11 @@ namespace kpengine::render
     {
         std::shared_ptr<const asset::ShaderProgramResource> GetDeferredLightingProgram(
             const PreparedRenderAssetCatalog &assets,
-            asset::ShaderProgramVariant variant, bool gi_ray_query = false)
+            asset::ShaderProgramVariant variant, bool gi_ray_query = false, bool area_shadow = false)
         {
             const auto program = assets.Get<asset::ShaderProgramResource>(
-                assets.GetBuiltIn(gi_ray_query ? BuiltInRenderAsset::DeferredGiRayQueryProgram : BuiltInRenderAsset::DeferredLightingProgram));
+                assets.GetBuiltIn(area_shadow ? BuiltInRenderAsset::DeferredGiAreaShadowProgram :
+                    gi_ray_query ? BuiltInRenderAsset::DeferredGiRayQueryProgram : BuiltInRenderAsset::DeferredLightingProgram));
             if (!program)
                 return nullptr;
             for (const ShaderStage stage : {ShaderStage::SHADER_STAGE_VERTEX,
@@ -44,9 +45,9 @@ namespace kpengine::render
                                     const PreparedRenderAssetCatalog &assets,
                                     asset::ShaderProgramVariant variant,
                                     graphics::PipelineHandle &pipeline,
-                                    bool ray_query, bool gi_inputs = false)
+                                    bool ray_query, bool gi_inputs = false, bool area_shadow = false)
         {
-            const auto program = GetDeferredLightingProgram(assets, variant, gi_inputs && ray_query);
+            const auto program = GetDeferredLightingProgram(assets, variant, gi_inputs && ray_query, area_shadow);
             if (!program)
                 return false;
             const auto vertex = assets.Get<asset::ShaderResource>(program->GetData(
@@ -104,6 +105,10 @@ namespace kpengine::render
             }};
             desc.descriptor_binding_descs[0].push_back({16, 1,
                 graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
+            if (area_shadow)
+                for (uint32_t binding = 17; binding <= 19; ++binding)
+                    desc.descriptor_binding_descs[0].push_back({binding, 1,
+                        graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
             if (ray_query)
             {
                 desc.descriptor_binding_descs[0].push_back({
@@ -131,16 +136,18 @@ namespace kpengine::render
                                       ray_query_pipeline_, true);
     }
 
-    bool DeferredLightingPass::PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool ray_query)
+    bool DeferredLightingPass::PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool ray_query, bool area_shadow)
     {
-        auto &pipeline = ray_query ? gi_ray_query_pipeline_ : gi_pipeline_;
+        auto &pipeline = area_shadow ? gi_area_shadow_pipeline_ : ray_query ? gi_ray_query_pipeline_ : gi_pipeline_;
         return pipeline.IsValid() || CreateLightingPipeline(backend, assets,
             ray_query ? asset::ShaderProgramVariant::RayQuery : asset::ShaderProgramVariant::DiffuseInputs,
-            pipeline, ray_query, true);
+            pipeline, ray_query, true, area_shadow);
     }
 
     void DeferredLightingPass::Cleanup(graphics::RenderBackend &backend)
     {
+        if (gi_area_shadow_pipeline_.IsValid()) backend.DestroyPipelineResource(gi_area_shadow_pipeline_);
+        gi_area_shadow_pipeline_ = {};
         if (pipeline_.IsValid())
             backend.DestroyPipelineResource(pipeline_);
         if (ray_query_pipeline_.IsValid())
@@ -270,13 +277,16 @@ namespace kpengine::render
         for (const auto &light : inputs.lights)
             if (light.enabled && light.type == static_cast<uint32_t>(LightGpuType::Point) && light.direction_inner_cone.w_ > .5f) ++result.area_lights;
         result.area_shadow_samples = ray_query_shadows && result.area_lights ? 64 : 0;
+        const bool reconstructed = inputs.area_shadow && inputs.gi_inputs && ray_query_shadows;
+        if (reconstructed && !inputs.area_shadow->IsValid()) return result;
+        result.area_shadow_reconstructed = reconstructed ? 1 : 0;
         if (ray_query_shadows != ray_query_shadow_path_active_)
         {
             KP_LOG("RenderLog", LOG_LEVEL_INFO, "Deferred lighting shadow path: %s",
                    ray_query_shadows ? "ray_query" : "shadow_map_fallback");
             ray_query_shadow_path_active_ = ray_query_shadows;
         }
-        const graphics::PipelineHandle pipeline = inputs.gi_inputs ? (ray_query_shadows ? gi_ray_query_pipeline_ : gi_pipeline_) :
+        const graphics::PipelineHandle pipeline = inputs.gi_inputs ? (reconstructed ? gi_area_shadow_pipeline_ : ray_query_shadows ? gi_ray_query_pipeline_ : gi_pipeline_) :
             (ray_query_shadows ? ray_query_pipeline_ : pipeline_);
         if (!pipeline.IsValid() ||
             !fullscreen_resources.Mesh().IsValid() ||
@@ -406,6 +416,15 @@ namespace kpengine::render
         if (ray_query_shadows)
             resource_bindings.emplace_back(graphics::AccelerationStructureBinding{
                 0, 14, inputs.scene_tlas});
+        if (reconstructed)
+        {
+            resource_bindings.emplace_back(graphics::SampledTextureBinding{0, 17,
+                inputs.area_shadow->GetColorAttachmentTexture(0), fullscreen_resources.LinearSampler()});
+            resource_bindings.emplace_back(graphics::SampledTextureBinding{0, 18,
+                inputs.area_shadow->GetColorAttachmentTexture(1), fullscreen_resources.LinearSampler()});
+            resource_bindings.emplace_back(graphics::SampledTextureBinding{0, 19,
+                inputs.gbuffer.GetColorAttachmentTexture(5), fullscreen_resources.LinearSampler()});
+        }
         const graphics::DescriptorSetHandle bindings =
             frame_context.AllocateResourceBindingSet(
                 pipeline, {0, std::move(resource_bindings)});

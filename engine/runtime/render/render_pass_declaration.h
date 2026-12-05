@@ -64,6 +64,9 @@ namespace kpengine::render
         WorldDepth,
         WorldMetadata,
         WorldLights,
+        AreaShadowRaw,
+        AreaShadowHistoryRead,
+        AreaShadowHistoryWrite,
         Count,
     };
 
@@ -130,6 +133,8 @@ namespace kpengine::render
         WorldIrradiance,
         WorldDistance,
         WorldQuery,
+        AreaShadowTrace,
+        AreaShadowResolve,
 
         Count,
     };
@@ -149,6 +154,7 @@ namespace kpengine::render
         bool temporal_aa = true;
         bool height_fog = false;
         bool world_irradiance_ready = true;
+        bool area_shadow_ready = false;
 
         friend bool operator==(const RenderFrameConditions &,
                                const RenderFrameConditions &) = default;
@@ -161,6 +167,7 @@ namespace kpengine::render
         &RenderFrameConditions::screen_space_ao, &RenderFrameConditions::screen_space_ao_diagnostic,
         &RenderFrameConditions::temporal_aa, &RenderFrameConditions::height_fog,
         &RenderFrameConditions::world_irradiance_ready,
+        &RenderFrameConditions::area_shadow_ready,
     };
     inline constexpr std::size_t kRenderFrameVariantCount =
         std::size_t{1} << kRenderFrameConditionFields.size();

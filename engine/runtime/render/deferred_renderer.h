@@ -33,6 +33,7 @@
 #include "render/passes/screen_space_gi_pass.h"
 #include "render/passes/screen_probe_gather_pass.h"
 #include "render/passes/world_irradiance_pass.h"
+#include "render/passes/area_shadow_pass.h"
 #include "render/passes/temporal_irradiance_pass.h"
 #include "render/passes/capture_view_pass.h"
 #include "render/passes/path_tracing_pass.h"
@@ -161,6 +162,7 @@ namespace kpengine::render
         bool RecordScreenSpaceGiTrace();
         bool RecordScreenProbe(ScreenProbeStage);
         bool RecordWorldGi(WorldGiStage);
+        bool RecordAreaShadow(bool trace);
         bool RecordTemporalIrradiance();
         bool RecordScreenSpaceGiFilter(bool resolve);
         bool RecordHierarchicalDepthPass(bool initialize);
@@ -227,6 +229,7 @@ namespace kpengine::render
         ScreenSpaceGiPass screen_space_gi_pass_;
         ScreenProbeGatherPass screen_probe_gather_pass_;
         WorldIrradiancePass world_irradiance_pass_;
+        AreaShadowPass area_shadow_pass_;
         TemporalIrradiancePass temporal_irradiance_pass_;
         graphics::Extent2D compiled_frame_extent_{};
         HeightFogSettings height_fog_settings_;

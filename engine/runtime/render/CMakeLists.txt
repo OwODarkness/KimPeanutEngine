@@ -15,6 +15,7 @@ passes/screen_space_gi_pass.cpp
 passes/temporal_irradiance_pass.cpp
 gi/world_irradiance_cache.cpp
 passes/world_irradiance_pass.cpp
+passes/area_shadow_pass.cpp
 gi/temporal_irradiance.cpp
 gi/screen_probe_gather.cpp
 passes/screen_probe_gather_pass.cpp

@@ -1,0 +1,155 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "gi_source",
+  "interface": {
+    "inputs": {
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      },
+      "ao": {
+        "kind": "texture"
+      },
+      "tlas": {
+        "kind": "acceleration_structure"
+      },
+      "area_shadow": {
+        "kind": "texture",
+        "optional": true
+      }
+    },
+    "outputs": {
+      "gi_lighting": {
+        "kind": "texture"
+      }
+    },
+    "parameters": {
+      "clustered_lighting": {
+        "type": "boolean",
+        "default": true
+      },
+      "cluster_tile_size": {
+        "type": "integer",
+        "default": 64,
+        "minimum": 16,
+        "maximum": 256
+      },
+      "cluster_depth_slices": {
+        "type": "integer",
+        "default": 16,
+        "minimum": 1,
+        "maximum": 32
+      },
+      "cluster_max_lights": {
+        "type": "integer",
+        "default": 128,
+        "minimum": 0,
+        "maximum": 1024
+      },
+      "cluster_index_budget": {
+        "type": "integer",
+        "default": 1048576,
+        "minimum": 0,
+        "maximum": 1048576
+      }
+    }
+  },
+  "resources": {
+    "gi_lighting": {
+      "kind": "texture",
+      "formats": [
+        "rgba16f",
+        "rgba16f",
+        "rgba16f"
+      ],
+      "extent": "frame"
+    }
+  },
+  "passes": [
+    {
+      "id": "gi_lighting",
+      "type": "render.gi_lighting",
+      "type_version": 1,
+      "parameters": {
+        "clustered_lighting": {
+          "parameter": "clustered_lighting"
+        },
+        "cluster_tile_size": {
+          "parameter": "cluster_tile_size"
+        },
+        "cluster_depth_slices": {
+          "parameter": "cluster_depth_slices"
+        },
+        "cluster_max_lights": {
+          "parameter": "cluster_max_lights"
+        },
+        "cluster_index_budget": {
+          "parameter": "cluster_index_budget"
+        }
+      },
+      "when": {
+        "all": [
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          },
+          {
+            "feature": "gi_inputs"
+          }
+        ]
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "directional": "$inputs.directional",
+        "spot": "$inputs.spot",
+        "point": "$inputs.point",
+        "ao": {
+          "source": "$inputs.ao",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        },
+        "tlas": {
+          "source": "$inputs.tlas",
+          "when": {
+            "feature": "ray_query_shadow"
+          }
+        },
+        "area_shadow": {
+          "source": "$inputs.area_shadow",
+          "when": {
+            "feature": "area_shadow"
+          }
+        }
+      },
+      "outputs": {
+        "hdr": {
+          "resource": "$resources.gi_lighting",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "gi_lighting": "gi_lighting.hdr"
+  }
+}

@@ -42,6 +42,9 @@
       },
       "world_lights": {
         "kind": "buffer"
+      },
+      "area_history": {
+        "kind": "texture"
       }
     },
     "targets": {
@@ -94,6 +97,12 @@
         "kind": "texture"
       },
       "world_query": {
+        "kind": "texture"
+      },
+      "area_raw": {
+        "kind": "texture"
+      },
+      "area_output": {
         "kind": "texture"
       }
     },
@@ -159,6 +168,14 @@
       },
       "world_rays": {
         "kind": "texture"
+      },
+      "area_raw": {
+        "kind": "texture",
+        "optional": true
+      },
+      "area_visibility": {
+        "kind": "texture",
+        "optional": true
       }
     }
   },
@@ -209,7 +226,8 @@
         "world_distance_read": "$inputs.world_distance_read",
         "world_geometry": "$inputs.world_geometry",
         "world_metadata": "$inputs.world_metadata",
-        "world_lights": "$inputs.world_lights"
+        "world_lights": "$inputs.world_lights",
+        "area_history": "$inputs.area_history"
       },
       "targets": {
         "hdr": "$resources.hdr",
@@ -223,7 +241,9 @@
         "world_rays": "$targets.world_rays",
         "world_irradiance_write": "$targets.world_irradiance_write",
         "world_distance_write": "$targets.world_distance_write",
-        "world_query": "$targets.world_query"
+        "world_query": "$targets.world_query",
+        "area_raw": "$targets.area_raw",
+        "area_output": "$targets.area_output"
       },
       "parameters": {
         "requested_mode": 3
@@ -337,6 +357,18 @@
       "source": "lighting.world_rays",
       "when": {
         "feature": "world_updates"
+      }
+    },
+    "area_raw": {
+      "source": "lighting.area_raw",
+      "when": {
+        "feature": "area_shadow"
+      }
+    },
+    "area_visibility": {
+      "source": "lighting.area_visibility",
+      "when": {
+        "feature": "area_shadow"
       }
     }
   }

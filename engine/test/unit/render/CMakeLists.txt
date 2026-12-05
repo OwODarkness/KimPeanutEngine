@@ -122,6 +122,7 @@ add_executable(RenderSystemTest
     screen_space_gi_test.cpp
     screen_probe_gather_test.cpp
     world_irradiance_test.cpp
+    area_shadow_test.cpp
     ray_tracing_scene_test.cpp
     temporal_irradiance_test.cpp
     clustered_lighting_test.cpp

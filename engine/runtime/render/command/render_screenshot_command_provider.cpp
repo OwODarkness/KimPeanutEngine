@@ -43,6 +43,9 @@ namespace kpengine::render
             if (view == "world_coverage") return CaptureView::WorldCoverage;
             if (view == "world_probes") return CaptureView::WorldProbes;
             if (view == "world_rays") return CaptureView::WorldRays;
+            if (view == "area_shadow_raw") return CaptureView::AreaShadowRaw;
+            if (view == "area_shadow_visibility") return CaptureView::AreaShadowVisibility;
+            if (view == "area_shadow_history_length") return CaptureView::AreaShadowHistoryLength;
             if (view == "probe_acceptance") return CaptureView::ProbeAcceptance;
             if (view == "hiz_min") return CaptureView::HiZMinimum;
             if (view == "hiz_max") return CaptureView::HiZMaximum;

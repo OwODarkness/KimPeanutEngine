@@ -68,8 +68,8 @@ TEST(RenderGraphCompatibilityTest, AllConditionVariantsRetainLegacyNativeAccessS
     const auto artifact = composed.artifact;
     std::ifstream input(std::string(KPENGINE_TEST_SOURCE_DIR) + "/engine/test/unit/render/fixtures/production_legacy_access_hashes.json");
     const auto expected = Json::parse(input);
-    // The appended world-readiness bit does not change the legacy raster root.
-    ASSERT_EQ(expected.size()*2, kRenderFrameVariantCount);
+    // World and area-shadow readiness leave the legacy raster root unchanged.
+    ASSERT_EQ(expected.size()*4, kRenderFrameVariantCount);
     for (size_t bits = 0; bits < kRenderFrameVariantCount; ++bits)
     {
         const auto plan = CompileRenderFramePlan(artifact, catalog, CreateRenderFrameEnvironment(DecodeRenderFrameVariant(bits)));

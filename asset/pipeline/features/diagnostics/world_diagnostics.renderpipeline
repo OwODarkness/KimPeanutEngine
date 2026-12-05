@@ -72,6 +72,14 @@
       },
       "world_rays": {
         "kind": "texture"
+      },
+      "area_raw": {
+        "kind": "texture",
+        "optional": true
+      },
+      "area_visibility": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "targets": {
@@ -258,6 +266,18 @@
           "when": {
             "feature": "world_updates"
           }
+        },
+        "area_raw": {
+          "source": "$inputs.area_raw",
+          "when": {
+            "feature": "area_shadow"
+          }
+        },
+        "area_visibility": {
+          "source": "$inputs.area_visibility",
+          "when": {
+            "feature": "area_shadow"
+          }
         }
       },
       "outputs": {
@@ -432,6 +452,18 @@
           "source": "$inputs.world_rays",
           "when": {
             "feature": "world_updates"
+          }
+        },
+        "area_raw": {
+          "source": "$inputs.area_raw",
+          "when": {
+            "feature": "area_shadow"
+          }
+        },
+        "area_visibility": {
+          "source": "$inputs.area_visibility",
+          "when": {
+            "feature": "area_shadow"
           }
         }
       },

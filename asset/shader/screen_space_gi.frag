@@ -1,4 +1,10 @@
 #version 450
+#if KP_GRAPHICS_API_VULKAN
+#extension GL_EXT_control_flow_attributes : require
+#define KP_TRACE_LOOP [[dont_unroll]]
+#else
+#define KP_TRACE_LOOP
+#endif
 
 #if KP_SSGI_TRACE
 layout(binding = 0) uniform sampler2D depth0;
@@ -181,9 +187,8 @@ int trace_ray(vec3 origin, vec3 direction, float minimum_distance, out ivec2 hit
     int level = highest;
     float s = 0.0;
     bool saw_surface = false, rejected_facing = false;
-    for (int iteration = 0; iteration < 256; ++iteration)
+    KP_TRACE_LOOP for (int iteration = 0; iteration < int(gi.trace_settings.y); ++iteration)
     {
-        if (iteration >= int(gi.trace_settings.y)) return STEP_LIMIT;
         if (s >= limit - epsilon_s)
             return terminal == DISTANCE_LIMIT && !saw_surface ? EMPTY_SCREEN : rejected_facing && terminal == DISTANCE_LIMIT ? BACKFACE : terminal;
         iterations = iteration + 1;
@@ -302,9 +307,8 @@ void main()
     int count = int(gi.trace_settings.x), hits = 0, steps = 0;
     int outcomes[9]; for (int i = 0; i < 9; ++i) outcomes[i] = 0;
     vec3 sum = vec3(0);
-    for (int ray = 0; ray < 32; ++ray)
+    KP_TRACE_LOOP for (int ray = 0; ray < count; ++ray)
     {
-        if (ray >= count) break;
         vec3 direction = cosine_direction(ray, count, receiver, normal);
         ivec2 hit; int iterations;
         int outcome = trace_ray(position + normal * bias, direction, bias * 1.5, hit, iterations);

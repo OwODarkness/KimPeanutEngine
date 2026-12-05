@@ -126,6 +126,18 @@
     "world_lights": {
       "kind": "buffer",
       "provider": "world.lights"
+    },
+    "area_raw": {
+      "kind": "texture",
+      "provider": "area_shadow.raw"
+    },
+    "area_history": {
+      "kind": "texture",
+      "provider": "area_shadow.history_read"
+    },
+    "area_output": {
+      "kind": "texture",
+      "provider": "area_shadow.history_write"
     }
   },
   "components": {
@@ -170,7 +182,8 @@
         "world_distance_read": "$imports.world_distance_read",
         "world_geometry": "$imports.geometry",
         "world_metadata": "$imports.world_metadata",
-        "world_lights": "$imports.world_lights"
+        "world_lights": "$imports.world_lights",
+        "area_history": "$imports.area_history"
       },
       "targets": {
         "gbuffer": "$imports.gbuffer",
@@ -189,7 +202,9 @@
         "world_rays": "$imports.world_rays",
         "world_irradiance_write": "$imports.world_irradiance_write",
         "world_distance_write": "$imports.world_distance_write",
-        "world_query": "$imports.world_query"
+        "world_query": "$imports.world_query",
+        "area_raw": "$imports.area_raw",
+        "area_output": "$imports.area_output"
       }
     },
     "diagnostics": {
@@ -281,6 +296,18 @@
           "source": "raster.world_rays",
           "when": {
             "feature": "world_updates"
+          }
+        },
+        "area_raw": {
+          "source": "raster.area_raw",
+          "when": {
+            "feature": "area_shadow"
+          }
+        },
+        "area_visibility": {
+          "source": "raster.area_visibility",
+          "when": {
+            "feature": "area_shadow"
           }
         }
       },

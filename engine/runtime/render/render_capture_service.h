@@ -64,6 +64,9 @@ namespace kpengine::render
         WorldCoverage,
         WorldProbes,
         WorldRays,
+        AreaShadowRaw,
+        AreaShadowVisibility,
+        AreaShadowHistoryLength,
 
 
     };
@@ -119,6 +122,9 @@ namespace kpengine::render
         case CaptureView::WorldCoverage:
         case CaptureView::WorldProbes:
         case CaptureView::WorldRays:
+        case CaptureView::AreaShadowRaw:
+        case CaptureView::AreaShadowVisibility:
+        case CaptureView::AreaShadowHistoryLength:
 
 
             return true;

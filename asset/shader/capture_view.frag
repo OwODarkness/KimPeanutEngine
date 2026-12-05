@@ -194,6 +194,12 @@ float linearize_punctual_depth(float depth, float near_plane, float far_plane)
 void main()
 {
     uint view = uint(capture_constants.light_direction_and_view.w + 0.5);
+    if(view>=42u&&view<=44u)
+    {
+        vec4 value=texture(diagnostic_texture,frag_texcoord);
+        out_color=vec4(vec3(view==44u?value.b/16:value.r),1);
+        return;
+    }
     if(view>=37u&&view<=41u)
     {
         vec4 value=texture(diagnostic_texture,frag_texcoord);

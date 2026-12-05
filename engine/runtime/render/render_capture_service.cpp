@@ -55,6 +55,9 @@ namespace kpengine::render
         case CaptureView::WorldCoverage:
         case CaptureView::WorldProbes:
         case CaptureView::WorldRays:
+        case CaptureView::AreaShadowRaw:
+        case CaptureView::AreaShadowVisibility:
+        case CaptureView::AreaShadowHistoryLength:
 
 
             case CaptureView::HostOutput:

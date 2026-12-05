@@ -64,6 +64,9 @@ namespace kpengine::render
         WorldGiQueryProgram,
         WorldGiGatherProgram,
         WorldGiMaskedProgram,
+        AreaShadowTraceProgram,
+        AreaShadowResolveProgram,
+        DeferredGiAreaShadowProgram,
         Count,
     };
 

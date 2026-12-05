@@ -81,15 +81,20 @@ layout(std140, binding = 13) uniform PointShadowConstants
 layout(location = 0) in vec2 frag_texcoord;
 layout(location = 0) out vec4 out_color;
 layout(binding = 16) uniform sampler2D gbuffer_emissive;
+#if KP_AREA_SHADOW
+layout(binding=17) uniform sampler2D area_visibility;
+layout(binding=18) uniform sampler2D area_guide;
+layout(binding=19) uniform sampler2D gbuffer_identity;
+#endif
 #if KP_GI_INPUTS
 layout(location = 1) out vec4 out_diffuse_source;
 layout(location = 2) out vec4 out_diffuse_fallback;
 #endif
 
-vec3 reconstruct_world_position(float depth)
+vec3 reconstruct_world_at(vec2 uv, float depth)
 {
     float ndc_z = depth * 2.0 - 1.0;
-    vec2 ndc_xy = frag_texcoord * 2.0 - 1.0;
+    vec2 ndc_xy = uv * 2.0 - 1.0;
 #if KP_GRAPHICS_API_VULKAN
     ndc_xy.y = -ndc_xy.y;
 #endif
@@ -97,6 +102,40 @@ vec3 reconstruct_world_position(float depth)
                  vec4(ndc_xy, ndc_z, 1.0);
     return world.xyz / max(abs(world.w), 1e-7) * sign(world.w);
 }
+
+vec3 reconstruct_world_position(float depth) { return reconstruct_world_at(frag_texcoord, depth); }
+
+#if KP_AREA_SHADOW
+vec3 area_decode_normal(vec2 uv)
+{
+    vec2 f=uv*2-1;vec3 n=vec3(f,1-abs(f.x)-abs(f.y));
+    if(n.z<0)n.xy=(1-abs(n.yx))*vec2(n.x>=0?1:-1,n.y>=0?1:-1);
+    return normalize(n);
+}
+float reconstructed_area_visibility(vec3 world, vec3 normal)
+{
+    ivec2 extent=textureSize(gbuffer_depth,0),half_extent=textureSize(area_visibility,0);
+    ivec2 pixel=clamp(ivec2(frag_texcoord*vec2(extent)),ivec2(0),extent-1);
+    vec4 identity=texelFetch(gbuffer_identity,pixel,0);
+    vec2 grid=frag_texcoord*vec2(extent)*.5-.5;ivec2 base=ivec2(floor(grid));vec2 f=fract(grid);
+    float sum=0,weight=0,distance=length(world-lighting_constants.camera_world_position.xyz);
+    for(int y=0;y<2;++y)for(int x=0;x<2;++x)
+    {
+        ivec2 at=base+ivec2(x,y);
+        if(any(lessThan(at,ivec2(0)))||any(greaterThanEqual(at,half_extent)))continue;
+        ivec2 hp=ivec2(at.x,half_extent.y-1-at.y);
+        vec4 guide=texelFetch(area_guide,hp,0),value=texelFetch(area_visibility,hp,0);
+        int selection=int(guide.w+.5)-1;if(value.a<.5||selection<0||selection>3)continue;
+        ivec2 full=at*2+ivec2(selection&1,selection>>1);
+        if(any(greaterThanEqual(full,extent))||any(notEqual(identity,texelFetch(gbuffer_identity,full,0))))continue;
+        if(dot(normal,area_decode_normal(guide.xy))<.95)continue;
+        vec3 p=reconstruct_world_at((vec2(full)+.5)/vec2(extent),texelFetch(gbuffer_depth,full,0).r);
+        if(abs(dot(p-world,normal))>max(.02,distance*.005)||length(p-world)>max(.05,distance*.04))continue;
+        float w=(x==0?1-f.x:f.x)*(y==0?1-f.y:f.y);sum+=value.r*w;weight+=w;
+    }
+    return weight>1e-6?clamp(sum/weight,0,1):-1;
+}
+#endif
 
 vec2 environment_uv(vec3 direction)
 {
@@ -463,6 +502,9 @@ void main()
             float area=4.0*length(cross(u,v));
             if(area<=1e-8)continue;
             // Fixed area quadrature avoids adding frame noise to direct shadows.
+#if KP_AREA_SHADOW
+            float reconstructed=roughness>=.7&&metallic<=.01 ? reconstructed_area_visibility(world_position,normal) : -1;
+#endif
             for(int y=0;y<8;++y)for(int x=0;x<8;++x)
             {
                 vec2 square=2.0*(vec2(x,y)+0.5)/8.0-1.0;
@@ -473,7 +515,15 @@ void main()
                 float cosine=max(dot(normal,direction),0.0);
                 float emitter_cosine=max(dot(light.direction_inner_cone.xyz,-direction),0.0);
                 if(cosine<=0.0||emitter_cosine<=0.0)continue;
-                float visibility=light.outer_cone_radians>0.5 ? ray_query_point_visibility(world_position,normal,emitter) : 1.0;
+                float visibility=1.0;
+                if(light.outer_cone_radians>0.5)
+                {
+#if KP_AREA_SHADOW
+                    visibility=reconstructed>=0?reconstructed:ray_query_point_visibility(world_position,normal,emitter);
+#else
+                    visibility=ray_query_point_visibility(world_position,normal,emitter);
+#endif
+                }
                 vec3 incident=light.color_intensity.rgb*light.color_intensity.a*(area/64.0)*emitter_cosine/d2;
                 direct+=direct_brdf(normal,view_direction,direction,albedo,metallic,roughness,f0)*incident*cosine*visibility;
 #if KP_GI_INPUTS

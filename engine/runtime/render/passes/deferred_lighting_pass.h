@@ -34,6 +34,7 @@ namespace kpengine::render
         uint32_t cluster_count = 0, max_list = 0, p95_list = 0;
         uint32_t assignment_reused = 0, storage_fallback = 0;
         uint32_t area_lights = 0, area_shadow_samples = 0;
+        uint32_t area_shadow_reconstructed = 0;
         double mean_list = 0, assignment_cpu_ms = 0, upload_cpu_ms = 0;
         uint64_t storage_bytes = 0;
     };
@@ -61,6 +62,7 @@ namespace kpengine::render
         bool ray_query_shadows_requested = false;
         ClusterLightingSettings cluster_settings;
         bool gi_inputs = false;
+        const RenderTarget *area_shadow = nullptr;
     };
 
     class DeferredLightingPass final
@@ -75,7 +77,7 @@ namespace kpengine::render
                               const PreparedRenderAssetCatalog &assets,
                               bool ray_query_shadows_supported);
         void Cleanup(graphics::RenderBackend &backend);
-        bool PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool ray_query = false);
+        bool PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool ray_query = false, bool area_shadow = false);
         bool HasRayQueryPipeline() const noexcept { return ray_query_pipeline_.IsValid(); }
         bool ResourcesReady(bool ray_query_shadows_supported) const noexcept
         {
@@ -115,6 +117,7 @@ namespace kpengine::render
         graphics::PipelineHandle pipeline_;
         graphics::PipelineHandle ray_query_pipeline_;
         graphics::PipelineHandle gi_pipeline_, gi_ray_query_pipeline_;
+        graphics::PipelineHandle gi_area_shadow_pipeline_;
         bool ray_query_shadows_supported_ = false;
         bool ray_query_shadow_path_active_ = false;
     };

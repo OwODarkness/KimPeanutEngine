@@ -8,6 +8,7 @@
 #include "gi/hierarchical_depth.h"
 #include "passes/screen_probe_gather_pass.h"
 #include "passes/world_irradiance_pass.h"
+#include "passes/area_shadow_pass.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -23,6 +24,9 @@ namespace kpengine::render
         using Scope = RenderGraphAttachmentScope;
         struct Provider { const char *name; Role role; };
         constexpr Provider kProviders[]{
+            {"area_shadow.raw", Role::AreaShadowRaw},
+            {"area_shadow.history_read", Role::AreaShadowHistoryRead},
+            {"area_shadow.history_write", Role::AreaShadowHistoryWrite},
             {"world.metadata",Role::WorldMetadata},{"world.lights",Role::WorldLights},
             {"world.rays",Role::WorldRays},
             {"world.irradiance_read",Role::WorldIrradianceRead},
@@ -134,7 +138,7 @@ namespace kpengine::render
         for (const auto *metric : {"clustered_lighting", "admitted_lights", "light_admission_omitted",
                                   "cluster_count", "cluster_overflow", "cluster_max_list",
                                   "cluster_mean_list", "cluster_p95_list", "cluster_assignment_reused",
-                                  "cluster_storage_fallback", "area_lights", "area_shadow_samples"})
+                                  "cluster_storage_fallback", "area_lights", "area_shadow_samples", "area_shadow_reconstructed"})
             c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Sum, "ClusteredLighting"});
         c.metrics.push_back({"cluster_storage_bytes", GraphMetricUnit::Bytes, GraphMetricAggregation::Sum, "ClusteredLighting"});
         for (const auto *metric : {"cluster_assignment_cpu_ms", "cluster_upload_cpu_ms"})
@@ -147,6 +151,10 @@ namespace kpengine::render
         auto gi_lighting = c;
         add(FixedRenderPassId::DeferredLighting, std::move(c));
         gi_lighting.type = "render.gi_lighting";
+        gi_lighting.inputs["gbuffer"].scope = Scope::Colors(0b1100111, true);
+        gi_lighting.inputs["area_shadow"] = Texture(Role::AreaShadowHistoryWrite, Usage::Sampled, Scope::Colors(0b111));
+        gi_lighting.inputs["area_shadow"].layout = AreaShadowPass::Describe(true, 2, 2);
+        gi_lighting.inputs["area_shadow"].optional = true;
         gi_lighting.outputs["hdr"].frame_role = Role::GiLighting;
         auto bundle = RendererFrameTargets::DescribeSceneHdr(1, 1);
         bundle.color_attachments.resize(3, bundle.color_attachments.front());
@@ -346,6 +354,10 @@ namespace kpengine::render
             probe_diagnostic.frame_role=Role::WorldDistanceWrite;c.inputs["world_distance"]=probe_diagnostic;
             probe_diagnostic.frame_role=Role::WorldQuery;c.inputs["world_query"]=probe_diagnostic;
             probe_diagnostic.frame_role=Role::WorldRays;c.inputs["world_rays"]=probe_diagnostic;
+            c.inputs["area_raw"] = Texture(Role::AreaShadowRaw); c.inputs["area_raw"].optional = true;
+            c.inputs["area_visibility"] = Texture(Role::AreaShadowHistoryWrite);
+            c.inputs["area_visibility"].layout = AreaShadowPass::Describe(true, 2, 2);
+            c.inputs["area_visibility"].optional = true;
             for (auto name : {"ao_raw", "ao_filtered", "hdr", "gi_lighting", "gi_irradiance"}) c.inputs[name].optional = true;
             c.outputs["color"] = Texture(debug ? Role::DebugViewOutput : Role::CaptureOutput, Usage::ColorAttachment);
             c.failure_policy = RenderGraphPassFailurePolicy::Optional;
@@ -416,15 +428,41 @@ namespace kpengine::render
         c.inputs["depth"]=Texture(Role::WorldDepth);c.inputs["depth"].formats={TextureFormat::TEXTURE_FORMAT_RG32F};
         c.outputs["query"]=world_port(Role::WorldQuery,WorldGiTarget::Query,Usage::ColorAttachment);
         add(FixedRenderPassId::WorldQuery,std::move(c));
+        c = {}; c.type = "render.area_shadow_trace"; c.owner = "Render/AreaShadowPass";
+        c.required_capabilities = {"area_shadow_reconstruction"};
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b10));
+        c.inputs["depth"].formats = {TextureFormat::TEXTURE_FORMAT_RG32F};
+        c.inputs["tlas"] = Group(Role::SceneTlas, Kind::AccelerationStructure, Usage::AccelerationStructureRead, Stage::FragmentShader);
+        c.outputs["raw"] = Texture(Role::AreaShadowRaw, Usage::ColorAttachment);
+        c.outputs["raw"].layout = AreaShadowPass::Describe(false, 2, 2);
+        c.parameters["enabled"] = {PipelineParameterContract::Kind::Boolean, data::PipelineParameter{true}};
+        c.parameters["enabled"].impact = PipelineParameterContract::Impact::History;
+        c.parameters["reference"] = {PipelineParameterContract::Kind::Boolean, data::PipelineParameter{false}};
+        c.parameters["reference"].impact = PipelineParameterContract::Impact::History;
+        for (const auto *metric : {"area_trace_samples", "area_history_valid", "area_history_resets", "area_history_phase"})
+            c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "AreaShadowPass"});
+        c.metrics.push_back({"area_payload", GraphMetricUnit::Bytes, GraphMetricAggregation::Latest, "AreaShadowPass"});
+        add(FixedRenderPassId::AreaShadowTrace, std::move(c));
+        c = {}; c.type = "render.area_shadow_resolve"; c.owner = "Render/AreaShadowPass";
+        c.required_capabilities = {"area_shadow_reconstruction"};
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b110010));
+        c.inputs["depth"].formats = {TextureFormat::TEXTURE_FORMAT_RG32F};
+        c.inputs["raw"] = Texture(Role::AreaShadowRaw);
+        c.inputs["previous"] = Texture(Role::AreaShadowHistoryRead, Usage::Sampled, Scope::Colors(0b111));
+        c.inputs["previous"].layout = AreaShadowPass::Describe(true, 2, 2);
+        c.outputs["history"] = Texture(Role::AreaShadowHistoryWrite, Usage::ColorAttachment, Scope::Colors(0b111));
+        c.outputs["history"].layout = AreaShadowPass::Describe(true, 2, 2);
+        add(FixedRenderPassId::AreaShadowResolve, std::move(c));
         return catalog;
     }
 
     PipelineCompileEnvironment CreateRenderFrameEnvironment(RenderFrameConditions conditions)
     {
         PipelineCompileEnvironment environment;
-        constexpr const char *names[]{"diagnostic_capture", "ray_query_shadow", "blas_build", "tlas_build", "path_trace", "debug_view", "ssao", "ssao_diagnostic", "taa", "height_fog", "world_updates"};
+        constexpr const char *names[]{"diagnostic_capture", "ray_query_shadow", "blas_build", "tlas_build", "path_trace", "debug_view", "ssao", "ssao_diagnostic", "taa", "height_fog", "world_updates", "area_shadow"};
         for (size_t i = 0; i < kRenderFrameConditionFields.size(); ++i)
             environment.features[names[i]] = conditions.*kRenderFrameConditionFields[i];
+        environment.features["area_shadow"] = conditions.area_shadow_ready && conditions.ray_query_shadow;
         environment.features["gi_inputs"] = true;
         environment.features["hiz_inputs"] = true;
         environment.features["ssgi_inputs"] = true;
@@ -432,12 +470,18 @@ namespace kpengine::render
         environment.features["screen_probe_inputs"] = true;
         for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
             environment.features["hiz_level_" + std::to_string(level)] = true;
-        environment.capabilities = {{"world_irradiance", true}, {"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}, {"ssgi", true}};
+        environment.capabilities = {{"area_shadow_reconstruction", true}, {"world_irradiance", true}, {"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}, {"ssgi", true}};
         for (const auto &entry : kProviders)
         {
             PipelineImportProvider provider; const auto role = entry.role;
             provider.writable = role != Role::TemporalAaHistoryRead && role != Role::PathTraceHistory && role != Role::SceneGeometry && role != Role::SceneInstances;
-            if(role==Role::WorldMetadata||role==Role::WorldLights){provider.kind=Kind::Buffer;provider.writable=false;}
+            if (role >= Role::AreaShadowRaw && role <= Role::AreaShadowHistoryWrite)
+            {
+                provider.frame_extent = true; provider.frame_extent_shift = 1;
+                provider.texture = AreaShadowPass::Describe(role != Role::AreaShadowRaw, 2, 2);
+                provider.writable = role != Role::AreaShadowHistoryRead;
+            }
+            else if(role==Role::WorldMetadata||role==Role::WorldLights){provider.kind=Kind::Buffer;provider.writable=false;}
             else if(role>=Role::WorldRays && role<=Role::WorldQuery)
             {
                 const auto kind=static_cast<WorldGiTarget>(uint8_t(role)-uint8_t(Role::WorldRays));
@@ -495,6 +539,8 @@ namespace kpengine::render
         CompiledRenderFramePlan plan;
         auto sized_environment = environment;
         sized_environment.features["world_updates"]=sized_environment.features["world_updates"]&&WorldIrradiancePass::Requested(*artifact->document);
+        sized_environment.features["area_shadow"] = sized_environment.features["area_shadow"] &&
+            sized_environment.capabilities["area_shadow_reconstruction"] && AreaShadowPass::Requested(*artifact->document);
         for (const auto &entry : kProviders)
             if (entry.role >= Role::ProbeAnchors && entry.role <= Role::ProbeMask)
                 sized_environment.providers.at(entry.name).texture = ScreenProbeGatherPass::DescribeTarget(

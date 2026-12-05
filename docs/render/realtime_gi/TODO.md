@@ -29,6 +29,14 @@ for parallel agents or concurrent builds.
 - [x] Implement GI3 temporal irradiance with GI2 as its measured baseline (2026-12-05).
 - [x] Implement GI4 directional screen-probe sharing and submitted filtered feedback.
 - [x] Implement GI5's bounded independent world producer and unknown-screen resolve.
+- [x] Profile the committed static GI5 tier: screen fallback dominates Sponza;
+  64-sample area visibility dominates Cornell; [bottleneck evidence](../../../.spec/journal/2026-12-05-render-gi5-bottlenecks.md).
+- [x] Implement bounded shared traversal and independent area-shadow reconstruction;
+  retain screen budgets and 64-sample fallback. The 16-sample half-resolution
+  shadow tier includes a noise correction; [implementation/checks](../../../.spec/journal/2026-12-05-render-rtgi-optimization.md).
+- [ ] Close optimization acceptance: frozen traversal parity, matched 64-sample
+  shadow quality/motion checks and three optimized performance pairs. Live tests
+  were closed at user request before these final measurements.
 - [ ] Close GI5 quantitative thin-wall/edge/motion quality, dirty-response latency,
   three matched 1080p performance pairs, GPU failure injection and live shader reload.
 - [x] Resolve [GI4 review F1–F3](.review/GI4.md): dynamic history invalidation,
