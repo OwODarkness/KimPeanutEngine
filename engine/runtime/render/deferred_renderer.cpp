@@ -187,14 +187,18 @@ namespace kpengine::render
         scene_draw_recorder_.BeginFrame(input.render_world.Snapshot(), input.render_world.GetRevision());
         profile_.cpu_render_world_snapshot_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - snapshot_started).count();
-        const auto selected_mode = pipeline_artifact_->document->feature_overrides.find("path_trace");
-        const bool requested_path_tracing = selected_mode != pipeline_artifact_->document->feature_overrides.end()
-            ? selected_mode->second : requested_path_trace_settings_.path_tracing_enabled;
+        const auto requested_feature = [this](const char *name, bool requested) {
+            const auto feature = pipeline_artifact_->document->feature_overrides.find(name);
+            return feature == pipeline_artifact_->document->feature_overrides.end() ? requested : feature->second;
+        };
+        const bool requested_path_tracing = requested_feature("path_trace", requested_path_trace_settings_.path_tracing_enabled);
         const bool prepare_path_tracing = requested_path_tracing && path_tracing_pass_.Available();
+        const bool prepare_query_shadows = requested_feature("ray_query_shadow", requested_path_trace_settings_.hybrid_ray_query_shadows_enabled) &&
+            backend_->GetCapabilities().SupportsRayQueryShadows() && deferred_lighting_pass_.HasRayQueryPipeline();
         const auto rt_started = std::chrono::steady_clock::now();
         if (ray_tracing_enabled_ && !ray_tracing_scene_.Prepare(
                 {*backend_, &input.render_world, scene_draw_recorder_, material_system_,
-                 resource_resolver_, prepare_path_tracing}))
+                 resource_resolver_, prepare_path_tracing, prepare_path_tracing || prepare_query_shadows}))
             return false;
         ray_tracing_scene_.PrepareLights(input.lights, prepare_path_tracing);
         profile_.cpu_ray_tracing_scene_prepare_ms = std::chrono::duration<double, std::milli>(
@@ -208,7 +212,7 @@ namespace kpengine::render
         const auto ao_view = [](const auto &view) { return view == CaptureView::ScreenSpaceAoRaw || view == CaptureView::ScreenSpaceAoFiltered; };
         prepared_conditions_ = {
             converts(input.pending_capture),
-            requested_path_trace_settings_.hybrid_ray_query_shadows_enabled && ray_tracing_enabled_ &&
+            prepare_query_shadows && ray_tracing_enabled_ &&
                 backend_->GetCapabilities().SupportsRayQueryShadows() && scene.top_level.IsValid() &&
                 !scene.instances.empty() && deferred_lighting_pass_.HasRayQueryPipeline(),
             scene.blas_build_required, scene.tlas_build_required, frame_mode_.path_tracing,
@@ -1647,6 +1651,7 @@ namespace kpengine::render
         active_pass_context_->RecordMetric("history_reset", static_cast<uint32_t>(state.ResetReason()));
         active_pass_context_->RecordMetric("history_reset_count", static_cast<double>(state.ResetCount()));
         active_pass_context_->RecordMetric("history_submitted_frames", static_cast<double>(state.SubmittedFrames()));
+        active_pass_context_->RecordMetric("history_geometry_reactive_frames", state.GeometryReactiveFrames());
         active_pass_context_->RecordMetric("history_payload", static_cast<double>(temporal_irradiance_pass_.HistoryPayloadBytes()));
         const auto filtered = active_instance_->inputs.find("filtered_history");
         const auto *feedback = filtered != active_instance_->inputs.end() && std::get<int64_t>(active_instance_->parameters.at("requested_mode")) == 2

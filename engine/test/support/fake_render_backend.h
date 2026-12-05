@@ -38,6 +38,7 @@ namespace kpengine::test
 
     struct BackendProbe
     {
+        graphics::RayTracingResourceOwner *ray_tracing_owner = nullptr;
         GpuStats gpu_stats;
         uint64_t completed_submission_serial = 0;
         bool fail_initialize = false;
@@ -451,6 +452,8 @@ namespace kpengine::test
         {
             return probe_->missing_command_recorder ? nullptr : &recorder_;
         }
+
+        graphics::RayTracingResourceOwner *GetRayTracingResourceOwner() override { return probe_->ray_tracing_owner; }
 
         void EndFrame() override
         {

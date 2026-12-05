@@ -30,6 +30,34 @@ TEST(RenderWorldTest, AppliesCreateOnlyAtTheFrameBoundary)
     EXPECT_EQ(snapshot.front().handle, handle);
 }
 
+TEST(RenderWorldTest, SeparatesRigidPoseUpdatesFromStructuralEdits)
+{
+    kpengine::render::RenderWorld world;
+    auto desc = MakeProxyDesc();
+    const auto handle = world.EnqueueCreate(desc);
+    world.ApplyPendingCommands();
+    const auto structural = world.GetStructuralRevision();
+    const auto original = world.GetRevision();
+    desc.world_transform.position_.x_ = .1f;
+    ASSERT_TRUE(world.EnqueueUpdate(handle, desc));
+    EXPECT_EQ(world.GetRevision(), original);
+    world.ApplyPendingCommands();
+    EXPECT_GT(world.GetRevision(), original);
+    EXPECT_EQ(world.GetStructuralRevision(), structural);
+    desc.world_transform.rotator_.yaw_ = 30;
+    ASSERT_TRUE(world.EnqueueUpdate(handle, desc)); world.ApplyPendingCommands();
+    EXPECT_EQ(world.GetStructuralRevision(), structural);
+    desc.world_transform.scale_.x_ = 2;
+    ASSERT_TRUE(world.EnqueueUpdate(handle, desc)); world.ApplyPendingCommands();
+    const auto scaled = world.GetStructuralRevision(); EXPECT_GT(scaled, structural);
+    desc.section_materials = {{9, 1}};
+    ASSERT_TRUE(world.EnqueueUpdate(handle, desc)); world.ApplyPendingCommands();
+    EXPECT_GT(world.GetStructuralRevision(), scaled);
+    const auto edited = world.GetStructuralRevision();
+    ASSERT_TRUE(world.EnqueueDestroy(handle)); world.ApplyPendingCommands();
+    EXPECT_GT(world.GetStructuralRevision(), edited);
+}
+
 TEST(RenderWorldTest, AppliesQueuedUpdatesInOrderAndSnapshotsByValue)
 {
     kpengine::render::RenderWorld world{};

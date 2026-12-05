@@ -10,6 +10,56 @@
 using namespace kpengine;
 using namespace kpengine::render;
 
+TEST(TemporalIrradianceTest, RigidMotionRetainsHistoryWithBoundedAcceptedFrameReactivity)
+{
+    RenderWorld world;
+    MeshProxyDesc desc; desc.mesh = {1, 0};
+    const auto handle = world.EnqueueCreate(desc); world.ApplyPendingCommands();
+    RenderSceneFrameInput input{world, {}, RenderCamera{}, {}, {}, {}};
+    GiSubmittedHistory state;
+    state.BeginFrame(BuildGiSceneRevision(input, 1), {}, true); state.Recorded(); state.Commit(true);
+    const auto resets = state.ResetCount();
+    desc.world_transform.position_.x_ = .1f;
+    ASSERT_TRUE(world.EnqueueUpdate(handle, desc)); world.ApplyPendingCommands();
+    const auto revision = BuildGiSceneRevision(input, 1);
+    float stale_fraction = 1;
+    for (unsigned frame = 0; frame < 4; ++frame)
+    {
+        state.BeginFrame(revision, {}, true);
+        EXPECT_TRUE(state.Valid()); EXPECT_EQ(state.ResetCount(), resets);
+        EXPECT_EQ(state.GeometryReactiveFrames(), 4-frame);
+        stale_fraction *= state.HistoryWeight();
+        state.Recorded(); state.Commit(true);
+    }
+    EXPECT_LE(stale_fraction, .0625f);
+    EXPECT_EQ(state.GeometryReactiveFrames(), 0); EXPECT_FLOAT_EQ(state.HistoryWeight(), .9f);
+    for (uint64_t motion = revision.geometry+1; motion < revision.geometry+9; ++motion)
+    {
+        auto next = revision; next.geometry = motion;
+        state.BeginFrame(next, {}, true); EXPECT_TRUE(state.Valid());
+        EXPECT_FLOAT_EQ(state.HistoryWeight(), .5f);
+        state.Recorded(); state.Commit(true);
+        EXPECT_EQ(state.ResetCount(), resets);
+    }
+    state.BeginFrame(revision, {}, true); state.Recorded(); state.Commit(false);
+    EXPECT_FALSE(state.Valid()); EXPECT_EQ(state.GeometryReactiveFrames(), 0);
+}
+
+TEST(TemporalIrradianceTest, MotionDoesNotHideStructuralMaterialOrLightInvalidation)
+{
+    GiSubmittedHistory state;
+    state.BeginFrame({1,1,1,1,1}, {}, true); state.Recorded(); state.Commit(true);
+    state.BeginFrame({1,1,1,1,2}, {}, true);
+    EXPECT_TRUE(state.Valid()); EXPECT_FLOAT_EQ(state.HistoryWeight(), .5f);
+    state.Recorded(); state.Commit(true);
+    state.BeginFrame({2,1,1,1,3}, {}, true);
+    EXPECT_FALSE(state.Valid()); EXPECT_EQ(state.ResetReason(), GiHistoryReset::Scene);
+    state.Recorded(); state.Commit(true);
+    state.BeginFrame({2,2,1,1,4}, {}, true); EXPECT_FALSE(state.Valid());
+    state.Recorded(); state.Commit(true);
+    state.BeginFrame({2,2,2,1,5}, {}, true); EXPECT_FALSE(state.Valid());
+}
+
 TEST(TemporalIrradianceTest, ReprojectsSelectedReceiverWithJitterRemovedExactlyOnce)
 {
     const auto uv = GiPreviousReceiverUv({.45f,.62f},{.07f,-.13f},{.001f,-.002f},{-.003f,.004f});

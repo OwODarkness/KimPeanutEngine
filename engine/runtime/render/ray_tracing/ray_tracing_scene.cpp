@@ -67,6 +67,9 @@ namespace kpengine::render
         frame_ray_tracing_tlas_build_ = false;
         RebuildFrameViews();
 
+        frame_active_ = context.acceleration_structures_required;
+        if (!frame_active_) return true;
+
         if (owner == nullptr || !owner->IsSupported())
         {
             ray_tracing_scene_cache_valid_ = false;
@@ -488,6 +491,7 @@ namespace kpengine::render
 
     void RayTracingScene::CommitSubmittedFrame(bool accepted) noexcept
     {
+        if (!frame_active_) return;
         if (accepted) return;
         for (const MeshBuild &build : frame_ray_tracing_mesh_builds_)
         {
@@ -735,6 +739,7 @@ namespace kpengine::render
 
     RayTracingSceneView RayTracingScene::View() const noexcept
     {
+        if (!frame_active_) return {};
         return {frame_ray_tracing_geometries_, frame_ray_tracing_instances_,
                 frame_ray_tracing_instance_data_, frame_ray_tracing_material_data_,
                 frame_ray_tracing_light_data_, frame_ray_tracing_blas_handles_,
@@ -765,6 +770,7 @@ namespace kpengine::render
     {
         namespace scene_data = ray_tracing::path_trace_scene_data;
         RayTracingSceneTableUpdate update{};
+        if (!frame_active_) return update;
         update.table = ray_tracing_scene_table_;
         if (frame_ray_tracing_geometries_.empty() ||
             frame_ray_tracing_geometries_.size() > scene_data::kMaximumSceneRecords ||
@@ -935,6 +941,7 @@ namespace kpengine::render
         frame_ray_tracing_tlas_builds_.clear();
         frame_ray_tracing_blas_build_ = false;
         frame_ray_tracing_tlas_build_ = false;
+        frame_active_ = false;
         RebuildFrameViews();
     }
 }

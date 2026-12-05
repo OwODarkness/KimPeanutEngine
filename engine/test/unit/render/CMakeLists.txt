@@ -121,6 +121,7 @@ add_executable(RenderSystemTest
     hierarchical_depth_test.cpp
     screen_space_gi_test.cpp
     screen_probe_gather_test.cpp
+    ray_tracing_scene_test.cpp
     temporal_irradiance_test.cpp
     clustered_lighting_test.cpp
     pipeline_activation_test.cpp
@@ -142,6 +143,9 @@ target_link_libraries(RenderSystemTest PRIVATE Render KP::GoogleTest KP::Nlohman
 
 include(GoogleTest)
 gtest_discover_tests(RenderSystemTest PROPERTIES LABELS "render")
+add_test(NAME ScreenProbeReconstructionMath
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/validation/realtime_gi/probe_reconstruction_test.py")
+set_tests_properties(ScreenProbeReconstructionMath PROPERTIES LABELS "render")
 
 add_executable(RenderSettingsTest
     render_settings_test.cpp

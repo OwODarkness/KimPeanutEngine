@@ -21,7 +21,9 @@
   directions/16 fallback rays further reduces local wall/floor RMS by 61.2% /
   43.0%, with about 184.94 MiB conservative added logical texture payload.
   Vulkan Cornell uses finite-area ray-query
-  shadows while PT remains off. GI4 acceptance, GI5, full motion/response and
+  shadows while PT remains off. The [GI4 review](render/realtime_gi/.review/GI4.md)
+  corrections preserve history with bounded reuse during rigid motion, bound
+  SH known energy with coverage, and skip unused AS preparation. GI4 acceptance, GI5, full motion/response and
   physical thin-wall/reference quality remain open. SDF/multi-bounce are deferred. →
   [overview](render/realtime_gi/overview.md),
   [roadmap](render/realtime_gi/TODO.md),

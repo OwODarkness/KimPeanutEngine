@@ -3,6 +3,7 @@
 **Status: GI0–GI4 implemented with scoped validation; GI4 acceptance and GI5 remain open.**
 Parent: [Render roadmap](../TODO.md). Design: [PLANS](PLANS.md).
 Spec: [execution contract](../../../.spec/specs/render-realtime-gi.md).
+Current [GI4 review](.review/GI4.md): F1–F3 corrected with scoped evidence; broader acceptance remains open.
 
 | Stage | Status | Exit evidence required |
 | --- | --- | --- |
@@ -27,6 +28,8 @@ for parallel agents or concurrent builds.
 - [x] Implement GI2 half-resolution SSGI and scoped hit/miss/thickness checks (2026-12-05).
 - [x] Implement GI3 temporal irradiance with GI2 as its measured baseline (2026-12-05).
 - [x] Implement GI4 directional screen-probe sharing and submitted filtered feedback.
+- [x] Resolve [GI4 review F1–F3](.review/GI4.md): dynamic history invalidation,
+  consistent known-energy/coverage bounds and actual RT-consumer demand.
 - [ ] Close GI4 moving-camera/reference bias, three matched optimized pairs,
   cost/payload budgets and final cross-API/fixture acceptance.
 - [ ] Close GI3's proposed ≤3 ms GI cost / ≤128 MiB payload and full motion-quality

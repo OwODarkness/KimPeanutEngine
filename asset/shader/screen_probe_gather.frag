@@ -181,8 +181,12 @@ void main()
         }
         if(kernel<1e-5)continue;
         float w=(x==0?1-fraction.x:fraction.x)*(y==0?1-fraction.y:fraction.y);
-        sum+=max(vec3(0),integrated.rgb*(PI/kernel))*w;
-        coverage_sum+=clamp(integrated.a/kernel,0,1)*w;weight_sum+=w;
+        float reconstructed_coverage=integrated.a/kernel;
+        float coverage=clamp(reconstructed_coverage,0,1);
+        // Bound known energy and coverage together when the SH mask overshoots.
+        float energy_scale=reconstructed_coverage>0 ? coverage/reconstructed_coverage : 0;
+        sum+=max(vec3(0),integrated.rgb*(PI/kernel))*energy_scale*w;
+        coverage_sum+=coverage*w;weight_sum+=w;
         unknown_sum+=texelFetch(coefficients,image_pixel(tile*ivec2(4,3)+ivec2(1,2),ivec2(gi.probe_extent.xy)*ivec2(4,3)),0)*w;
     }
     if(weight_sum<1e-5)return;

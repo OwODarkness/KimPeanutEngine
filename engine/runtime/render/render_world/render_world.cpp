@@ -5,6 +5,20 @@
 
 namespace kpengine::render
 {
+    namespace
+    {
+        bool IsRigidUpdate(const MeshProxy &old, const MeshProxyDesc &next)
+        {
+            return old.mesh == next.mesh && old.material == next.material &&
+                old.section_materials == next.section_materials && old.lod_bias == next.lod_bias &&
+                old.flags.visible == next.flags.visible && old.flags.opaque == next.flags.opaque &&
+                old.flags.casts_shadow == next.flags.casts_shadow && old.flags.selected == next.flags.selected &&
+                old.world_transform.scale_ == next.world_transform.scale_ &&
+                (old.world_transform.position_ != next.world_transform.position_ ||
+                 old.world_transform.rotator_ != next.world_transform.rotator_);
+        }
+    }
+
     RenderableHandle RenderWorld::EnqueueCreate(const MeshProxyDesc &desc)
     {
         std::scoped_lock lock(mutex_);
@@ -39,10 +53,11 @@ namespace kpengine::render
     {
         std::scoped_lock lock(mutex_);
         bool changed = false;
+        bool structural_change = false;
         for (const MeshProxyCommand &command : pending_commands_)
         {
             std::visit(
-                [this, &changed](const auto &value)
+                [this, &changed, &structural_change](const auto &value)
                 {
                     using Command = std::decay_t<decltype(value)>;
                     if constexpr (std::is_same_v<Command, CreateMeshProxyCommand>)
@@ -51,6 +66,7 @@ namespace kpengine::render
                             proxies_.find(value.handle.id) == proxies_.end())
                         {
                             proxies_.emplace(value.handle.id, MakeProxy(value.handle, value.desc));
+                            structural_change = true;
                             changed = true;
                         }
                     }
@@ -59,6 +75,7 @@ namespace kpengine::render
                         const auto it = proxies_.find(value.handle.id);
                         if (it != proxies_.end() && it->second.handle == value.handle)
                         {
+                            structural_change = structural_change || !IsRigidUpdate(it->second, value.desc);
                             it->second = MakeProxy(value.handle, value.desc);
                             changed = true;
                         }
@@ -69,6 +86,7 @@ namespace kpengine::render
                         if (it != proxies_.end() && it->second.handle == value.handle)
                         {
                             proxies_.erase(it);
+                            structural_change = true;
                             handles_.Destroy(value.handle);
                             changed = true;
                         }
@@ -81,6 +99,7 @@ namespace kpengine::render
         {
             ++revision_;
         }
+        if (structural_change && ++structural_revision_ == 0) ++structural_revision_;
     }
 
     std::vector<MeshProxy> RenderWorld::Snapshot() const
@@ -103,6 +122,12 @@ namespace kpengine::render
     {
         std::scoped_lock lock(mutex_);
         return revision_;
+    }
+
+    uint64_t RenderWorld::GetStructuralRevision() const
+    {
+        std::scoped_lock lock(mutex_);
+        return structural_revision_;
     }
 
     std::optional<MeshProxy> RenderWorld::Find(RenderableHandle handle) const
@@ -131,6 +156,7 @@ namespace kpengine::render
         {
             ++revision_;
         }
+        if (changed && ++structural_revision_ == 0) ++structural_revision_;
     }
 
     bool RenderWorld::IsHandleRegistered(RenderableHandle handle) const

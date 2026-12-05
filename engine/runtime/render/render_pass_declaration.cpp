@@ -263,7 +263,7 @@ namespace kpengine::render
         c.parameters["max_samples"] = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{16}}, 1.0, 16.0};
         c.parameters["history_weight"] = {PipelineParameterContract::Kind::Number, data::PipelineParameter{0.9}, 0.0, 0.9};
         for (auto &[name, parameter] : c.parameters) parameter.impact = PipelineParameterContract::Impact::History;
-        for (auto name : {"history_valid", "history_phase", "history_reset", "history_reset_count", "history_submitted_frames"})
+        for (auto name : {"history_valid", "history_phase", "history_reset", "history_reset_count", "history_submitted_frames", "history_geometry_reactive_frames"})
             c.metrics.push_back({name, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "TemporalIrradiancePass"});
         c.metrics.push_back({"history_payload", GraphMetricUnit::Bytes, GraphMetricAggregation::Latest, "TemporalIrradiancePass"});
         add(FixedRenderPassId::TemporalIrradiance, std::move(c));

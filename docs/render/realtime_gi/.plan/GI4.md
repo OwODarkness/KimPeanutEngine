@@ -2,6 +2,7 @@
 
 **Status: implemented as an opt-in tier; quality/cost acceptance remains open.**
 Depends on [GI3](GI3.md). [Execution evidence](../../../../.spec/journal/2026-12-05-render-gi4.md).
+The [GI4 review](../.review/GI4.md) records corrected history, energy-bound and consumer-demand findings.
 
 ## Layout and directional storage
 
@@ -55,7 +56,8 @@ an R8 per-receiver acceptance mask. The existing GI2 tracer preserves gathered
 MRT values and traces only rejected receivers. Shared traversal constants keep
 the ordinary and probe estimators aligned. SH integration stores known radiance
 and known-mask coefficients separately; unknown directions retain the local
-fallback without renormalizing the surviving hits. A stable hashed azimuth per
+fallback without renormalizing the surviving hits. Gather bounds known energy
+and coverage together when the SH mask overshoots. A stable hashed azimuth per
 tile decorrelates neighboring probes; GI3's accepted-frame phase controls rotation.
 
 Gathered receivers use wider geometry-guided spatial/clamp footprints. GI4

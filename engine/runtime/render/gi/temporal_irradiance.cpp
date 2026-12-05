@@ -33,6 +33,7 @@ namespace kpengine::render
             combine(environment, input.environment_handle->id);
             combine(environment, input.environment_handle->generation);
         }
-        return {input.render_world.GetRevision(), material_revision, lights, environment};
+        return {input.render_world.GetStructuralRevision(), material_revision, lights, environment,
+            input.render_world.GetRevision()};
     }
 }

@@ -90,10 +90,12 @@ is within 0.5% of the independent higher-ray screen reference.
 
 LightWorld owns its drain revision; the existing frame input transports the
 value. Mesh/material revisions are reused, so the normal path does not scan
-or hash all meshes/lights. Unknown occluder/world changes invalidate the whole
-history conservatively. Continuous object animation can therefore prevent
-accumulation; camera motion instead uses per-tap reprojection. This tier does
-not claim local dirty-visibility tracking.
+or hash all meshes/lights. Structural edits reset history. Actual rigid pose
+updates retain guides and banks, cap reuse at 0.5 for four accepted updates and
+continue per-tap rejection; continuous rigid animation refreshes that cap.
+This conservative global reactivity replaces whole-history resets on every
+pose update; local dirty-visibility tracking remains future work. See the
+[GI4 correction review](../.review/GI4.md).
 
 Diagnostics: `ssgi_temporal`, `ssgi_history_length`, `ssgi_history_weight`,
 `ssgi_temporal_confidence`. Only recorded, accepted submissions swap banks and

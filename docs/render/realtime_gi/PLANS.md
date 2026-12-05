@@ -89,9 +89,10 @@ filter constants local until a second actual consumer needs them.
 
 `DeferredRenderer` composes these outputs and frame facts, without containing
 marching, filtering, atlas addressing or history algorithms. `RayTracingScene`
-remains the shared AS/scene-table preparation owner. Generalize its current
-PT-only demand flags into explicit consumer demand when GI5 requires tables
-with PT disabled. GI5 owns its ray-generation and hit-lighting policy, not a
+remains the shared AS/scene-table preparation owner. Current AS demand resolves
+PT and query shadows before preparation, including pipeline feature overrides.
+Extend table demand when GI5 requires hit records with PT disabled. GI5 owns
+its ray-generation and hit-lighting policy, not a
 second progressive PT pass or integrator.
 
 Persistent histories and world atlases are per-renderer-generation state,
@@ -193,7 +194,7 @@ Measure cold/dirty refresh separately from settled cache cost. Capture under
 - [GI1: conservative Hi-Z](.plan/GI1.md)
 - [GI2: half-resolution SSGI](.plan/GI2.md)
 - [GI3: temporal irradiance](.plan/GI3.md)
-- [GI4: screen probes](.plan/GI4.md)
+- [GI4: screen probes](.plan/GI4.md), [current review](.review/GI4.md)
 - [GI5: world-space irradiance](.plan/GI5.md)
 
 GI6/SDF and GI7/multi-bounce have overview scope only. They need new concrete

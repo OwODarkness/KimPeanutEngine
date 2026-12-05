@@ -27,6 +27,7 @@ namespace kpengine::render
     struct GiSceneRevision
     {
         uint64_t world = 0, materials = 0, lights = 0, environment = 0;
+        uint64_t geometry = 0;
         bool operator==(const GiSceneRevision &) const = default;
     };
 
@@ -62,7 +63,11 @@ namespace kpengine::render
         void BeginFrame(GiSceneRevision revision, TemporalIrradianceSettings settings, bool camera_valid) noexcept
         {
             pending_ = false;
-            if (revision_ != revision) Invalidate(GiHistoryReset::Scene);
+            if (revision_.world != revision.world || revision_.materials != revision.materials ||
+                revision_.lights != revision.lights || revision_.environment != revision.environment)
+                Invalidate(GiHistoryReset::Scene);
+            else if (valid_ && revision_.geometry != revision.geometry)
+                geometry_reactive_frames_ = 4;
             if (settings_ != settings) Invalidate(GiHistoryReset::Settings);
             revision_ = revision; settings_ = settings;
             if (!settings.enabled) Invalidate(GiHistoryReset::Disabled);
@@ -72,6 +77,7 @@ namespace kpengine::render
         {
             if (valid_ || pending_) ++reset_count_;
             valid_ = pending_ = false; reset_ = reason;
+            geometry_reactive_frames_ = 0;
         }
         void Recorded() noexcept { pending_ = true; }
         void Commit(bool submitted) noexcept
@@ -80,6 +86,7 @@ namespace kpengine::render
             if (!pending_) return;
             read_ = 1 - read_; valid_ = settings_.enabled; pending_ = false;
             if (settings_.rotate_sequence) phase_ = (phase_ + 1) % 1024;
+            if (geometry_reactive_frames_) --geometry_reactive_frames_;
             ++submitted_frames_; reset_ = settings_.enabled ? GiHistoryReset::None : GiHistoryReset::Disabled;
         }
         bool Valid() const noexcept { return valid_; }
@@ -90,6 +97,9 @@ namespace kpengine::render
         uint64_t SubmittedFrames() const noexcept { return submitted_frames_; }
         GiHistoryReset ResetReason() const noexcept { return reset_; }
         const TemporalIrradianceSettings &Settings() const noexcept { return settings_; }
+        uint32_t GeometryReactiveFrames() const noexcept { return geometry_reactive_frames_; }
+        float HistoryWeight() const noexcept
+        { return geometry_reactive_frames_ ? std::min(.5f, settings_.history_weight) : settings_.history_weight; }
         static uint64_t PayloadBytes(uint32_t width, uint32_t height) noexcept
         {
             return HierarchicalDepth::SupportedExtent(width, height)
@@ -99,6 +109,7 @@ namespace kpengine::render
         GiSceneRevision revision_{};
         TemporalIrradianceSettings settings_{};
         uint32_t read_ = 0, phase_ = 0;
+        uint32_t geometry_reactive_frames_ = 0;
         uint64_t reset_count_ = 0, submitted_frames_ = 0;
         bool valid_ = false, pending_ = false;
         GiHistoryReset reset_ = GiHistoryReset::Initial;

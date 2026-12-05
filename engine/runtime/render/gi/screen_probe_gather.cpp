@@ -96,6 +96,7 @@ namespace kpengine::render
         const float tilt = 2 * std::numbers::pi_v<float> * std::fmod(phase * .41421356237f, 1.f);
         const float ca = std::cos(azimuth), sa = std::sin(azimuth), ct = std::cos(tilt), st = std::sin(tilt);
         ScreenProbeDirections result;
+        std::array<double, 9> normalization{};
         for (uint32_t i = 0; i < ScreenProbeLayout::DirectionCount; ++i)
         {
             const auto &base = canonical[i];
@@ -103,8 +104,9 @@ namespace kpengine::render
             const Vector3f direction{ca * tilted.x_ - sa * tilted.y_, sa * tilted.x_ + ca * tilted.y_, tilted.z_};
             result.samples[i] = {direction, base.w_};
             const auto basis = ProbeShBasis(direction);
-            for (uint32_t j = 0; j < 9; ++j) result.normalization[j / 4][j % 4] += basis[j] * base.w_;
+            for (uint32_t j = 0; j < 9; ++j) normalization[j] += double(basis[j]) * base.w_;
         }
+        for (uint32_t j = 0; j < 9; ++j) result.normalization[j / 4][j % 4] = static_cast<float>(normalization[j]);
         return result;
     }
 

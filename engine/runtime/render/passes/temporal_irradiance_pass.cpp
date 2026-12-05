@@ -128,7 +128,7 @@ namespace kpengine::render
             current.view, previous.view,
             {float(width), float(height), float((width + 1) / 2), float((height + 1) / 2)},
             {jitter.x_, jitter.y_, previous_jitter.x_, previous_jitter.y_},
-            {state_.Valid() && settings.enabled ? 1.f : 0.f, settings.history_weight, float(settings.max_samples), 0},
+            {state_.Valid() && settings.enabled ? 1.f : 0.f, state_.HistoryWeight(), float(settings.max_samples), 0},
             {camera.GetProjectionMode() == CameraProjectionMode::Orthographic ? 1.f : 0.f, inputs.filtered_history ? 1.f : 0.f, 0, 0}});
         if (!uniform.IsValid()) return false;
         const auto bindings = frame.AllocateResourceBindingSet(pipeline_, {0, {

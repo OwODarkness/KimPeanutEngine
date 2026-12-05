@@ -38,6 +38,7 @@ namespace kpengine::render
         MaterialSystem *materials = nullptr;
         RenderResourceResolver *resources = nullptr;
         bool path_tracing_enabled = false;
+        bool acceleration_structures_required = true;
     };
 
     struct RayTracingSceneTableUpdate
@@ -127,6 +128,7 @@ namespace kpengine::render
         std::vector<graphics::BufferHandle> frame_ray_tracing_scratch_buffers_;
         bool frame_ray_tracing_blas_build_ = false;
         bool frame_ray_tracing_tlas_build_ = false;
+        bool frame_active_ = false;
     };
 }
 
