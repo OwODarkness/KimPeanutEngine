@@ -53,6 +53,12 @@ namespace kpengine::render
                 {BuiltInRenderAsset::ScreenProbeMaskProgram, "shader/screen_probe_mask.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ScreenSpaceGiMaskedProgram, "shader/screen_space_gi_masked.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::DeferredGiRayQueryProgram, "shader/deferred_gi_ray_query.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::WorldGiTraceProgram, "shader/world_gi_trace.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::WorldGiIrradianceProgram, "shader/world_gi_irradiance.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::WorldGiDistanceProgram, "shader/world_gi_distance.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::WorldGiQueryProgram, "shader/world_gi_query.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::WorldGiGatherProgram, "shader/world_gi_gather.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::WorldGiMaskedProgram, "shader/world_gi_masked.shader", asset::AssetType::KPAT_ShaderProgram},
             }};
 
         static_assert([] {

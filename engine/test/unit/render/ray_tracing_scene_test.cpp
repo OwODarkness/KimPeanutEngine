@@ -2,6 +2,7 @@
 #include "render/ray_tracing/ray_tracing_scene.h"
 #include "render/passes/scene_draw_recorder.h"
 #include "render/render_world/render_world.h"
+#include "render/light/light_world.h"
 #include "../../support/fake_render_backend.h"
 
 namespace
@@ -48,5 +49,22 @@ TEST(RayTracingSceneTest, InactiveFramesSkipRtPreparationAndResumeOnDemand)
     EXPECT_EQ(owner.support_queries, queried);
     EXPECT_FALSE(scene.EnsureReferenceTable(owner, {}).succeeded);
     EXPECT_TRUE(scene.View().instances.empty());
+    scene.Cleanup(&backend);
+}
+
+TEST(RayTracingSceneTest, WorldLightConsumerAdmitsTheFullBoundedListWithPathTracingOff)
+{
+    using namespace kpengine;
+    using namespace kpengine::render;
+    DemandProbe owner;auto probe=std::make_shared<test::BackendProbe>();probe->ray_tracing_owner=&owner;
+    test::FakeBackend backend(probe);RenderWorld world;SceneDrawRecorder draws;RayTracingScene scene;
+    ASSERT_TRUE(scene.Prepare({backend,&world,draws,nullptr,nullptr,true,true}));
+    std::vector<Light> lights(259);
+    for(uint32_t i=0;i<lights.size();++i)
+    {lights[i].desc.enabled=true;lights[i].desc.type=LightType::Point;lights[i].desc.type_data=PointLightData{{float(i),2,0},8};}
+    scene.PrepareLights(lights,true,1024);
+    ASSERT_EQ(scene.View().path_lights.size(),259);EXPECT_FLOAT_EQ(scene.View().path_lights.back().position_or_type.x_,258);
+    scene.PrepareLights(lights,true);EXPECT_EQ(scene.View().path_lights.size(),128);
+    scene.PrepareLights(lights,false);EXPECT_TRUE(scene.View().path_lights.empty());
     scene.Cleanup(&backend);
 }

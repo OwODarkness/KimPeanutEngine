@@ -1,0 +1,450 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "world_diagnostics",
+  "interface": {
+    "inputs": {
+      "gbuffer": {
+        "kind": "texture"
+      },
+      "directional": {
+        "kind": "texture"
+      },
+      "spot": {
+        "kind": "texture"
+      },
+      "point": {
+        "kind": "texture"
+      },
+      "ao_raw": {
+        "kind": "texture"
+      },
+      "ao_filtered": {
+        "kind": "texture"
+      },
+      "hdr": {
+        "kind": "texture"
+      },
+      "gi_lighting": {
+        "kind": "texture",
+        "optional": true
+      },
+      "gi_irradiance": {
+        "kind": "texture",
+        "optional": true
+      },
+      "hiz": {
+        "kind": "texture",
+        "optional": true
+      },
+      "ssgi_raw": {
+        "kind": "texture",
+        "optional": true
+      },
+      "ssgi_filtered": {
+        "kind": "texture",
+        "optional": true
+      },
+      "ssgi_temporal": {
+        "kind": "texture",
+        "optional": true
+      },
+      "probe_anchors": {
+        "kind": "texture",
+        "optional": true
+      },
+      "probe_radiance": {
+        "kind": "texture",
+        "optional": true
+      },
+      "probe_acceptance": {
+        "kind": "texture",
+        "optional": true
+      },
+      "world_irradiance": {
+        "kind": "texture"
+      },
+      "world_distance": {
+        "kind": "texture"
+      },
+      "world_query": {
+        "kind": "texture"
+      },
+      "world_rays": {
+        "kind": "texture"
+      }
+    },
+    "targets": {
+      "capture": {
+        "kind": "texture"
+      },
+      "debug": {
+        "kind": "texture"
+      }
+    },
+    "outputs": {
+      "capture": {
+        "kind": "texture"
+      },
+      "debug": {
+        "kind": "texture"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "capture_view",
+      "type": "render.capture_view",
+      "type_version": 1,
+      "when": {
+        "feature": "diagnostic_capture"
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "directional": "$inputs.directional",
+        "spot": "$inputs.spot",
+        "point": "$inputs.point",
+        "ao_raw": {
+          "source": "$inputs.ao_raw",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "ao_filtered": {
+          "source": "$inputs.ao_filtered",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "hdr": {
+          "source": "$inputs.hdr",
+          "when": {
+            "all": [
+              {
+                "feature": "height_fog"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        },
+        "gi_lighting": {
+          "source": "$inputs.gi_lighting",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "gi_irradiance": {
+          "source": "$inputs.gi_irradiance",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "hiz": {
+          "source": "$inputs.hiz",
+          "when": {
+            "feature": "hiz_inputs"
+          }
+        },
+        "ssgi_raw": {
+          "source": "$inputs.ssgi_raw",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
+        },
+        "ssgi_filtered": {
+          "source": "$inputs.ssgi_filtered",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
+        },
+        "ssgi_temporal": {
+          "source": "$inputs.ssgi_temporal",
+          "when": {
+            "feature": "ssgi_temporal_inputs"
+          }
+        },
+        "probe_anchors": {
+          "source": "$inputs.probe_anchors",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_radiance": {
+          "source": "$inputs.probe_radiance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_acceptance": {
+          "source": "$inputs.probe_acceptance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "world_irradiance": {
+          "source": "$inputs.world_irradiance",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_distance": {
+          "source": "$inputs.world_distance",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_query": {
+          "source": "$inputs.world_query",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_rays": {
+          "source": "$inputs.world_rays",
+          "when": {
+            "feature": "world_updates"
+          }
+        }
+      },
+      "outputs": {
+        "color": {
+          "resource": "$targets.capture",
+          "load": "native"
+        }
+      }
+    },
+    {
+      "id": "debug_view",
+      "type": "render.debug_view",
+      "type_version": 1,
+      "when": {
+        "feature": "debug_view"
+      },
+      "inputs": {
+        "gbuffer": "$inputs.gbuffer",
+        "directional": "$inputs.directional",
+        "spot": "$inputs.spot",
+        "point": "$inputs.point",
+        "ao_raw": {
+          "source": "$inputs.ao_raw",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "ao_filtered": {
+          "source": "$inputs.ao_filtered",
+          "when": {
+            "all": [
+              {
+                "feature": "ssao_diagnostic"
+              },
+              {
+                "all": [
+                  {
+                    "feature": "ssao"
+                  },
+                  {
+                    "not": {
+                      "feature": "path_trace"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "hdr": {
+          "source": "$inputs.hdr",
+          "when": {
+            "all": [
+              {
+                "feature": "height_fog"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              }
+            ]
+          }
+        },
+        "gi_lighting": {
+          "source": "$inputs.gi_lighting",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "gi_irradiance": {
+          "source": "$inputs.gi_irradiance",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "hiz": {
+          "source": "$inputs.hiz",
+          "when": {
+            "feature": "hiz_inputs"
+          }
+        },
+        "ssgi_raw": {
+          "source": "$inputs.ssgi_raw",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
+        },
+        "ssgi_filtered": {
+          "source": "$inputs.ssgi_filtered",
+          "when": {
+            "feature": "ssgi_inputs"
+          }
+        },
+        "ssgi_temporal": {
+          "source": "$inputs.ssgi_temporal",
+          "when": {
+            "feature": "ssgi_temporal_inputs"
+          }
+        },
+        "probe_anchors": {
+          "source": "$inputs.probe_anchors",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_radiance": {
+          "source": "$inputs.probe_radiance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_acceptance": {
+          "source": "$inputs.probe_acceptance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "world_irradiance": {
+          "source": "$inputs.world_irradiance",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_distance": {
+          "source": "$inputs.world_distance",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_query": {
+          "source": "$inputs.world_query",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_rays": {
+          "source": "$inputs.world_rays",
+          "when": {
+            "feature": "world_updates"
+          }
+        }
+      },
+      "outputs": {
+        "color": {
+          "resource": "$targets.debug",
+          "load": "native"
+        }
+      }
+    }
+  ],
+  "exports": {
+    "capture": "capture_view.color",
+    "debug": "debug_view.color"
+  }
+}

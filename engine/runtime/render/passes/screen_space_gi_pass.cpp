@@ -22,7 +22,7 @@ namespace kpengine::render
         }
     }
 
-    bool ScreenSpaceGiPass::PrepareResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool masked)
+    bool ScreenSpaceGiPass::PrepareResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool masked, bool world)
     {
         const auto capabilities = backend.GetCapabilities();
         if (!capabilities.rg32f_render_targets || capabilities.max_sampled_textures_per_shader_stage < (masked ? 11u : 10u)) return false;
@@ -37,10 +37,10 @@ namespace kpengine::render
         if (!sampler_.IsValid()) return false;
         const auto program = assets.Get<asset::ShaderProgramResource>(assets.GetBuiltIn(BuiltInRenderAsset::ScreenSpaceGiProgram));
         if (!program) return false;
-        const auto prepare = [&](asset::ShaderProgramVariant variant, bool trace, graphics::PipelineHandle &pipeline, bool masked = false)
+        const auto prepare = [&](asset::ShaderProgramVariant variant, bool trace, graphics::PipelineHandle &pipeline, bool masked = false, bool world = false)
         {
             if (pipeline.IsValid()) return true;
-            const auto selected = masked ? assets.Get<asset::ShaderProgramResource>(assets.GetBuiltIn(BuiltInRenderAsset::ScreenSpaceGiMaskedProgram)) : program;
+            const auto selected = masked ? assets.Get<asset::ShaderProgramResource>(assets.GetBuiltIn(world ? BuiltInRenderAsset::WorldGiMaskedProgram : BuiltInRenderAsset::ScreenSpaceGiMaskedProgram)) : program;
             if (!selected) return false;
             const auto vertex = assets.Get<asset::ShaderResource>(selected->GetData(ShaderStage::SHADER_STAGE_VERTEX, ShaderFormat::SHADER_FORMAT_GLSL, variant));
             const auto fragment = assets.Get<asset::ShaderResource>(selected->GetData(ShaderStage::SHADER_STAGE_FRAGMENT, ShaderFormat::SHADER_FORMAT_GLSL, variant));
@@ -52,14 +52,16 @@ namespace kpengine::render
             const uint32_t textures = trace ? 10 : 5;
             for (uint32_t binding = 0; binding < textures; ++binding)
                 desc.descriptor_binding_descs[0].push_back({binding, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
-            desc.descriptor_binding_descs[0].push_back({masked ? 11u : textures, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM, ShaderStage::SHADER_STAGE_FRAGMENT});
+            desc.descriptor_binding_descs[0].push_back({world ? 12u : masked ? 11u : textures, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM, ShaderStage::SHADER_STAGE_FRAGMENT});
             if (masked) desc.descriptor_binding_descs[0].push_back({10, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
+            if (world) desc.descriptor_binding_descs[0].push_back({11,1,graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,ShaderStage::SHADER_STAGE_FRAGMENT});
             pipeline = backend.CreatePipelineResource(desc);
             return pipeline.IsValid();
         };
         return prepare(asset::ShaderProgramVariant::Bound, true, trace_pipeline_) &&
                prepare(asset::ShaderProgramVariant::SsgiFilter, false, filter_pipeline_) &&
-               (!masked || prepare(asset::ShaderProgramVariant::Bound, true, masked_pipeline_, true));
+               (!masked || prepare(asset::ShaderProgramVariant::Bound, true, masked_pipeline_, true)) &&
+               (!world || prepare(asset::ShaderProgramVariant::Bound,true,world_pipeline_,true,true));
     }
 
     void ScreenSpaceGiPass::Cleanup(graphics::RenderBackend &backend)
@@ -67,6 +69,7 @@ namespace kpengine::render
         if (trace_pipeline_.IsValid()) backend.DestroyPipelineResource(trace_pipeline_);
         if (filter_pipeline_.IsValid()) backend.DestroyPipelineResource(filter_pipeline_);
         if (masked_pipeline_.IsValid()) backend.DestroyPipelineResource(masked_pipeline_);
+        if (world_pipeline_.IsValid()) backend.DestroyPipelineResource(world_pipeline_); world_pipeline_={};
         if (sampler_.IsValid()) backend.DestroySampler(sampler_);
         trace_pipeline_ = {}; masked_pipeline_ = {}; filter_pipeline_ = {}; sampler_ = {};
     }
@@ -99,13 +102,14 @@ namespace kpengine::render
             graphics::SampledTextureBinding{0, 7, gbuffer.GetColorAttachmentTexture(2), sampler_},
             graphics::SampledTextureBinding{0, 8, inputs.lighting.GetColorAttachmentTexture(1), sampler_},
             graphics::SampledTextureBinding{0, 9, inputs.lighting.GetColorAttachmentTexture(2), sampler_},
-            graphics::UniformBufferBinding{0, inputs.acceptance ? 11u : 10u, uniform.buffer, uniform.offset, uniform.range}}};
+            graphics::UniformBufferBinding{0, inputs.world ? 12u : inputs.acceptance ? 11u : 10u, uniform.buffer, uniform.offset, uniform.range}}};
         if (inputs.acceptance)
         {
             if (!inputs.acceptance->IsValid() || !masked_pipeline_.IsValid()) return false;
             bindings.bindings.push_back(graphics::SampledTextureBinding{0, 10, inputs.acceptance->GetColorAttachmentTexture(0), sampler_});
         }
-        return Draw(frame, inputs.acceptance ? masked_pipeline_ : trace_pipeline_, fullscreen, recorder, std::move(bindings));
+        if (inputs.world) bindings.bindings.push_back(graphics::SampledTextureBinding{0,11,inputs.world->GetColorAttachmentTexture(0),sampler_});
+        return Draw(frame, inputs.world ? world_pipeline_ : inputs.acceptance ? masked_pipeline_ : trace_pipeline_, fullscreen, recorder, std::move(bindings));
     }
 
     bool ScreenSpaceGiPass::RecordFilter(FrameContext &frame, const RenderCamera &camera, Vector2f jitter,

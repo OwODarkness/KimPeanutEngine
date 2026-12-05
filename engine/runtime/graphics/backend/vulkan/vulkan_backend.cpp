@@ -236,6 +236,12 @@ namespace kpengine::graphics
                 return GetGeometryBufferHandle(handle, frame_index);
             });
         frame_active_ = true;
+        if(acceleration_structure_owner_)
+            acceleration_structure_owner_->SetStorageBufferResolver([this,frame_index](BufferHandle buffer) {
+                const auto desc=GetGeometryBufferDesc(buffer,frame_index);
+                if(!desc||desc->role!=BufferRole::Storage)return BufferHandle{};
+                return GetGeometryBufferHandle(buffer,frame_index);
+            });
         if (!gpu_profile_pass_ids_.empty())
             PrepareGpuProfileFrame(GetLastSubmittedSerial() + 1, 0, gpu_profile_pass_ids_);
     }

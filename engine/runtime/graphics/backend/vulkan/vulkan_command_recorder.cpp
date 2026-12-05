@@ -168,7 +168,14 @@ namespace kpengine::graphics
         {
             return false;
         }
-        VulkanBufferResource *const resource = buffer_manager_->GetBufferResource(buffer);
+        BufferHandle native = buffer;
+        if (get_geometry_buffer_handle_)
+        {
+            const auto resolved = get_geometry_buffer_handle_(buffer);
+            if (resolved.IsValid()) native = resolved;
+            else if ((buffer.id & 0x80000000u) != 0) return false;
+        }
+        VulkanBufferResource *const resource = buffer_manager_->GetBufferResource(native);
         if (resource == nullptr)
         {
             return false;

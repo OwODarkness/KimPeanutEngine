@@ -26,7 +26,12 @@ layout(binding=7) uniform sampler2D anchor_identity;
 layout(binding=8) uniform sampler2D coefficients;
 layout(location=1) out vec4 out_metadata;
 layout(location=2) out vec4 out_unknown;
+#if KP_WORLD_GI
+layout(binding=9) uniform sampler2D world_irradiance;
+layout(std140,binding=10) uniform ProbeConstants
+#else
 layout(std140,binding=9) uniform ProbeConstants
+#endif
 #else
 layout(binding=0) uniform sampler2D gathered;
 layout(std140,binding=1) uniform ProbeConstants
@@ -195,6 +200,10 @@ void main()
     vec3 rho=(1-mix(vec3(.04),albedo,metal))*(1-metal)*albedo;
     vec3 fallback=max(texelFetch(diffuse_fallback,image_pixel(receiver,ivec2(gi.extent.xy)),0).rgb,vec3(0));
     vec3 fallback_e=PI*vec3(rho.r>1e-5?fallback.r/rho.r:0,rho.g>1e-5?fallback.g/rho.g:0,rho.b>1e-5?fallback.b/rho.b:0);
+#if KP_WORLD_GI
+    vec4 world=texelFetch(world_irradiance,image_pixel(pixel,ivec2(gi.extent.zw)),0);
+    fallback_e=mix(fallback_e,max(world.rgb,vec3(0)),clamp(world.a,0,1));
+#endif
     vec3 irradiance=sum/weight_sum+(1-coverage)*fallback_e;
     if(!finite3(irradiance))return;
     output_value=vec4(min(irradiance,vec3(65504)),1);

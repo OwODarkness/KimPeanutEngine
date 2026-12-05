@@ -59,6 +59,12 @@ namespace kpengine::render
         ProbeRadiance,
         ProbeRayWork,
         ProbeAcceptance,
+        WorldIrradiance,
+        WorldDistance,
+        WorldCoverage,
+        WorldProbes,
+        WorldRays,
+
 
     };
 
@@ -108,6 +114,12 @@ namespace kpengine::render
         case CaptureView::ProbeRadiance:
         case CaptureView::ProbeRayWork:
         case CaptureView::ProbeAcceptance:
+        case CaptureView::WorldIrradiance:
+        case CaptureView::WorldDistance:
+        case CaptureView::WorldCoverage:
+        case CaptureView::WorldProbes:
+        case CaptureView::WorldRays:
+
 
             return true;
         case CaptureView::SceneColor:

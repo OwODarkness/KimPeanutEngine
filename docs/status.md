@@ -1,6 +1,6 @@
 # Project Status
 
-- **Real-time GI (2026-12-05; GI0–GI4 scoped implementation)** — Authored
+- **Real-time GI (2026-12-05; GI0–GI5 opt-in implementations)** — Authored
   emissive G-buffer, shared diffuse-source lighting, confidence composition,
   controls and diagnostics work with PT disabled. Both APIs preserve Sponza
   exactly at zero confidence with jitter fixed. Three optimized 300-frame pairs
@@ -23,7 +23,11 @@
   Vulkan Cornell uses finite-area ray-query
   shadows while PT remains off. The [GI4 review](render/realtime_gi/.review/GI4.md)
   corrections preserve history with bounded reuse during rigid motion, bound
-  SH known energy with coverage, and skip unused AS preparation. GI4 acceptance, GI5, full motion/response and
+  SH known energy with coverage, and skip unused AS preparation. GI5 adds
+  independent PT-off Vulkan world probes with directional irradiance/distance
+  atlases, unknown-screen transport fill, fixed-camera off-screen bounce,
+  camera retention, OpenGL screen fallback and isolated rollback evidence.
+  Sponza-259 admits the full light list. GI4/GI5 acceptance, full motion/response and
   physical thin-wall/reference quality remain open. SDF/multi-bounce are deferred. →
   [overview](render/realtime_gi/overview.md),
   [roadmap](render/realtime_gi/TODO.md),
@@ -31,7 +35,8 @@
   [GI1 evidence](../.spec/journal/2026-12-05-render-gi1.md),
   [GI2 evidence](../.spec/journal/2026-12-05-render-gi2.md),
   [GI3 evidence](../.spec/journal/2026-12-05-render-gi3.md),
-  [GI4 evidence](../.spec/journal/2026-12-05-render-gi4.md)
+  [GI4 evidence](../.spec/journal/2026-12-05-render-gi4.md),
+  [GI5 evidence](../.spec/journal/2026-12-05-render-gi5.md)
 
 - **Render graph RG6 (2026-12-04; bounded CPU consumer verified)** — CPU clustered
   local lighting, shared 1,024-light storage ABI and correct overflow/allocation

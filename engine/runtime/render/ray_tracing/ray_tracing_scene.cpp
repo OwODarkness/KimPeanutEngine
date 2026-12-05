@@ -47,7 +47,7 @@ namespace kpengine::render
         const SceneDrawRecorder &scene_draw_recorder_ = context.draw_recorder;
         MaterialSystem *const material_system_ = context.materials;
         RenderResourceResolver *const resource_resolver_ = context.resources;
-        const bool path_tracing_enabled_ = context.path_tracing_enabled;
+        const bool hit_records_required_ = context.hit_records_required;
         graphics::RayTracingResourceOwner *const owner =
             backend_ != nullptr ? backend_->GetRayTracingResourceOwner() : nullptr;
         if (owner != nullptr)
@@ -92,7 +92,7 @@ namespace kpengine::render
         const bool scene_cache_dirty = !ray_tracing_scene_cache_valid_ ||
             world_revision != ray_tracing_scene_cache_world_revision_ ||
             material_revision != ray_tracing_scene_cache_material_revision_ ||
-            path_tracing_enabled_ != ray_tracing_scene_cache_path_tracing_enabled_;
+            hit_records_required_ != ray_tracing_scene_cache_hit_records_required_;
         if (scene_cache_dirty)
         {
             ++ray_tracing_scene_record_cache_misses_total_;
@@ -273,7 +273,7 @@ namespace kpengine::render
                 add_signature(mesh_build.geometry_signature);
                 add_signature(mesh_build.blas.id);
                 add_signature(mesh_build.blas.generation);
-                if (path_tracing_enabled_)
+                if (hit_records_required_)
                 {
                     const std::size_t material_offset = frame_ray_tracing_material_data_.size();
                     for (std::size_t geometry = 0; geometry < mesh_build.geometry_count; ++geometry)
@@ -428,7 +428,7 @@ namespace kpengine::render
             ray_tracing_scene_cache_material_revision_ = material_revision;
             ray_tracing_scene_cache_instance_signature_ = instance_signature;
             ray_tracing_scene_cache_material_signature_ = material_signature;
-            ray_tracing_scene_cache_path_tracing_enabled_ = path_tracing_enabled_;
+            ray_tracing_scene_cache_hit_records_required_ = hit_records_required_;
             ray_tracing_scene_cache_valid_ = scene_records_complete;
         }
 
@@ -642,7 +642,7 @@ namespace kpengine::render
     }
 
     void RayTracingScene::PrepareLights(std::span<const Light> lights,
-                                         bool path_tracing_enabled)
+                                         bool hit_records_required, uint32_t maximum_lights)
     {
         frame_ray_tracing_light_data_.clear();
         frame_ray_tracing_lighting_signature_ = 1469598103934665603ull;
@@ -651,8 +651,8 @@ namespace kpengine::render
                 static_cast<uint64_t>(std::hash<float>{}(value));
             frame_ray_tracing_lighting_signature_ *= 1099511628211ull;
         };
-        constexpr std::size_t kMaximumLights = 128;
-        if (path_tracing_enabled)
+        const std::size_t kMaximumLights = std::min(uint32_t{1024},maximum_lights);
+        if (hit_records_required)
         {
             for (const Light &light : lights)
             {
@@ -775,8 +775,7 @@ namespace kpengine::render
         if (frame_ray_tracing_geometries_.empty() ||
             frame_ray_tracing_geometries_.size() > scene_data::kMaximumSceneRecords ||
             frame_ray_tracing_instance_data_.size() > scene_data::kMaximumSceneRecords ||
-            frame_ray_tracing_material_data_.size() > scene_data::kMaximumSceneRecords ||
-            frame_ray_tracing_light_data_.size() > 128)
+            frame_ray_tracing_material_data_.size() > scene_data::kMaximumSceneRecords)
         {
             return update;
         }
@@ -843,7 +842,7 @@ namespace kpengine::render
             destination.texture_indices[1] = source.metallic_texture_index;
             destination.texture_indices[2] = source.roughness_texture_index;
         }
-        for (std::size_t index = 0; index < frame_ray_tracing_light_data_.size(); ++index)
+        for (std::size_t index = 0; index < std::min(size_t{128},frame_ray_tracing_light_data_.size()); ++index)
         {
             const ray_tracing::PathTracingLightRecord &source = frame_ray_tracing_light_data_[index];
             scene_data::PathTracingLightGpuData &destination = packed.light_data[index];
@@ -862,7 +861,7 @@ namespace kpengine::render
         update.records_packed = frame_ray_tracing_geometries_.size() +
                                 frame_ray_tracing_instance_data_.size() +
                                 frame_ray_tracing_material_data_.size() +
-                                frame_ray_tracing_light_data_.size();
+                                std::min(size_t{128},frame_ray_tracing_light_data_.size());
         update.cpu_pack_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - pack_started).count();
         const auto *bytes = reinterpret_cast<const std::byte *>(&packed);
@@ -922,7 +921,7 @@ namespace kpengine::render
         ray_tracing_scene_cache_material_revision_ = 0;
         ray_tracing_scene_cache_instance_signature_ = 0;
         ray_tracing_scene_cache_material_signature_ = 0;
-        ray_tracing_scene_cache_path_tracing_enabled_ = false;
+        ray_tracing_scene_cache_hit_records_required_ = false;
         ray_tracing_scene_cache_valid_ = false;
         frame_ray_tracing_scene_table_dirty_ = true;
         ray_tracing_scene_table_lighting_signature_ = 0;

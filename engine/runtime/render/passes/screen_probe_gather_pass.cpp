@@ -19,7 +19,7 @@ namespace kpengine::render
         return desc;
     }
 
-    bool ScreenProbeGatherPass::PrepareResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets)
+    bool ScreenProbeGatherPass::PrepareResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool world)
     {
         if (backend.GetCapabilities().max_sampled_textures_per_shader_stage < 11) return false;
         if (!sampler_.IsValid())
@@ -38,8 +38,10 @@ namespace kpengine::render
             ScreenProbeTarget::Coefficients, ScreenProbeTarget::Coefficients, ScreenProbeTarget::Mask};
         for (size_t stage = 0; stage < pipelines_.size(); ++stage)
         {
-            if (pipelines_[stage].IsValid()) continue;
-            const auto program = assets.Get<asset::ShaderProgramResource>(assets.GetBuiltIn(programs[stage]));
+            const bool world_stage=world && stage==static_cast<size_t>(ScreenProbeStage::Gather);
+            auto &pipeline=world_stage?world_gather_:pipelines_[stage];
+            if (pipeline.IsValid()) continue;
+            const auto program = assets.Get<asset::ShaderProgramResource>(assets.GetBuiltIn(world_stage?BuiltInRenderAsset::WorldGiGatherProgram:programs[stage]));
             if (!program) return false;
             const auto vertex = assets.Get<asset::ShaderResource>(program->GetData(ShaderStage::SHADER_STAGE_VERTEX, ShaderFormat::SHADER_FORMAT_GLSL));
             const auto fragment = assets.Get<asset::ShaderResource>(program->GetData(ShaderStage::SHADER_STAGE_FRAGMENT, ShaderFormat::SHADER_FORMAT_GLSL));
@@ -51,11 +53,11 @@ namespace kpengine::render
                 desc.color_attachment_formats.push_back(attachment.format);
             if (stage == static_cast<size_t>(ScreenProbeStage::Gather)) desc.color_attachment_formats.assign(3, TextureFormat::TEXTURE_FORMAT_RGBA16F);
             desc.descriptor_binding_descs.resize(1);
-            for (uint32_t binding = 0; binding < textures[stage]; ++binding)
+            for (uint32_t binding = 0; binding < textures[stage]+(world_stage?1u:0u); ++binding)
                 desc.descriptor_binding_descs[0].push_back({binding, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
-            desc.descriptor_binding_descs[0].push_back({textures[stage], 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM, ShaderStage::SHADER_STAGE_FRAGMENT});
-            pipelines_[stage] = backend.CreatePipelineResource(desc);
-            if (!pipelines_[stage].IsValid()) return false;
+            desc.descriptor_binding_descs[0].push_back({textures[stage]+(world_stage?1u:0u), 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM, ShaderStage::SHADER_STAGE_FRAGMENT});
+            pipeline = backend.CreatePipelineResource(desc);
+            if (!pipeline.IsValid()) return false;
         }
         return true;
     }
@@ -76,6 +78,7 @@ namespace kpengine::render
 
     void ScreenProbeGatherPass::Cleanup(graphics::RenderBackend &backend)
     {
+        if (world_gather_.IsValid()) backend.DestroyPipelineResource(world_gather_); world_gather_={};
         for (auto &pipeline : pipelines_) { if (pipeline.IsValid()) backend.DestroyPipelineResource(pipeline); pipeline = {}; }
         if (sampler_.IsValid()) backend.DestroySampler(sampler_); sampler_ = {};
         for (auto &target : targets_) { if (target) target->Cleanup(); target.reset(); }
@@ -87,7 +90,9 @@ namespace kpengine::render
         const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder)
     {
         const auto index = static_cast<size_t>(stage);
-        if (index >= pipelines_.size() || !pipelines_[index].IsValid() || !sampler_.IsValid() ||
+        if(index>=pipelines_.size())return false;
+        const auto pipeline=stage==ScreenProbeStage::Gather&&inputs.world?world_gather_:pipelines_[index];
+        if (index >= pipelines_.size() || !pipeline.IsValid() || !sampler_.IsValid() ||
             !fullscreen.IsReady() || !inputs.output || !inputs.output->IsValid() || !settings.Valid()) return false;
         struct alignas(16) Constants
         {
@@ -128,12 +133,13 @@ namespace kpengine::render
         case ScreenProbeStage::Mask: valid = add(inputs.raw); break;
         default: return false;
         }
+        if (stage==ScreenProbeStage::Gather && inputs.world) valid=valid&&add(inputs.world);
         if (!valid) return false;
         bindings.bindings.push_back(graphics::UniformBufferBinding{0, binding, uniform.buffer, uniform.offset, uniform.range});
-        const auto set = frame.AllocateResourceBindingSet(pipelines_[index], bindings);
-        if (!set.IsValid() || !recorder.BindPipeline(pipelines_[index])) return false;
+        const auto set = frame.AllocateResourceBindingSet(pipeline, bindings);
+        if (!set.IsValid() || !recorder.BindPipeline(pipeline)) return false;
         recorder.BindMesh(fullscreen.Mesh());
-        if (!recorder.BindResourceBindings(pipelines_[index], set)) return false;
+        if (!recorder.BindResourceBindings(pipeline, set)) return false;
         recorder.DrawIndexed(); return true;
     }
 }

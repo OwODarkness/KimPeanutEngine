@@ -37,7 +37,7 @@ layout(std140, binding = 7) uniform CaptureViewConstants
     vec4 light_direction_and_view;
     vec4 depth_params;
     vec4 punctual_depth_params;
-    vec4 diagnostic_params;
+    vec4 diagnostic_params,world_volume;
 } capture_constants;
 
 layout(std140, binding = 10) uniform PointShadowConstants
@@ -194,6 +194,41 @@ float linearize_punctual_depth(float depth, float near_plane, float far_plane)
 void main()
 {
     uint view = uint(capture_constants.light_direction_and_view.w + 0.5);
+    if(view>=37u&&view<=41u)
+    {
+        vec4 value=texture(diagnostic_texture,frag_texcoord);
+        out_color=vec4(max(value.rgb,vec3(0))/(1+max(value.rgb,vec3(0))),1);
+        if(view==38u)out_color=vec4(value.r/20,sqrt(max(0,value.g))/20,0,1);
+        if(view==39u)out_color=vec4(vec3(value.a),1);
+        if(view==41u)out_color=vec4(value.a<0?1:0,clamp(abs(value.a)/20,0,1),0,1);
+        if(view==40u)
+        {
+            out_color=vec4(vec3(.04),1);
+            float depth=texture(gbuffer_depth,frag_texcoord).r;
+            vec3 position=reconstruct_world_position(frag_texcoord,depth);
+            vec3 grid=(position-capture_constants.world_volume.xyz)/capture_constants.world_volume.w;
+            ivec3 cell=ivec3(floor(grid));
+            mat4 projection=inverse(capture_constants.inverse_view_projection);
+            vec2 resolution=textureSize(gbuffer_depth,0);
+            for(int z=0;z<2;++z)for(int y=0;y<2;++y)for(int x=0;x<2;++x)
+            {
+                ivec3 q=cell+ivec3(x,y,z);
+                if(any(lessThan(q,ivec3(0)))||any(greaterThan(q,ivec3(31,11,31))))continue;
+                vec4 clip=projection*vec4(capture_constants.world_volume.xyz+vec3(q)*capture_constants.world_volume.w,1);
+                if(clip.w<=0)continue;
+                vec3 ndc=clip.xyz/clip.w;vec2 uv=ndc.xy*.5+.5;
+#if KP_GRAPHICS_API_VULKAN
+                uv.y=1-uv.y;
+#endif
+                if(length((uv-frag_texcoord)*resolution)>3)continue;
+                if(ndc.z>depth*2-1+.002)continue;
+                int index=q.x+32*q.y+384*q.z;
+                float valid=texelFetch(diagnostic_texture,ivec2(index%128,index/128)*8+ivec2(4),0).a;
+                out_color=vec4(valid>.5?vec3(.1,1,.2):vec3(1,.2,.1),1);
+            }
+        }
+        return;
+    }
     if (view == CAPTURE_SPOT_SHADOW_DEPTH)
     {
         float depth = linearize_punctual_depth(

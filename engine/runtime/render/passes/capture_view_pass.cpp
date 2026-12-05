@@ -23,7 +23,7 @@ namespace kpengine::render
             Vector4f light_direction_and_view;
             Vector4f depth_params;
             Vector4f punctual_depth_params;
-            Vector4f diagnostic_params;
+            Vector4f diagnostic_params,world_volume;
         };
     }
 
@@ -104,7 +104,7 @@ namespace kpengine::render
     {
         const bool uses_diagnostic_texture =
             view == CaptureView::DiffuseSourceRadiance || view == CaptureView::DiffuseIrradiance || view == CaptureView::GiConfidence || view == CaptureView::HiZMinimum || view == CaptureView::HiZMaximum || view == CaptureView::HiZValidity ||
-            (view >= CaptureView::SsgiRaw && view <= CaptureView::ProbeAcceptance) ||
+            (view >= CaptureView::SsgiRaw && view <= CaptureView::WorldRays) ||
             view == CaptureView::FogTransmittance ||
             view == CaptureView::ScreenSpaceAoRaw ||
             view == CaptureView::ScreenSpaceAoFiltered;
@@ -165,6 +165,7 @@ namespace kpengine::render
         data.diagnostic_params = Vector4f{
             inputs.diagnostic_texture_available ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
 
+        data.world_volume=inputs.world_volume;
         const UniformAllocation constants = frame_context.AllocateUniform(data);
         const UniformAllocation point_constants = frame_context.AllocateUniform(point_shadow);
         if (!constants.IsValid() || !point_constants.IsValid())

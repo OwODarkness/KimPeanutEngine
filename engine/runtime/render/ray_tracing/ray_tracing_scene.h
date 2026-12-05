@@ -37,7 +37,7 @@ namespace kpengine::render
         const SceneDrawRecorder &draw_recorder;
         MaterialSystem *materials = nullptr;
         RenderResourceResolver *resources = nullptr;
-        bool path_tracing_enabled = false;
+        bool hit_records_required = false;
         bool acceleration_structures_required = true;
     };
 
@@ -54,7 +54,7 @@ namespace kpengine::render
     {
     public:
         bool Prepare(const RayTracingScenePrepareContext &context);
-        void PrepareLights(std::span<const Light> lights, bool path_tracing_enabled);
+        void PrepareLights(std::span<const Light> lights, bool hit_records_required, uint32_t maximum_lights = 128);
         bool PrepareBuildResources(graphics::RayTracingResourceOwner &owner,
                                    uint64_t frame_number);
         void CancelPreparedBuildResources(graphics::RayTracingResourceOwner *owner) noexcept;
@@ -112,7 +112,7 @@ namespace kpengine::render
         uint64_t ray_tracing_scene_cache_instance_signature_ = 0;
         uint64_t ray_tracing_scene_cache_material_signature_ = 0;
         uint64_t ray_tracing_scene_table_lighting_signature_ = 0;
-        bool ray_tracing_scene_cache_path_tracing_enabled_ = false;
+        bool ray_tracing_scene_cache_hit_records_required_ = false;
         bool ray_tracing_scene_cache_valid_ = false;
         bool frame_ray_tracing_scene_table_dirty_ = true;
         uint64_t ray_tracing_scene_record_cache_hits_total_ = 0;

@@ -62,7 +62,9 @@ PT remains a reference; OpenGL retains an honestly labelled supported screen tie
   [journal](../journal/2026-12-05-render-gi3.md). Proposed GPU/payload budgets fail.
 - [x] Implement GI4 as an opt-in tier with scoped runtime/stability evidence;
   [journal](../journal/2026-12-05-render-gi4.md). Quality/cost acceptance remains open.
-- [ ] Complete GI4's remaining gates and implement GI5 when requested.
+- [x] Implement GI5 as an opt-in independent world field with scoped runtime evidence;
+  [journal](../journal/2026-12-05-render-gi5.md).
+- [ ] Complete GI4/GI5 quality, response, cost and remaining lifetime acceptance gates.
 
 ## Validation and risks
 

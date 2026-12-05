@@ -198,5 +198,9 @@ void main()
     payload.metallic = clamp(metallic, 0.0, 1.0);
     payload.roughness = clamp(roughness, 0.04, 1.0);
     payload.radiance = vec3(0.0);
+#if KP_WORLD_GI
+    payload.hit = gl_HitKindEXT == gl_HitKindBackFacingTriangleEXT ? 2u : 1u;
+#else
     payload.hit = 1u;
+#endif
 }

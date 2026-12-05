@@ -3,6 +3,8 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <utility>
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -44,6 +46,8 @@ namespace kpengine::graphics
         VulkanAccelerationStructureOwner &operator=(const VulkanAccelerationStructureOwner &) = delete;
 
         bool IsSupported() const noexcept override { return supported_; }
+        void SetStorageBufferResolver(std::function<BufferHandle(BufferHandle)> resolve)
+        { resolve_storage_buffer_ = std::move(resolve); }
         std::optional<RayTracingBuildResources> PrepareBuildResources(
             std::span<const RayTracingBuildDesc> builds,
             uint64_t render_frame_number = 0) override;
@@ -205,6 +209,7 @@ namespace kpengine::graphics
         VkDevice device_ = VK_NULL_HANDLE;
         VkDescriptorSetLayout bindless_texture_layout_ = VK_NULL_HANDLE;
         VulkanBufferManager *buffer_manager_ = nullptr;
+        std::function<BufferHandle(BufferHandle)> resolve_storage_buffer_;
         TextureManager *texture_manager_ = nullptr;
         SamplerManager *sampler_manager_ = nullptr;
         HandleSystem<AccelerationStructureHandle> handle_system_;

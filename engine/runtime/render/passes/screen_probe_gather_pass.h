@@ -17,12 +17,13 @@ namespace kpengine::render
         std::array<const RenderTarget *, 4> depths{};
         const RenderTarget *anchors = nullptr, *radiance = nullptr, *filtered = nullptr;
         const RenderTarget *coefficients = nullptr, *raw = nullptr, *output = nullptr;
+        const RenderTarget *world = nullptr;
     };
     class ScreenProbeGatherPass final
     {
     public:
         static graphics::RenderTargetDesc DescribeTarget(ScreenProbeTarget, uint32_t width, uint32_t height);
-        bool PrepareResources(graphics::RenderBackend &, const PreparedRenderAssetCatalog &);
+        bool PrepareResources(graphics::RenderBackend &, const PreparedRenderAssetCatalog &, bool world = false);
         bool EnsureTargets(graphics::RenderBackend &, uint32_t width, uint32_t height);
         void Cleanup(graphics::RenderBackend &);
         bool Record(ScreenProbeStage, FrameContext &, const RenderCamera &, Vector2f jitter,
@@ -32,6 +33,7 @@ namespace kpengine::render
     private:
         std::array<std::unique_ptr<RenderTarget>, static_cast<size_t>(ScreenProbeTarget::Count)> targets_;
         std::array<graphics::PipelineHandle, static_cast<size_t>(ScreenProbeStage::Count)> pipelines_{};
+        graphics::PipelineHandle world_gather_{};
         graphics::SamplerHandle sampler_{};
         ScreenProbeDirections directions_{};
         uint32_t phase_ = UINT32_MAX;

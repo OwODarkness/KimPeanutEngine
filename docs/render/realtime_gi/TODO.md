@@ -1,6 +1,6 @@
 # Real-time GI roadmap
 
-**Status: GI0–GI4 implemented with scoped validation; GI4 acceptance and GI5 remain open.**
+**Status: GI0–GI5 opt-in implementations with scoped validation; GI4/GI5 acceptance remains open.**
 Parent: [Render roadmap](../TODO.md). Design: [PLANS](PLANS.md).
 Spec: [execution contract](../../../.spec/specs/render-realtime-gi.md).
 Current [GI4 review](.review/GI4.md): F1–F3 corrected with scoped evidence; broader acceptance remains open.
@@ -12,7 +12,7 @@ Current [GI4 review](.review/GI4.md): F1–F3 corrected with scoped evidence; br
 | [GI2](.plan/GI2.md) | Implemented; scoped checks passed | One-bounce color bleed, off identity on both APIs, bounded traversal oracle and 3×300-frame pairs; 8-ray cost exceeds the proposed GI3 budget; [evidence](../../../.spec/journal/2026-12-05-render-gi2.md) |
 | [GI3](.plan/GI3.md) | Implemented; scoped checks passed | Submitted history, motion/revision rejection, local RMS noise −75.8%, three matched 300-frame pairs; proposed cost/memory and full motion-quality gates remain open; [evidence](../../../.spec/journal/2026-12-05-render-gi3.md) |
 | [GI4](.plan/GI4.md) | Opt-in implementation; acceptance open | Directional probes, masked fallback, recurrent filtered history and Vulkan area shadows; local noise improves, first optimized pair regresses; [evidence](../../../.spec/journal/2026-12-05-render-gi4.md) |
-| [GI5](.plan/GI5.md) | Proposed | Independent Vulkan world updates, visibility-aware interpolation, off-screen response, bounded memory/refresh and lifetime evidence |
+| [GI5](.plan/GI5.md) | Opt-in implementation; acceptance open | Independent PT-off Vulkan updates, visibility-aware atlases, fixed-camera off-screen bounce, camera retention, OpenGL fallback and isolated rollback; [evidence](../../../.spec/journal/2026-12-05-render-gi5.md) |
 | GI6 | Deferred; overview only | Decide wider BVH miss fallback and optional software/SDF path from coverage/capability evidence |
 | GI7 | Deferred; overview only | Separate multi-bounce transport/convergence design and energy/staleness acceptance |
 
@@ -28,6 +28,9 @@ for parallel agents or concurrent builds.
 - [x] Implement GI2 half-resolution SSGI and scoped hit/miss/thickness checks (2026-12-05).
 - [x] Implement GI3 temporal irradiance with GI2 as its measured baseline (2026-12-05).
 - [x] Implement GI4 directional screen-probe sharing and submitted filtered feedback.
+- [x] Implement GI5's bounded independent world producer and unknown-screen resolve.
+- [ ] Close GI5 quantitative thin-wall/edge/motion quality, dirty-response latency,
+  three matched 1080p performance pairs, GPU failure injection and live shader reload.
 - [x] Resolve [GI4 review F1–F3](.review/GI4.md): dynamic history invalidation,
   consistent known-energy/coverage bounds and actual RT-consumer demand.
 - [ ] Close GI4 moving-camera/reference bias, three matched optimized pairs,

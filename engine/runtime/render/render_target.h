@@ -57,6 +57,7 @@ namespace kpengine::render
         friend class TemporalAaPass;
         friend class TemporalIrradiancePass;
         friend class ScreenProbeGatherPass;
+        friend class WorldIrradiancePass;
 
         void Initialize(graphics::RenderBackend &backend, const graphics::RenderTargetDesc &desc);
         // Wraps a target another owner allocated, such as one taken from the

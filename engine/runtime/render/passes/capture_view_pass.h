@@ -32,6 +32,7 @@ namespace kpengine::render
         graphics::TextureHandle diagnostic_texture;
         bool diagnostic_texture_available = false;
         graphics::SamplerHandle diagnostic_sampler;
+        Vector4f world_volume{};
     };
 
     class CaptureViewPass final

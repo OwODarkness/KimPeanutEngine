@@ -5,8 +5,10 @@
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT top_level;
 layout(set = 0, binding = 1, rgba16f) uniform image2D output_image;
+#if !KP_WORLD_GI
 layout(set = 0, binding = 35, rgba16f) readonly uniform image2D history_image;
 layout(set = 0, binding = 36, rgba16f) writeonly uniform image2D guide_image;
+#endif
 layout(set = 0, binding = 4) uniform sampler2D environment_texture;
 
 struct HitPayload
@@ -77,6 +79,15 @@ layout(set = 0, binding = 3, std140) uniform SceneData
     LightData lights[128];
 } scene;
 
+#if KP_WORLD_GI
+layout(std140,set=0,binding=5) uniform WorldConstants
+{
+    mat4 inverse_projection,inverse_view;
+    vec4 extent,origin_spacing,policy;
+    uvec4 update,age;
+} gi;
+layout(std430,set=0,binding=6) readonly buffer WorldLights { LightData lights[]; } world_lights;
+#endif
 layout(location = 0) rayPayloadEXT HitPayload payload;
 layout(location = 1) rayPayloadEXT uint visibility_payload;
 
@@ -145,6 +156,10 @@ bool TraceVisibility(vec3 origin, vec3 direction, float t_max)
 vec3 EvaluateBrdf(HitPayload surface, vec3 normal, vec3 view_direction,
                   vec3 light_direction)
 {
+#if KP_WORLD_GI
+    vec3 rho=(1-mix(vec3(.04),surface.albedo,surface.metallic))*(1-surface.metallic)*surface.albedo;
+    return rho/3.141592653589793;
+#endif
     const float n_dot_l = max(dot(normal, light_direction), 0.0);
     const float n_dot_v = max(dot(normal, view_direction), 0.0);
     if (n_dot_l <= 0.0 || n_dot_v <= 0.0)
@@ -184,11 +199,20 @@ vec3 DirectLight(HitPayload surface, vec3 view_direction, uint sample_index, uin
         ? min(uint(Random(32768u + bounce, sample_index) * float(light_count)),
               light_count - 1u)
         : 0u;
-    [[dont_unroll]] for (uint index = 0u; index < camera.scene_data.w; ++index)
+#if KP_WORLD_GI
+    uint first_light=selected_light, light_limit=light_count>0u?selected_light+1u:0u;
+#else
+    uint first_light=0u, light_limit=camera.scene_data.w;
+#endif
+    [[dont_unroll]] for (uint index = first_light; index < light_limit; ++index)
     {
         if (sample_one_light && index != selected_light)
             continue;
+#if KP_WORLD_GI
+        const LightData light = world_lights.lights[index];
+#else
         const LightData light = scene.lights[index];
+#endif
         vec3 light_direction;
         vec3 incident = light.color_intensity.rgb * light.color_intensity.a;
         float maximum_distance = 100000.0;
@@ -243,7 +267,11 @@ vec3 DirectLight(HitPayload surface, vec3 view_direction, uint sample_index, uin
         const float cosine = max(dot(normal, light_direction), 0.0);
         if (cosine <= 0.0)
             continue;
+#if KP_WORLD_GI
+        if (true)
+#else
         if ((type == 3u ? light.parameters.w : light.parameters.z) > 0.5)
+#endif
         {
             if (TraceVisibility(surface.position + normal * 0.002,
                                 light_direction, maximum_distance))
@@ -381,6 +409,31 @@ vec3 TraceContinuation(HitPayload primary, uint sample_index,
     return radiance;
 }
 
+#if KP_WORLD_GI
+void main()
+{
+    uint ray=gl_LaunchIDEXT.x,slot=gl_LaunchIDEXT.y;
+    uint probe=(gi.update.x+slot)%12288u;
+    uvec3 cell=uvec3(probe%32u,(probe/32u)%12u,probe/384u);
+    vec3 origin=gi.origin_spacing.xyz+vec3(cell)*gi.origin_spacing.w;
+    float z=1-2*(float(ray)+.5)/float(gi.update.z);
+    float angle=6.283185307179586*fract(float(ray)*.61803398875+float(gi.update.w%1024u)*.41421356237);
+    vec3 direction=vec3(sqrt(max(0,1-z*z))*cos(angle),sqrt(max(0,1-z*z))*sin(angle),z);
+    payload.hit=0u;payload.cone_width=0;payload.cone_spread=.01;
+    traceRayEXT(top_level,gl_RayFlagsOpaqueEXT,0xff,0,0,0,origin,.001,direction,gi.policy.x,0);
+    HitPayload surface=payload;
+    float distance=surface.hit==0u?gi.policy.x:length(surface.position-origin);
+    vec3 radiance=surface.radiance;
+    if(surface.hit!=0u)
+    {
+        bool stochastic=false;
+        radiance=surface.hit==2u?vec3(0):surface.emissive+DirectLight(surface,-direction,0u,0u,stochastic);
+        if(surface.hit==2u)distance=-max(distance,.001);
+    }
+    if(any(isnan(radiance))||any(isinf(radiance)))radiance=vec3(0);
+    imageStore(output_image,ivec2(ray,slot),vec4(clamp(radiance,vec3(0),vec3(65504)),distance));
+}
+#else
 void main()
 {
     const ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
@@ -465,3 +518,5 @@ void main()
         radiance_sum = batch_mean;
     imageStore(output_image, pixel, vec4(radiance_sum, accumulated_variance));
 }
+
+#endif

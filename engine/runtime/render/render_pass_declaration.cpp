@@ -7,6 +7,7 @@
 #include "render_world/scene_draw_list.h"
 #include "gi/hierarchical_depth.h"
 #include "passes/screen_probe_gather_pass.h"
+#include "passes/world_irradiance_pass.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -22,6 +23,14 @@ namespace kpengine::render
         using Scope = RenderGraphAttachmentScope;
         struct Provider { const char *name; Role role; };
         constexpr Provider kProviders[]{
+            {"world.metadata",Role::WorldMetadata},{"world.lights",Role::WorldLights},
+            {"world.rays",Role::WorldRays},
+            {"world.irradiance_read",Role::WorldIrradianceRead},
+            {"world.irradiance_write",Role::WorldIrradianceWrite},
+            {"world.distance_read",Role::WorldDistanceRead},
+            {"world.distance_write",Role::WorldDistanceWrite},
+            {"world.query",Role::WorldQuery},
+
             {"ssgi.probe_anchors", Role::ProbeAnchors},
             {"ssgi.probe_radiance", Role::ProbeRadiance},
             {"ssgi.probe_filtered", Role::ProbeFiltered},
@@ -207,8 +216,12 @@ namespace kpengine::render
         masked.inputs["acceptance"] = Texture(Role::ProbeMask);
         masked.inputs["acceptance"].formats = {TextureFormat::TEXTURE_FORMAT_R8_UNORM};
         masked.outputs["raw"].loads = {RenderGraphAttachmentOp::Load};
+        masked.inputs["world"]=Texture(Role::WorldQuery); masked.inputs["world"].optional=true;
         add(FixedRenderPassId::ScreenSpaceGiMasked, std::move(masked));
         add(FixedRenderPassId::ScreenSpaceGiTrace, std::move(c));
+        auto world_query=Texture(Role::WorldQuery);
+        world_query.formats={TextureFormat::TEXTURE_FORMAT_RGBA16F};
+        world_query.optional=true;
         const auto probe_port = [&](Role role, ScreenProbeTarget target, Usage usage = Usage::Sampled) {
             auto port = Texture(role, usage); port.layout = ScreenProbeGatherPass::DescribeTarget(target, 16, 16);
             port.required_provider = std::string("ssgi.probe_") +
@@ -231,7 +244,7 @@ namespace kpengine::render
             }
             p.outputs["result"] = probe_port(role, target, Usage::ColorAttachment);
             if (id == FixedRenderPassId::ScreenProbeGather)
-            { p.outputs["result"] = trace->outputs.at("raw"); }
+            { p.outputs["result"] = trace->outputs.at("raw"); p.inputs["world"]=world_query; }
             if (id == FixedRenderPassId::ScreenProbeMask)
             { p.inputs["raw"] = trace->outputs.at("raw"); p.inputs["raw"].usage = Usage::Sampled; p.inputs["raw"].stage = Stage::FragmentShader; }
             p.metrics.push_back({"probe_payload", GraphMetricUnit::Bytes, GraphMetricAggregation::Latest, "ScreenProbeGatherPass"});
@@ -329,6 +342,10 @@ namespace kpengine::render
             c.inputs["probe_radiance"] = probe_diagnostic;
             probe_diagnostic.frame_role = Role::ProbeMask; probe_diagnostic.scope = Scope::Colors(1);
             c.inputs["probe_acceptance"] = probe_diagnostic;
+            probe_diagnostic.frame_role=Role::WorldIrradianceWrite;c.inputs["world_irradiance"]=probe_diagnostic;
+            probe_diagnostic.frame_role=Role::WorldDistanceWrite;c.inputs["world_distance"]=probe_diagnostic;
+            probe_diagnostic.frame_role=Role::WorldQuery;c.inputs["world_query"]=probe_diagnostic;
+            probe_diagnostic.frame_role=Role::WorldRays;c.inputs["world_rays"]=probe_diagnostic;
             for (auto name : {"ao_raw", "ao_filtered", "hdr", "gi_lighting", "gi_irradiance"}) c.inputs[name].optional = true;
             c.outputs["color"] = Texture(debug ? Role::DebugViewOutput : Role::CaptureOutput, Usage::ColorAttachment);
             c.failure_policy = RenderGraphPassFailurePolicy::Optional;
@@ -351,13 +368,61 @@ namespace kpengine::render
         c.outputs["scratch"] = Group(Role::SceneScratch, Kind::Buffer, Usage::StorageWrite);
         c.outputs["tlas"] = Group(Role::SceneTlas, Kind::AccelerationStructure, Usage::AccelerationStructureBuildOutput);
         add(FixedRenderPassId::RayTracingTlasBuild, std::move(c));
+        const auto world_port=[&](Role role,WorldGiTarget kind,Usage usage=Usage::Sampled) {
+            auto p=Texture(role,usage); p.layout=WorldIrradiancePass::DescribeTarget(kind);
+            if(kind==WorldGiTarget::Query)p.layout.reset();
+            p.formats={kind==WorldGiTarget::DistanceRead||kind==WorldGiTarget::DistanceWrite?TextureFormat::TEXTURE_FORMAT_RG32F:TextureFormat::TEXTURE_FORMAT_RGBA16F};
+            p.loads={RenderGraphAttachmentOp::None};return p;
+        };
+        c={};c.type="render.world_trace";c.owner="Render/WorldIrradiancePass";c.required_capabilities={"world_irradiance"};
+        c.inputs["lights"]=Group(Role::WorldLights,Kind::Buffer,Usage::StorageRead,Stage::RayTracingShader);
+        c.inputs["geometry"]=Group(Role::SceneGeometry,Kind::Buffer,Usage::StorageRead,Stage::RayTracingShader);
+        c.inputs["tlas"]=Group(Role::SceneTlas,Kind::AccelerationStructure,Usage::AccelerationStructureRead,Stage::RayTracingShader);
+        c.outputs["rays"]=world_port(Role::WorldRays,WorldGiTarget::Rays,Usage::StorageWrite);c.outputs["rays"].stage=Stage::RayTracingShader;
+        c.parameters["origin_x"]={PipelineParameterContract::Kind::Number,data::PipelineParameter{-15.5}};
+        c.parameters["origin_y"]={PipelineParameterContract::Kind::Number,data::PipelineParameter{.1}};
+        c.parameters["origin_z"]={PipelineParameterContract::Kind::Number,data::PipelineParameter{-15.5}};
+        c.parameters["spacing"]={PipelineParameterContract::Kind::Number,data::PipelineParameter{1.0},.1,10};
+        c.parameters["distance"]={PipelineParameterContract::Kind::Number,data::PipelineParameter{20.0},10,1000};
+        c.parameters["hysteresis"]={PipelineParameterContract::Kind::Number,data::PipelineParameter{.8},0,.95};
+        c.parameters["normal_bias"]={PipelineParameterContract::Kind::Number,data::PipelineParameter{.05},0,.1};
+        c.parameters["view_bias"]={PipelineParameterContract::Kind::Number,data::PipelineParameter{.02},0,.1};
+        c.parameters["updates"]={PipelineParameterContract::Kind::Integer,data::PipelineParameter{int64_t{512}},1,512};
+        c.parameters["rays"]={PipelineParameterContract::Kind::Integer,data::PipelineParameter{int64_t{128}},32,128};
+        c.parameters["max_age"]={PipelineParameterContract::Kind::Integer,data::PipelineParameter{int64_t{120}},24,4096};
+        c.parameters["freeze"]={PipelineParameterContract::Kind::Boolean,data::PipelineParameter{false}};
+        c.parameters["requested_mode"]={PipelineParameterContract::Kind::Integer,data::PipelineParameter{int64_t{3}},0,3};
+        for(auto &[name,p]:c.parameters)p.impact=PipelineParameterContract::Impact::History;
+        for(const auto *name:{"world_active","world_updates","world_primary_rays","world_shadow_ray_cap","world_initialized","world_frame","world_reset_count","world_admitted_lights","world_omitted_lights","world_fallback_reason","world_oldest_age","world_dirty","world_texture_allocation_available"})
+            c.metrics.push_back({name,GraphMetricUnit::Count,GraphMetricAggregation::Latest,"WorldIrradiancePass"});
+        c.metrics.push_back({"world_payload",GraphMetricUnit::Bytes,GraphMetricAggregation::Latest,"WorldIrradiancePass"});
+        for(const char *name:{"world_texture_payload","world_texture_allocation"})c.metrics.push_back({name,GraphMetricUnit::Bytes,GraphMetricAggregation::Latest,"WorldIrradiancePass"});
+        add(FixedRenderPassId::WorldTrace,std::move(c));
+        c={};c.type="render.world_irradiance";c.owner="Render/WorldIrradiancePass";c.required_capabilities={"world_irradiance"};
+        c.inputs["metadata"]=Group(Role::WorldMetadata,Kind::Buffer,Usage::StorageRead,Stage::FragmentShader);
+        c.inputs["rays"]=world_port(Role::WorldRays,WorldGiTarget::Rays);
+        c.inputs["previous"]=world_port(Role::WorldIrradianceRead,WorldGiTarget::IrradianceRead);
+        c.outputs["atlas"]=world_port(Role::WorldIrradianceWrite,WorldGiTarget::IrradianceWrite,Usage::ColorAttachment);
+        add(FixedRenderPassId::WorldIrradiance,c);
+        c.type="render.world_distance";
+        c.inputs["previous"]=world_port(Role::WorldDistanceRead,WorldGiTarget::DistanceRead);
+        c.outputs["atlas"]=world_port(Role::WorldDistanceWrite,WorldGiTarget::DistanceWrite,Usage::ColorAttachment);
+        add(FixedRenderPassId::WorldDistance,std::move(c));
+        c={};c.type="render.world_query";c.owner="Render/WorldIrradiancePass";c.required_capabilities={"world_irradiance"};
+        c.inputs["gbuffer"]=Texture(Role::GBuffer,Usage::Sampled,Scope::Colors(2));
+        c.inputs["irradiance"]=world_port(Role::WorldIrradianceWrite,WorldGiTarget::IrradianceWrite);
+        c.inputs["distance"]=world_port(Role::WorldDistanceWrite,WorldGiTarget::DistanceWrite);
+        c.inputs["metadata"]=Group(Role::WorldMetadata,Kind::Buffer,Usage::StorageRead,Stage::FragmentShader);
+        c.inputs["depth"]=Texture(Role::WorldDepth);c.inputs["depth"].formats={TextureFormat::TEXTURE_FORMAT_RG32F};
+        c.outputs["query"]=world_port(Role::WorldQuery,WorldGiTarget::Query,Usage::ColorAttachment);
+        add(FixedRenderPassId::WorldQuery,std::move(c));
         return catalog;
     }
 
     PipelineCompileEnvironment CreateRenderFrameEnvironment(RenderFrameConditions conditions)
     {
         PipelineCompileEnvironment environment;
-        constexpr const char *names[]{"diagnostic_capture", "ray_query_shadow", "blas_build", "tlas_build", "path_trace", "debug_view", "ssao", "ssao_diagnostic", "taa", "height_fog"};
+        constexpr const char *names[]{"diagnostic_capture", "ray_query_shadow", "blas_build", "tlas_build", "path_trace", "debug_view", "ssao", "ssao_diagnostic", "taa", "height_fog", "world_updates"};
         for (size_t i = 0; i < kRenderFrameConditionFields.size(); ++i)
             environment.features[names[i]] = conditions.*kRenderFrameConditionFields[i];
         environment.features["gi_inputs"] = true;
@@ -367,12 +432,20 @@ namespace kpengine::render
         environment.features["screen_probe_inputs"] = true;
         for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
             environment.features["hiz_level_" + std::to_string(level)] = true;
-        environment.capabilities = {{"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}, {"ssgi", true}};
+        environment.capabilities = {{"world_irradiance", true}, {"ray_tracing", true}, {"path_tracing", true}, {"hiz_rg32f", true}, {"ssgi", true}};
         for (const auto &entry : kProviders)
         {
             PipelineImportProvider provider; const auto role = entry.role;
             provider.writable = role != Role::TemporalAaHistoryRead && role != Role::PathTraceHistory && role != Role::SceneGeometry && role != Role::SceneInstances;
-            if (role >= Role::ProbeAnchors && role <= Role::ProbeMask)
+            if(role==Role::WorldMetadata||role==Role::WorldLights){provider.kind=Kind::Buffer;provider.writable=false;}
+            else if(role>=Role::WorldRays && role<=Role::WorldQuery)
+            {
+                const auto kind=static_cast<WorldGiTarget>(uint8_t(role)-uint8_t(Role::WorldRays));
+                provider.texture=WorldIrradiancePass::DescribeTarget(kind);
+                provider.writable=role!=Role::WorldIrradianceRead&&role!=Role::WorldDistanceRead;
+                if(role==Role::WorldQuery){provider.frame_extent=true;provider.frame_extent_shift=1;}
+            }
+            else if (role >= Role::ProbeAnchors && role <= Role::ProbeMask)
                 provider.texture = ScreenProbeGatherPass::DescribeTarget(static_cast<ScreenProbeTarget>(static_cast<uint8_t>(role) - static_cast<uint8_t>(Role::ProbeAnchors)), 16, 16);
             else if (role == Role::GiFilteredHistoryRead || role == Role::GiFilteredHistoryWrite)
             {
@@ -421,6 +494,7 @@ namespace kpengine::render
     {
         CompiledRenderFramePlan plan;
         auto sized_environment = environment;
+        sized_environment.features["world_updates"]=sized_environment.features["world_updates"]&&WorldIrradiancePass::Requested(*artifact->document);
         for (const auto &entry : kProviders)
             if (entry.role >= Role::ProbeAnchors && entry.role <= Role::ProbeMask)
                 sized_environment.providers.at(entry.name).texture = ScreenProbeGatherPass::DescribeTarget(

@@ -58,6 +58,12 @@ namespace kpengine::render
         ScreenSpaceGiMaskedProgram,
         DeferredGiRayQueryProgram,
 
+        WorldGiTraceProgram,
+        WorldGiIrradianceProgram,
+        WorldGiDistanceProgram,
+        WorldGiQueryProgram,
+        WorldGiGatherProgram,
+        WorldGiMaskedProgram,
         Count,
     };
 

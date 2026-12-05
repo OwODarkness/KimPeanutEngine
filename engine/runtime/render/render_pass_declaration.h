@@ -55,6 +55,15 @@ namespace kpengine::render
         GiFilteredHistoryRead,
         GiFilteredHistoryWrite,
 
+        WorldRays,
+        WorldIrradianceRead,
+        WorldIrradianceWrite,
+        WorldDistanceRead,
+        WorldDistanceWrite,
+        WorldQuery,
+        WorldDepth,
+        WorldMetadata,
+        WorldLights,
         Count,
     };
 
@@ -117,6 +126,11 @@ namespace kpengine::render
         ScreenProbeGather,
         ScreenProbeMask,
         ScreenSpaceGiMasked,
+        WorldTrace,
+        WorldIrradiance,
+        WorldDistance,
+        WorldQuery,
+
         Count,
     };
 
@@ -134,6 +148,7 @@ namespace kpengine::render
         bool screen_space_ao_diagnostic = false;
         bool temporal_aa = true;
         bool height_fog = false;
+        bool world_irradiance_ready = true;
 
         friend bool operator==(const RenderFrameConditions &,
                                const RenderFrameConditions &) = default;
@@ -145,6 +160,7 @@ namespace kpengine::render
         &RenderFrameConditions::ray_tracing_path_trace, &RenderFrameConditions::debug_view,
         &RenderFrameConditions::screen_space_ao, &RenderFrameConditions::screen_space_ao_diagnostic,
         &RenderFrameConditions::temporal_aa, &RenderFrameConditions::height_fog,
+        &RenderFrameConditions::world_irradiance_ready,
     };
     inline constexpr std::size_t kRenderFrameVariantCount =
         std::size_t{1} << kRenderFrameConditionFields.size();

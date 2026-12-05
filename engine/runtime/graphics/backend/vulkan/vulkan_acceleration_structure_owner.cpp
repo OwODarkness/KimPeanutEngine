@@ -766,7 +766,18 @@ namespace kpengine::graphics
                     if constexpr (std::is_same_v<Binding, UniformBufferBinding> ||
                                   std::is_same_v<Binding, RayTracingStorageBufferBinding>)
                     {
-                        VulkanBufferResource *buffer = buffer_manager_->GetBufferResource(value.buffer);
+                        BufferHandle native = value.buffer;
+                        if constexpr (std::is_same_v<Binding, RayTracingStorageBufferBinding>)
+                        {
+                            if (resolve_storage_buffer_)
+                            {
+                                const auto resolved = resolve_storage_buffer_(value.buffer);
+                                if (resolved.IsValid()) native = resolved;
+                                else if ((value.buffer.id & 0x80000000u) != 0)
+                                    throw std::runtime_error("RT storage buffer has no written frame slot");
+                            }
+                        }
+                        VulkanBufferResource *buffer = buffer_manager_->GetBufferResource(native);
                         const VkDescriptorType expected =
                             std::is_same_v<Binding, UniformBufferBinding>
                                 ? (type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC

@@ -1,9 +1,51 @@
 # GI5 — world-space irradiance field
 
-**Status: proposed.** Depends on GI0's source/hit-lighting semantics and the
+**Status: opt-in implementation; scoped runtime checks passed, full acceptance open.** Depends on GI0's source/hit-lighting semantics and the
 GI1–GI4 screen tier for combined resolve. This is the concrete endpoint of the
 current plan. It includes a small independent Vulkan BVH tracing path from the
 user's Stage 6; a general SDF system remains deferred.
+Execution: [GI5 journal](../../../../.spec/journal/2026-12-05-render-gi5.md).
+
+## Initial implementation boundary
+
+The opt-in roots are `pipeline/gi5.renderpipeline` and the controlled
+`pipeline/gi5_cornell.renderpipeline`. Both force PT off and omit unused PT
+history imports. The authored origins are (-15.5, -1.5, -15.5) at 1 m for
+Sponza, and (-7.75, -.75, -7.75) at .5 m for Cornell/off-screen fixtures.
+Fixed counts remain 32×12×32. Boundaries fade; these are deliberate authored
+volumes, not automatically inferred complete scene coverage.
+
+WorldIrradianceCache owns accepted scheduling and immediate dirty invalidation;
+WorldIrradiancePass owns two irradiance/distance atlas pairs, ray scratch,
+and a half-resolution receiver query; FrameContext owns streaming buffer uploads.
+Border evaluation
+is fused into each atlas convolution. Oldest-first cyclic scheduling preserves
+its cursor on dirty geometry/light epochs; continuous changes must not restart
+at probe zero and starve the rest of the field. Camera-neighborhood preference
+and local dirty bounds remain later scheduling refinements.
+
+The existing hit decoder and direct-light shader source have an independent
+world entry point/variant. It emits one-hit diffuse L0 with one uniformly chosen
+admitted light and at most one analytic visibility ray. It does not execute the
+PT bounce loop, primary-hit cache or progressive image history. Up to 1,024
+light records use separate bounded frame storage; the shared 64 KiB geometry /
+material table retains its ABI and 128-light compatibility tail. No camera
+cluster lookup supplies off-screen lights.
+
+World queries select the same nearest full-resolution receiver in each half
+cell as GI4. Gather and masked SSGI replace only their unknown contribution
+with confidence-weighted E_world/pi. Mode 3 requests the field; unsupported
+APIs retain mode 2 with fallback reason 2. Missing scene buffers during loading
+retain screen GI with reason 3, then switch to world updates once ready.
+Ordinary camera movement/cuts do not invalidate the field.
+
+Semantic captures: `world_irradiance`, `world_distance`, `world_coverage`,
+`world_probes` (receiver-adjacent probe placement/classification), and
+`world_rays`. Graph metrics report update/ray caps, attempted initialization,
+dirty count, age, admitted/omitted lights and logical/native texture bytes.
+Attempted initialization is not a count of GPU-classified valid probes.
+GI5 acceptance remains pending until the journal contains actual runtime,
+off-screen response, capability fallback, quality and cost evidence.
 
 ## Representation: fixed world volume first
 
@@ -131,8 +173,9 @@ complete estimates by quality confidence but must label its coarser coverage.
 
 ## Lifecycle, controls and diagnostics
 
-`WorldIrradianceCache` owns copied volume parameters, schedule, reset reasons,
-logical persistent atlas handles and validity. Graphics owns native images/AS
+`WorldIrradianceCache` owns copied volume parameters, schedule, reset reasons
+and CPU validity. `WorldIrradiancePass` owns logical persistent atlas handles;
+Graphics owns native images/AS
 and safe release. Import previous/current atlases and scratch with exact graph
 permissions. Publish updated indices, ages and epochs only after accepted
 submission. Failed update frames keep the previous accepted field; newly dirty

@@ -19,7 +19,12 @@ layout(location = 2) out vec4 out_unknown;
 #endif
 #if KP_SSGI_MASKED
 layout(binding = 10) uniform sampler2D probe_acceptance;
+#if KP_WORLD_GI
+layout(binding=11) uniform sampler2D world_irradiance;
+layout(std140,binding=12) uniform SsgiConstants
+#else
 layout(std140, binding = 11) uniform SsgiConstants
+#endif
 #else
 layout(std140, binding = 10) uniform SsgiConstants
 #endif
@@ -289,6 +294,10 @@ void main()
     vec3 unknown_radiance = vec3(rho.r > 1e-5 ? fallback.r / rho.r : 0.0,
                                  rho.g > 1e-5 ? fallback.g / rho.g : 0.0,
                                  rho.b > 1e-5 ? fallback.b / rho.b : 0.0);
+#if KP_WORLD_GI
+    vec4 world=texelFetch(world_irradiance,radiance_pixel(half_pixel,ivec2(gi.extent.zw)),0);
+    unknown_radiance=mix(unknown_radiance,max(world.rgb,vec3(0))/PI,clamp(world.a,0,1));
+#endif
     float bias = min(0.05, max(0.01, nearest * 0.001));
     int count = int(gi.trace_settings.x), hits = 0, steps = 0;
     int outcomes[9]; for (int i = 0; i < 9; ++i) outcomes[i] = 0;

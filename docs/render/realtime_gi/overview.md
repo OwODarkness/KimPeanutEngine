@@ -1,13 +1,14 @@
 # Real-time global illumination overview
 
-**Status: GI0–GI4 implemented with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
+**Status: GI0–GI5 opt-in implementations with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
 separate from R6 interactive path tracing and RG6 clustered direct lighting.
 GI0 supplies transport inputs/composition and GI1 supplies conservative depth
 acceleration. GI2 adds bounded half-resolution diffuse screen traces and spatial
 reconstruction on Vulkan/OpenGL. GI3 adds separately owned submitted-frame
 irradiance history. GI4 adds directional screen probes and filtered irradiance
-feedback as an opt-in tier; its quality/cost gates remain open. GI5–GI7 are not
-implemented. Start with the
+feedback as an opt-in tier; its quality/cost gates remain open. GI5 adds a fixed,
+visibility-aware world irradiance field with independent Vulkan probe tracing;
+full acceptance remains open. GI6–GI7 are deferred. Start with the
 [architecture](PLANS.md), [roadmap](TODO.md), and [execution spec](../../../.spec/specs/render-realtime-gi.md).
 
 ## Goal and scope
@@ -52,6 +53,18 @@ PT off; OpenGL's center-map fallback is not the same reference. See the
 [GI4 journal](../../../.spec/journal/2026-12-05-render-gi4.md).
 
 ## Assessment of the supplied sequence
+
+GI5 is opt-in through `pipeline/gi5.renderpipeline` or the controlled
+`pipeline/gi5_cornell.renderpipeline`. It shares the scene/AS/material decoder,
+traces up to 512 probes ×128 directions per accepted frame, and fills unknown
+screen transport from directional irradiance/distance atlases. Off-screen red
+bounce responds to a light moved out of range and restored at a fixed camera;
+camera motion retains the field. OpenGL reports the screen-probe fallback.
+This is a DDGI-style diffuse field combined with screen probes, broadly similar
+to a small part of Lumen's hybrid strategy, without its surface cache,
+reflections or multi-bounce system. See the
+[GI5 journal](../../../.spec/journal/2026-12-05-render-gi5.md) for evidence,
+memory costs and remaining quality/response/lifetime gates.
 
 The user's seven-stage diagram is a useful progression. Add an input/composition
 contract before Hi-Z, and bring the smallest independent BVH tracer into Stage 5.

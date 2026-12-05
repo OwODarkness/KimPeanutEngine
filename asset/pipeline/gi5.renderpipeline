@@ -1,0 +1,676 @@
+{
+  "schema_version": 2,
+  "kind": "root",
+  "id": "gi5",
+  "imports": {
+    "color": {
+      "kind": "texture",
+      "provider": "frame.scene_color"
+    },
+    "gbuffer": {
+      "kind": "texture",
+      "provider": "frame.gbuffer"
+    },
+    "directional": {
+      "kind": "texture",
+      "provider": "shadow.directional"
+    },
+    "spot": {
+      "kind": "texture",
+      "provider": "shadow.spot"
+    },
+    "point": {
+      "kind": "texture",
+      "provider": "shadow.point"
+    },
+    "capture": {
+      "kind": "texture",
+      "provider": "frame.capture"
+    },
+    "debug": {
+      "kind": "texture",
+      "provider": "frame.debug"
+    },
+    "taa_history": {
+      "kind": "texture",
+      "provider": "taa.history"
+    },
+    "taa_output": {
+      "kind": "texture",
+      "provider": "taa.output"
+    },
+    "geometry": {
+      "kind": "buffer",
+      "provider": "scene.geometry"
+    },
+    "instances": {
+      "kind": "buffer",
+      "provider": "scene.instances"
+    },
+    "scratch": {
+      "kind": "buffer",
+      "provider": "scene.scratch"
+    },
+    "blas": {
+      "kind": "acceleration_structure",
+      "provider": "scene.blas"
+    },
+    "tlas": {
+      "kind": "acceleration_structure",
+      "provider": "scene.tlas"
+    },
+    "ssgi_history": {
+      "kind": "texture",
+      "provider": "ssgi.history"
+    },
+    "ssgi_output": {
+      "kind": "texture",
+      "provider": "ssgi.output"
+    },
+    "probe_anchors": {
+      "kind": "texture",
+      "provider": "ssgi.probe_anchors"
+    },
+    "probe_radiance": {
+      "kind": "texture",
+      "provider": "ssgi.probe_radiance"
+    },
+    "probe_filtered": {
+      "kind": "texture",
+      "provider": "ssgi.probe_filtered"
+    },
+    "probe_coefficients": {
+      "kind": "texture",
+      "provider": "ssgi.probe_coefficients"
+    },
+    "probe_mask": {
+      "kind": "texture",
+      "provider": "ssgi.probe_mask"
+    },
+    "ssgi_filtered_history": {
+      "kind": "texture",
+      "provider": "ssgi.filtered_history"
+    },
+    "ssgi_filtered_output": {
+      "kind": "texture",
+      "provider": "ssgi.filtered_output"
+    },
+    "world_rays": {
+      "kind": "texture",
+      "provider": "world.rays"
+    },
+    "world_irradiance_read": {
+      "kind": "texture",
+      "provider": "world.irradiance_read"
+    },
+    "world_irradiance_write": {
+      "kind": "texture",
+      "provider": "world.irradiance_write"
+    },
+    "world_distance_read": {
+      "kind": "texture",
+      "provider": "world.distance_read"
+    },
+    "world_distance_write": {
+      "kind": "texture",
+      "provider": "world.distance_write"
+    },
+    "world_query": {
+      "kind": "texture",
+      "provider": "world.query"
+    },
+    "world_metadata": {
+      "kind": "buffer",
+      "provider": "world.metadata"
+    },
+    "world_lights": {
+      "kind": "buffer",
+      "provider": "world.lights"
+    }
+  },
+  "components": {
+    "scene": {
+      "asset": "path_tracing/scene.renderpipeline",
+      "inputs": {
+        "geometry": "$imports.geometry",
+        "instances": "$imports.instances",
+        "blas": "$imports.blas",
+        "scratch": "$imports.scratch"
+      },
+      "targets": {
+        "blas": "$imports.blas",
+        "tlas": "$imports.tlas",
+        "scratch": "$imports.scratch"
+      }
+    },
+    "raster": {
+      "asset": "raster/gi5.renderpipeline",
+      "inputs": {
+        "taa_history": "$imports.taa_history",
+        "tlas": {
+          "source": "scene.tlas",
+          "fallback": "$imports.tlas"
+        },
+        "depth0": "hiz_0.interval",
+        "depth2": {
+          "source": "hiz_2.interval",
+          "fallback": "hiz_0.interval"
+        },
+        "depth4": {
+          "source": "hiz_4.interval",
+          "fallback": "hiz_0.interval"
+        },
+        "depth6": {
+          "source": "hiz_6.interval",
+          "fallback": "hiz_0.interval"
+        },
+        "ssgi_history": "$imports.ssgi_history",
+        "ssgi_filtered_history": "$imports.ssgi_filtered_history",
+        "world_irradiance_read": "$imports.world_irradiance_read",
+        "world_distance_read": "$imports.world_distance_read",
+        "world_geometry": "$imports.geometry",
+        "world_metadata": "$imports.world_metadata",
+        "world_lights": "$imports.world_lights"
+      },
+      "targets": {
+        "gbuffer": "$imports.gbuffer",
+        "directional": "$imports.directional",
+        "spot": "$imports.spot",
+        "point": "$imports.point",
+        "taa_output": "$imports.taa_output",
+        "color": "$imports.color",
+        "ssgi_output": "$imports.ssgi_output",
+        "probe_anchors": "$imports.probe_anchors",
+        "probe_radiance": "$imports.probe_radiance",
+        "probe_filtered": "$imports.probe_filtered",
+        "probe_coefficients": "$imports.probe_coefficients",
+        "probe_mask": "$imports.probe_mask",
+        "ssgi_filtered_output": "$imports.ssgi_filtered_output",
+        "world_rays": "$imports.world_rays",
+        "world_irradiance_write": "$imports.world_irradiance_write",
+        "world_distance_write": "$imports.world_distance_write",
+        "world_query": "$imports.world_query"
+      }
+    },
+    "diagnostics": {
+      "asset": "features/diagnostics/world_diagnostics.renderpipeline",
+      "inputs": {
+        "gbuffer": "raster.gbuffer",
+        "directional": "raster.directional",
+        "spot": "raster.spot",
+        "point": "raster.point",
+        "ao_raw": "raster.ao_raw",
+        "ao_filtered": "raster.ao_filtered",
+        "hdr": "raster.hdr",
+        "gi_lighting": {
+          "source": "raster.gi_lighting",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "gi_irradiance": {
+          "source": "raster.gi_irradiance",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "gi_inputs"
+              }
+            ]
+          }
+        },
+        "hiz": "hiz_0.interval",
+        "ssgi_raw": "raster.ssgi_raw",
+        "ssgi_filtered": "raster.ssgi_filtered",
+        "ssgi_temporal": {
+          "source": "raster.ssgi_temporal",
+          "when": {
+            "feature": "ssgi_temporal_inputs"
+          }
+        },
+        "probe_anchors": {
+          "source": "raster.probe_anchors",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_radiance": {
+          "source": "raster.probe_radiance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "probe_acceptance": {
+          "source": "raster.probe_acceptance",
+          "when": {
+            "feature": "screen_probe_inputs"
+          }
+        },
+        "world_irradiance": {
+          "source": "raster.world_irradiance",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_distance": {
+          "source": "raster.world_distance",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_query": {
+          "source": "raster.world_query",
+          "when": {
+            "feature": "world_updates"
+          }
+        },
+        "world_rays": {
+          "source": "raster.world_rays",
+          "when": {
+            "feature": "world_updates"
+          }
+        }
+      },
+      "targets": {
+        "capture": "$imports.capture",
+        "debug": "$imports.debug"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "hiz_0",
+      "type": "render.hiz_initialize",
+      "type_version": 1,
+      "when": true,
+      "inputs": {
+        "source": "raster.gbuffer"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_0",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_1",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_1"
+      },
+      "inputs": {
+        "source": "hiz_0.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_1",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_2",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_2"
+      },
+      "inputs": {
+        "source": "hiz_1.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_2",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_3",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_3"
+      },
+      "inputs": {
+        "source": "hiz_2.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_3",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_4",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_4"
+      },
+      "inputs": {
+        "source": "hiz_3.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_4",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_5",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_5"
+      },
+      "inputs": {
+        "source": "hiz_4.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_5",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_6",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_6"
+      },
+      "inputs": {
+        "source": "hiz_5.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_6",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_7",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_7"
+      },
+      "inputs": {
+        "source": "hiz_6.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_7",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_8",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_8"
+      },
+      "inputs": {
+        "source": "hiz_7.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_8",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_9",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_9"
+      },
+      "inputs": {
+        "source": "hiz_8.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_9",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_10",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_10"
+      },
+      "inputs": {
+        "source": "hiz_9.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_10",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_11",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_11"
+      },
+      "inputs": {
+        "source": "hiz_10.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_11",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "hiz_12",
+      "type": "render.hiz_reduce",
+      "type_version": 1,
+      "when": {
+        "feature": "hiz_level_12"
+      },
+      "inputs": {
+        "source": "hiz_11.interval"
+      },
+      "outputs": {
+        "interval": {
+          "resource": "$resources.hiz_12",
+          "load": "clear"
+        }
+      }
+    },
+    {
+      "id": "editor_composite",
+      "type": "render.editor_composite",
+      "type_version": 1,
+      "when": true,
+      "inputs": {
+        "color": "raster.color",
+        "capture": {
+          "source": "diagnostics.capture",
+          "when": {
+            "feature": "diagnostic_capture"
+          }
+        },
+        "debug": {
+          "source": "diagnostics.debug",
+          "when": {
+            "feature": "debug_view"
+          }
+        }
+      },
+      "outputs": {},
+      "depends_on": [
+        {
+          "pass": "scene.blas",
+          "when": {
+            "all": [
+              {
+                "feature": "blas_build"
+              },
+              {
+                "not": {
+                  "feature": "ray_query_shadow"
+                }
+              },
+              {
+                "not": {
+                  "feature": "tlas_build"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "pass": "scene.tlas",
+          "when": {
+            "all": [
+              {
+                "feature": "tlas_build"
+              },
+              {
+                "not": {
+                  "feature": "ray_query_shadow"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "exports": {
+    "scene_color": "raster.color",
+    "capture": {
+      "source": "diagnostics.capture",
+      "when": {
+        "feature": "diagnostic_capture"
+      }
+    },
+    "debug": {
+      "source": "diagnostics.debug",
+      "when": {
+        "feature": "debug_view"
+      }
+    }
+  },
+  "features": {
+    "path_trace": false,
+    "gi_inputs": true,
+    "hiz_inputs": true,
+    "ssgi_inputs": true,
+    "ssgi_temporal_inputs": true,
+    "screen_probe_inputs": true
+  },
+  "resources": {
+    "hiz_0": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 0
+    },
+    "hiz_1": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 1
+    },
+    "hiz_2": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 2
+    },
+    "hiz_3": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 3
+    },
+    "hiz_4": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 4
+    },
+    "hiz_5": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 5
+    },
+    "hiz_6": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 6
+    },
+    "hiz_7": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 7
+    },
+    "hiz_8": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 8
+    },
+    "hiz_9": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 9
+    },
+    "hiz_10": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 10
+    },
+    "hiz_11": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 11
+    },
+    "hiz_12": {
+      "kind": "texture",
+      "format": "rg32f",
+      "extent": "frame",
+      "extent_shift": 12
+    }
+  }
+}

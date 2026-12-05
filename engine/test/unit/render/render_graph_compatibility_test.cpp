@@ -68,13 +68,14 @@ TEST(RenderGraphCompatibilityTest, AllConditionVariantsRetainLegacyNativeAccessS
     const auto artifact = composed.artifact;
     std::ifstream input(std::string(KPENGINE_TEST_SOURCE_DIR) + "/engine/test/unit/render/fixtures/production_legacy_access_hashes.json");
     const auto expected = Json::parse(input);
-    ASSERT_EQ(expected.size(), kRenderFrameVariantCount);
+    // The appended world-readiness bit does not change the legacy raster root.
+    ASSERT_EQ(expected.size()*2, kRenderFrameVariantCount);
     for (size_t bits = 0; bits < kRenderFrameVariantCount; ++bits)
     {
         const auto plan = CompileRenderFramePlan(artifact, catalog, CreateRenderFrameEnvironment(DecodeRenderFrameVariant(bits)));
         ASSERT_TRUE(plan.Succeeded()) << bits << ": " << (plan.compilation.diagnostics.empty() ? "" : plan.compilation.diagnostics.front().message);
         const auto semantics = NativeSemantics(plan);
-        ASSERT_EQ(data::PipelineContentHash(semantics.dump()), expected[bits].get<std::string>()) << bits << ": " << semantics.dump();
+        ASSERT_EQ(data::PipelineContentHash(semantics.dump()), expected[bits%expected.size()].get<std::string>()) << bits << ": " << semantics.dump();
     }
 }
 

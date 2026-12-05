@@ -38,6 +38,11 @@ namespace kpengine::render
             if (view == "probe_anchors") return CaptureView::ProbeAnchors;
             if (view == "probe_radiance") return CaptureView::ProbeRadiance;
             if (view == "probe_ray_work") return CaptureView::ProbeRayWork;
+            if (view == "world_irradiance") return CaptureView::WorldIrradiance;
+            if (view == "world_distance") return CaptureView::WorldDistance;
+            if (view == "world_coverage") return CaptureView::WorldCoverage;
+            if (view == "world_probes") return CaptureView::WorldProbes;
+            if (view == "world_rays") return CaptureView::WorldRays;
             if (view == "probe_acceptance") return CaptureView::ProbeAcceptance;
             if (view == "hiz_min") return CaptureView::HiZMinimum;
             if (view == "hiz_max") return CaptureView::HiZMaximum;
