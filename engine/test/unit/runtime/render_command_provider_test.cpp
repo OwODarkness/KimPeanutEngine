@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "render/command/render_command_provider.h"
+#include "render/render_system.h"
 #include "render/command/render_graph_command_provider.h"
 
 TEST(RenderGraphCommandProviderTest, RegistersReadOnlyImmediateCommandsAndReleasesTheirLifetime)
@@ -59,7 +60,8 @@ TEST(RenderCommandProviderTest, OwnsCanonicalNamesAndReleasesRegistrations)
         ASSERT_TRUE(commands.IsSuccess()) << commands.diagnostic;
         for (const char *name : {"render.path_tracing.probe", "render.path_tracing.configure",
                                 "render.screen_space_ao.configure", "render.temporal_aa.configure",
-                                "render.height_fog.configure", "render.path_tracing.debug.fail_next_dispatch"})
+                                "render.height_fog.configure", "render.path_tracing.debug.fail_next_dispatch",
+                                "render.geometry.view"})
             EXPECT_TRUE(registry.Find(name)) << name;
         const auto unavailable = registry.Execute({"render.path_tracing.debug.fail_next_dispatch", {}},
             {command::CommandOrigin::Test, command::CommandThread::Game, command::CommandCapability::Mutating});
@@ -105,4 +107,23 @@ TEST(RenderCommandProviderTest, HeightFogUsesTheInjectedSettingsSubmissionRoute)
         {command::CommandOrigin::Test, command::CommandThread::Game, command::CommandCapability::Mutating});
     EXPECT_EQ(result.status, command::CommandStatus::Success) << result.message;
     EXPECT_TRUE(submitted);
+}
+
+TEST(RenderCommandProviderTest, GeometryViewQueriesStateAndRejectsUnavailableOrInvalidModes)
+{
+    command::CommandRegistry registry;
+    render::RenderSystem system;
+    auto commands = render::RegisterRenderCommands(registry, [&] { return &system; }, SettingsSink());
+    ASSERT_TRUE(commands.IsSuccess());
+    const command::CommandContext context{command::CommandOrigin::Test,
+        command::CommandThread::Game, command::CommandCapability::Mutating};
+    const auto query = registry.Execute({"render.geometry.view", {}}, context);
+    EXPECT_EQ(query.status, command::CommandStatus::Success);
+    EXPECT_EQ(system.GetGeometryDiagnosticInfo().requested, render::GeometryDiagnosticView::Lit);
+    const auto triangles = registry.Execute({"render.geometry.view", {{"mode", std::string("triangles")}}}, context);
+    EXPECT_EQ(triangles.status, command::CommandStatus::Failed);
+    const auto invalid = registry.Execute({"render.geometry.view", {{"mode", std::string("clusters")}}}, context);
+    EXPECT_NE(invalid.status, command::CommandStatus::Success);
+    const auto lit = registry.Execute({"render.geometry.view", {{"mode", std::string("lit")}}}, context);
+    EXPECT_EQ(lit.status, command::CommandStatus::Success);
 }

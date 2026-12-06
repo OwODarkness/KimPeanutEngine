@@ -62,6 +62,8 @@ namespace kpengine::render
                 {BuiltInRenderAsset::AreaShadowTraceProgram, "shader/area_shadow_trace.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::AreaShadowResolveProgram, "shader/area_shadow_resolve.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::DeferredGiAreaShadowProgram, "shader/deferred_gi_area_shadow.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::GeometryTrianglesProgram, "shader/geometry_triangles.shader",
+                 asset::AssetType::KPAT_ShaderProgram},
             }};
 
         static_assert([] {

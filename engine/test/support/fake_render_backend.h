@@ -224,10 +224,11 @@ namespace kpengine::test
     class FakeBackend final : public graphics::RenderBackend
     {
     public:
-        explicit FakeBackend(std::shared_ptr<BackendProbe> probe)
+        explicit FakeBackend(std::shared_ptr<BackendProbe> probe, bool primitive_id = false)
             : probe_(std::move(probe)), readback_(*probe_), recorder_(*this)
         {
             capabilities_.max_readonly_storage_buffer_bytes = 8 * 1024 * 1024;
+            capabilities_.fragment_primitive_id = primitive_id;
         }
 
         ~FakeBackend() override { probe_->events.push_back("backend_destruct"); }

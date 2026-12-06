@@ -34,6 +34,7 @@ namespace kpengine::graphics
         uint64_t storage_buffer_offset_alignment = 1;
         uint32_t max_color_attachments = 0;
         bool rg32f_render_targets = false;
+        bool fragment_primitive_id = false;
 
         constexpr bool SupportsBindlessTextures() const noexcept
         {

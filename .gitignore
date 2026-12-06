@@ -135,6 +135,7 @@ deprecated/
 !/asset/material/gi3_*.material
 !/asset/material/r7_pbr_*.material
 !/asset/material/sponza_raster_baseline.material
+!/asset/material/cluster_geometry_clay.material
 
 # Build output
 build/
@@ -201,6 +202,8 @@ imgui.ini
 /content/model/model/sponza/
 /content/material/model/sponza/
 /content/texture/model/sponza/
+/content/model/model/threedscans_animals/
+/content/material/model/threedscans_animals/
 
 # Common generated tool/runtime directories
 __pycache__/
@@ -250,6 +253,8 @@ logs/
 !/asset/pipeline/raster/deferred.renderpipeline
 !/asset/pipeline/raster.renderpipeline
 !/asset/pipeline/scene3d.renderpipeline
+
+!asset/shader/geometry_triangles.shader
 
 # GI4 screen-probe assets
 !asset/shader/screen_probe_*.shader

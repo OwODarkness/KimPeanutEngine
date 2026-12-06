@@ -250,6 +250,8 @@ namespace kpengine::editor::ui
         bool released = false;
         bool cancelled = false;
         UiVec2 pointer_position{};
+        bool keyboard_focused = false;
+        bool text_input_active = false;
     };
 
     struct UiEditResult

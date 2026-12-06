@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "environment": {
+    "texture": "texture/hdr/qwantani_dusk_2_puresky_4k.hdr",
+    "ibl_intensity": 0.4
+  },
+  "objects": [
+    {
+      "id": "CG0 Rhino",
+      "name": "CG0 Rhino",
+      "kind": "static_mesh",
+      "model": "model/threedscans_animals/cg0_rhino",
+      "material": "material/cluster_geometry_clay.material",
+      "materials": [
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material"
+      ],
+      "casts_shadow": false,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "main_camera",
+      "name": "CG0 Camera",
+      "kind": "camera",
+      "transform": {
+        "position": [
+          1.6,
+          1.0,
+          2.2
+        ],
+        "rotation_degrees": [
+          -21.10597376742828,
+          -126.02737338510362,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "projection": "perspective",
+      "near_plane": 0.02,
+      "far_plane": 200,
+      "field_of_view_degrees": 40,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "sun",
+      "name": "CG0 Key",
+      "kind": "directional_light",
+      "direction": [
+        -0.4,
+        -1,
+        -0.3
+      ],
+      "color": [
+        1,
+        0.95,
+        0.86
+      ],
+      "intensity": 3,
+      "casts_shadow": false
+    }
+  ]
+}

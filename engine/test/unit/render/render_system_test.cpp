@@ -564,7 +564,8 @@ namespace
 
     std::shared_ptr<const render::PreparedRenderAssetCatalog> BuildPreparedCatalog(
         const std::vector<asset::AssetID> &extra_textures = {},
-        std::shared_ptr<const data::PipelineArtifact> pipeline = {}, bool instanced = false)
+        std::shared_ptr<const data::PipelineArtifact> pipeline = {}, bool instanced = false,
+        bool diagnostic_program_enabled = false)
     {
         render::PreparedRenderAssetCatalogBuild build;
         build.graphics_api = GraphicsAPIType::GRAPHICS_API_OPENGL;
@@ -647,6 +648,21 @@ namespace
                            ? white_id
                            : normal_id)
                     : program_id;
+        }
+        if (diagnostic_program_enabled)
+        {
+            const asset::AssetID diagnostic_id{90001, 1, asset::AssetType::KPAT_ShaderProgram};
+            auto diagnostic_program = std::make_shared<asset::ShaderProgramResource>();
+            for (const auto variant : {asset::ShaderProgramVariant::Bound,
+                                       asset::ShaderProgramVariant::Instanced})
+            {
+                diagnostic_program->BindData(ShaderStage::SHADER_STAGE_VERTEX,
+                    ShaderFormat::SHADER_FORMAT_GLSL, vertex_id, variant);
+                diagnostic_program->BindData(ShaderStage::SHADER_STAGE_FRAGMENT,
+                    ShaderFormat::SHADER_FORMAT_GLSL, fragment_id, variant);
+            }
+            build.records.push_back({diagnostic_id, diagnostic_program, {vertex_id, fragment_id}});
+            build.built_ins[static_cast<size_t>(render::BuiltInRenderAsset::GeometryTrianglesProgram)] = diagnostic_id;
         }
         test::AddProductionPipeline(build, std::move(pipeline));
         std::string diagnostic;
@@ -2511,4 +2527,81 @@ TEST(DeferredLightingPassTest, StorageAllocationFailureFallsBackToSameFullLightS
     EXPECT_FALSE(pass.RecordLighting(frame, camera, inputs, fullscreen, *backend.GetCommandRecorder()).succeeded);
     frame.End();
     frame.Cleanup(); pass.Cleanup(backend); fullscreen.Cleanup(backend); targets.Cleanup();
+}
+
+TEST(GeometryDiagnosticTest, SwitchingPipelinesPreservesInstancingAndRestoresLit)
+{
+    const auto probe = std::make_shared<BackendProbe>();
+    FakeBackend backend{probe, true};
+    const auto assets = BuildPreparedCatalog({}, {}, true, true);
+    ASSERT_TRUE(assets);
+    render::RenderResourceResolver resolver{backend, *assets};
+    const render::MaterialTemplateHandle type{21, 1};
+    render::MaterialTemplateDesc description;
+    description.shader_program = assets->GetBuiltIn(render::BuiltInRenderAsset::GBufferDebugProgram);
+    description.compatible_passes = {render::MaterialPass::GBuffer};
+    ASSERT_EQ(resolver.ResolveTemplate(type, description).state, render::MaterialResourceState::Ready);
+    const auto scalar = resolver.FindMaterialPipeline(type, render::MaterialPass::GBuffer);
+    const auto instanced = resolver.FindMaterialPipeline(type, render::MaterialPass::GBufferInstanced);
+    ASSERT_TRUE(scalar.IsValid());
+    ASSERT_TRUE(instanced.IsValid());
+    const auto created = probe->pipeline_create_count;
+    EXPECT_EQ(resolver.SetGeometryDiagnosticView(render::GeometryDiagnosticView::Triangles),
+              render::GeometryDiagnosticView::Triangles);
+    EXPECT_NE(resolver.FindMaterialPipeline(type, render::MaterialPass::GBuffer), scalar);
+    EXPECT_NE(resolver.FindMaterialPipeline(type, render::MaterialPass::GBufferInstanced), instanced);
+    resolver.SetGeometryDiagnosticView(render::GeometryDiagnosticView::Lit);
+    EXPECT_EQ(resolver.FindMaterialPipeline(type, render::MaterialPass::GBuffer), scalar);
+    EXPECT_EQ(resolver.FindMaterialPipeline(type, render::MaterialPass::GBufferInstanced), instanced);
+    EXPECT_EQ(probe->pipeline_create_count, created);
+    resolver.ReleaseTemplate(type);
+    EXPECT_FALSE(resolver.FindMaterialPipeline(type, render::MaterialPass::GBuffer).IsValid());
+    resolver.Cleanup();
+}
+
+TEST(GeometryDiagnosticTest, UnsupportedCapabilityFallsBackAndLitRestoresRequestedEffects)
+{
+    for (const bool supported : {false, true})
+    {
+        const auto probe = std::make_shared<BackendProbe>();
+        InitFixtures fixtures;
+        render::RenderSystem system;
+        ASSERT_TRUE(system.Initialize(fixtures.Info([probe, supported](GraphicsAPIType) {
+            return std::make_unique<FakeBackend>(probe, supported);
+        })));
+        render::HeightFogSettings fog;
+        fog.enabled = true;
+        fog.density = 0.02f;
+        ASSERT_TRUE(system.RequestHeightFogSettings(fog));
+        const auto frame = [&] {
+            EXPECT_TRUE(system.BeginFrame(1.0f / 60.0f));
+            EXPECT_TRUE(system.EndFrame());
+            system.RecordPresentationTime(0.0);
+            return system.GetMetrics().profile;
+        };
+        const auto lit = frame();
+        system.SetGeometryDiagnosticView(render::GeometryDiagnosticView::Triangles);
+        const auto diagnostic = frame();
+        EXPECT_EQ(diagnostic.geometry_diagnostic_view, supported ? 2u : 0u);
+        EXPECT_EQ(system.GetGeometryDiagnosticInfo().effective, supported
+            ? render::GeometryDiagnosticView::Triangles : render::GeometryDiagnosticView::Lit);
+        EXPECT_EQ(system.GetGeometryDiagnosticInfo().triangles_available, supported);
+        EXPECT_TRUE(diagnostic.height_fog_requested);
+        EXPECT_EQ(diagnostic.height_fog_effective, !supported);
+        if (supported)
+        {
+            EXPECT_FALSE(diagnostic.temporal_aa_effective);
+            EXPECT_FALSE(diagnostic.screen_space_ao_effective);
+            EXPECT_FALSE(diagnostic.path_tracing_enabled);
+        }
+        system.SetGeometryDiagnosticView(render::GeometryDiagnosticView::Lit);
+        const auto restored = frame();
+        EXPECT_EQ(restored.geometry_diagnostic_view, 0u);
+        EXPECT_EQ(restored.height_fog_effective, lit.height_fog_effective);
+        EXPECT_EQ(restored.temporal_aa_effective, lit.temporal_aa_effective);
+        EXPECT_EQ(restored.screen_space_ao_effective, lit.screen_space_ao_effective);
+        system.SetGeometryDiagnosticView(render::GeometryDiagnosticView::Clusters);
+        EXPECT_EQ(system.GetGeometryDiagnosticInfo().requested, render::GeometryDiagnosticView::Lit);
+        system.Shutdown();
+    }
 }

@@ -11,6 +11,7 @@
 #include "editor/ui/api/editor_ui/ui_backend.h"
 #include "runtime/gameplay/editor/actor_editor_model.h"
 #include "runtime/input/input_system.h"
+#include "runtime/input/input_key.h"
 #include "runtime/render/render_system.h"
 #include "runtime/runtime_camera_control.h"
 #include "runtime/window/window_system.h"
@@ -46,6 +47,12 @@ namespace kpengine::editor::scene
           input_system_(input_system), camera_control_sink_(camera_control_sink),
           scene_selection_sink_(scene_selection_sink)
     {
+        if (input_system_ != nullptr)
+            key_listener_ = input_system_->AddKeyListener([this](const KeyEvent &event) {
+                if (event.key == static_cast<int>(input::KeyboardKeyCode::V) &&
+                    event.action == 1 && event.mods == 0)
+                    view_toggle_pending_.store(true);
+            });
         if (actor_model != nullptr && render_system_ != nullptr)
             transform_gizmo_ = std::make_unique<TransformGizmo>(*actor_model,
                                                                  *render_system_);
@@ -53,16 +60,22 @@ namespace kpengine::editor::scene
 
     SceneViewportView::~SceneViewportView()
     {
+        if (input_system_ != nullptr) input_system_->RemoveKeyListener(key_listener_);
         SetCameraCapture(false);
     }
 
     void SceneViewportView::Update(const bool visible)
     {
-        if (!visible) SetCameraCapture(false);
+        if (!visible)
+        {
+            view_toggle_pending_.store(false);
+            SetCameraCapture(false);
+        }
     }
 
     void SceneViewportView::Draw(ui::UiContext &context)
     {
+        const bool toggle_view = view_toggle_pending_.exchange(false);
         if (render_system_ == nullptr)
         {
             context.Text("Scene viewport unavailable.", ui::UiTextRole::Muted);
@@ -107,7 +120,7 @@ namespace kpengine::editor::scene
         bool gizmo_consumed_mouse = false;
         const ui::UiCanvasResult canvas = context.CanvasInteractive(
             {.id = "scene.viewport.canvas", .label = "Scene Viewport",
-             .description = "Scene image; right click for camera control; left click to select",
+             .description = "Scene image; hover and press V for visualization; right click for camera; left click to select",
              .semantic_actions = {ui::UiActionKind::Select}},
             available,
             [this, image_id, image_size, image_offset, available, &view,
@@ -134,8 +147,23 @@ namespace kpengine::editor::scene
                                       std::make_move_iterator(overlay.begin()),
                                       std::make_move_iterator(overlay.end()));
                 }
+                const auto diagnostic = render_system_->GetGeometryDiagnosticInfo();
+                if (diagnostic.triangles_available)
+                    primitives.push_back({.kind = ui::UiCanvasPrimitiveKind::Text,
+                        .first = {0.012F, 0.015F}, .color = {1.0F, 1.0F, 1.0F, 1.0F},
+                        .text = diagnostic.requested == render::GeometryDiagnosticView::Triangles
+                            ? "Triangles | V: Lit" : "Lit | V: Triangles"});
                 return primitives;
             });
+
+        if (toggle_view && (canvas.hovered || canvas.keyboard_focused) && !canvas.text_input_active)
+        {
+            const auto diagnostic = render_system_->GetGeometryDiagnosticInfo();
+            if (diagnostic.triangles_available)
+                render_system_->SetGeometryDiagnosticView(
+                    diagnostic.requested == render::GeometryDiagnosticView::Triangles
+                        ? render::GeometryDiagnosticView::Lit : render::GeometryDiagnosticView::Triangles);
+        }
 
         const ui::UiRect image_bounds{
             {canvas.bounds.min.x + image_offset.x, canvas.bounds.min.y + image_offset.y},

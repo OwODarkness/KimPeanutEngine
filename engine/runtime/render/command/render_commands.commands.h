@@ -77,3 +77,10 @@ KP_COMMAND(CaptureScreenshot,
         Arg(path, String, Optional),
         Arg(view, Enum, Optional, Default("scene_color"), Values("scene_color", "linear_depth", "world_normal", "base_color", "material_params", "shadow_visibility", "spot_shadow_depth", "spot_shadow_visibility", "point_shadow_depth", "point_shadow_visibility", "selection_mask", "screen_space_ao_raw", "screen_space_ao_filtered", "motion_vectors", "fog_transmittance", "diffuse_source", "diffuse_irradiance", "gi_confidence", "hiz_min", "hiz_max", "hiz_validity", "ssgi_raw", "ssgi_filtered", "ssgi_coverage", "ssgi_steps", "ssgi_hit_class", "ssgi_unknown", "ssgi_temporal", "ssgi_history_length", "ssgi_history_weight", "ssgi_temporal_confidence", "probe_anchors", "probe_radiance", "probe_ray_work", "probe_acceptance", "world_irradiance", "world_distance", "world_coverage", "world_probes", "world_rays", "area_shadow_raw", "area_shadow_visibility", "area_shadow_history_length", "host_output", "live2d")),
         Arg(max_dimension, UnsignedInteger, Optional)))
+
+KP_COMMAND(GeometryView,
+    Name("render.geometry.view"), Provider("RenderDiagnostics"),
+    Description("Query or request geometry diagnostic shading; effective reports the latest rendered frame"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(Arg(mode, Enum, Optional, Values("lit", "triangles"))))

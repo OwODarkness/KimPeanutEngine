@@ -1,0 +1,77 @@
+{
+  "schema": "kimpeanut.cluster_geometry.animals_fixture.v1",
+  "status": "conventional-raster-baseline",
+  "source_url": "https://developer.download.nvidia.com/ProGraphics/nvpro-samples/threedscans_animals.zip",
+  "source_path": "model/threedscans_animals/animals.gltf",
+  "source_sha256": "d441257fe31e782a16a45f414e792cf6e01aea1feead4c5f0c5b392a8df16ddb",
+  "binary_sha256": "4c0a66f1f4aa576204200fe7e834124613b9ac9b5c91346908f05999fa4b3d85",
+  "model_hash": "c61ffcce3ac0fae25e86df2c799f9dc6784452f760f425ab4bf628cb8a0fce3c",
+  "unique_meshes": 5,
+  "animal_meshes": 4,
+  "mesh_instances": 8,
+  "unique_triangles": 7877084,
+  "instantiated_triangles": 8267234,
+  "world_bounds": {
+    "minimum": [
+      -0.75,
+      -0.7585785,
+      -2.2500459412875
+    ],
+    "maximum": [
+      2.25000162198,
+      0.7499937893714999,
+      0.75
+    ]
+  },
+  "level": "level/threedscans_animals.level",
+  "material_override": "material/cluster_geometry_clay.material",
+  "camera": {
+    "id": "main_camera",
+    "name": "Animals Overview Camera",
+    "kind": "camera",
+    "transform": {
+      "position": [
+        3.8,
+        2.6,
+        3.8
+      ],
+      "rotation_degrees": [
+        -26.65,
+        -123.83,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "projection": "perspective",
+    "near_plane": 0.02,
+    "far_plane": 100.0,
+    "field_of_view_degrees": 40.0,
+    "enabled": true,
+    "priority": 0
+  },
+  "pipeline": "pipeline/raster.renderpipeline",
+  "launch_args": [
+    "--mode",
+    "scene3d",
+    "--graphics-api",
+    "vulkan",
+    "--startup-level",
+    "level/threedscans_animals.level",
+    "--render-pipeline",
+    "pipeline/raster.renderpipeline",
+    "--disable-ray-tracing",
+    "--agent-port",
+    "37373"
+  ],
+  "notes": [
+    "Source hierarchy and full triangle detail retained.",
+    "Four repeated ground instances contribute 520200 triangles; unique geometry includes ground once.",
+    "Matte override replaces source metallic default without textures.",
+    "No cluster hierarchy, GPU LOD or geometry streaming is implemented.",
+    "A reproducible performance camera path and frozen image/budget gates remain CG0 work."
+  ]
+}

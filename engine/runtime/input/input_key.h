@@ -23,6 +23,7 @@ namespace kpengine::input
         E = 69,
         Q = 81,
         S = 83,
+        V = 86,
         W = 87,
     };
 

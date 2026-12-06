@@ -24,7 +24,7 @@ namespace kpengine::render
 
     struct RenderCommandRegistrationResult
     {
-        std::array<runtime::command::CommandRegistration, 6> registrations;
+        std::array<runtime::command::CommandRegistration, 7> registrations;
         std::string diagnostic;
         bool succeeded = false;
 

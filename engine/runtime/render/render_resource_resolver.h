@@ -19,6 +19,7 @@
 #include "prepared_render_asset_catalog.h"
 #include "render_resource.h"
 #include "render_profile.h"
+#include "geometry_diagnostic_view.h"
 
 namespace kpengine::asset
 {
@@ -115,6 +116,7 @@ namespace kpengine::render
             MaterialTextureColorSpace color_space = MaterialTextureColorSpace::Srgb,
             const MaterialSamplerDesc *sampler_desc = nullptr,
             TextureCacheVariant variant = TextureCacheVariant::Source);
+        GeometryDiagnosticView SetGeometryDiagnosticView(GeometryDiagnosticView view);
         MaterialResolution ResolveTemplate(MaterialTemplateHandle handle,
                                            const MaterialTemplateDesc &desc) override;
         MaterialResolution ResolveInstance(MaterialInstanceHandle handle,
@@ -165,6 +167,10 @@ namespace kpengine::render
         std::unordered_map<MaterialTemplateHandle,
                            std::unordered_map<MaterialPass, graphics::PipelineHandle>>
             material_pipelines_;
+        std::unordered_map<MaterialTemplateHandle,
+                           std::unordered_map<MaterialPass, graphics::PipelineHandle>>
+            triangle_pipelines_;
+        GeometryDiagnosticView geometry_diagnostic_view_ = GeometryDiagnosticView::Lit;
         std::unordered_map<MaterialInstanceHandle, ResolvedMaterialTextureBindings>
             material_texture_bindings_;
         std::unordered_map<uint64_t, std::weak_ptr<const asset::TextureResource>>

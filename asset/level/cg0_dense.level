@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "environment": {
+    "texture": "texture/hdr/qwantani_dusk_2_puresky_4k.hdr",
+    "ibl_intensity": 0.4
+  },
+  "objects": [
+    {
+      "id": "CG0 Animals",
+      "name": "CG0 Animals",
+      "kind": "static_mesh",
+      "model": "model/threedscans_animals/animals",
+      "material": "material/cluster_geometry_clay.material",
+      "materials": [
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material"
+      ],
+      "casts_shadow": false,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "main_camera",
+      "name": "CG0 Camera",
+      "kind": "camera",
+      "transform": {
+        "position": [
+          3.8,
+          2.6,
+          3.8
+        ],
+        "rotation_degrees": [
+          -26.65835235211512,
+          -123.8351198224514,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "projection": "perspective",
+      "near_plane": 0.02,
+      "far_plane": 200,
+      "field_of_view_degrees": 40,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "sun",
+      "name": "CG0 Key",
+      "kind": "directional_light",
+      "direction": [
+        -0.4,
+        -1,
+        -0.3
+      ],
+      "color": [
+        1,
+        0.95,
+        0.86
+      ],
+      "intensity": 3,
+      "casts_shadow": false
+    }
+  ]
+}

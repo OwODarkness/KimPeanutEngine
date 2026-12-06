@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "camera_source_registry.h"
+#include "geometry_diagnostic_view.h"
 #include "environment_source_registry.h"
 #include "light/light_source_registry.h"
 #include "light/light_world.h"
@@ -32,6 +33,7 @@ namespace kpengine::render
         std::optional<CaptureView> pending_capture;
         std::optional<CaptureView> debug_view;
         uint64_t light_revision = 0;
+        GeometryDiagnosticView geometry_diagnostic_view = GeometryDiagnosticView::Lit;
     };
 
     // Stable Render-owned coordinator for Gameplay source inboxes and the

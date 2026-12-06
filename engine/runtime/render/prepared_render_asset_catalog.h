@@ -67,6 +67,7 @@ namespace kpengine::render
         AreaShadowTraceProgram,
         AreaShadowResolveProgram,
         DeferredGiAreaShadowProgram,
+        GeometryTrianglesProgram,
         Count,
     };
 

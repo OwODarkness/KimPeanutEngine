@@ -23,6 +23,10 @@ Gameplay source values → Render source sink → RenderWorld / MeshProxy
 
 ## Document map
 
+- [Lightweight cluster geometry](cluster_geometry/overview.md) — proposed offline
+  compatible hierarchy, GPU cut selection and resident indexed rasterization;
+  CG0-CG7 plans and per-stage TODOs. Streaming and specialized rasterization are
+  outside the core program.
 - [Real-time GI](realtime_gi/overview.md) — proposed raster diffuse-GI progression
   with concrete plans through world-space irradiance; implementation not started.
 - [Design](design.md) — render ownership, frame policy, pass scheduling, and

@@ -185,6 +185,10 @@ namespace kpengine::render
             return false;
         frame_prepared_ = false;
         profile_ = {};
+        const auto diagnostic = resource_resolver_->SetGeometryDiagnosticView(input.geometry_diagnostic_view);
+        const bool triangle_view = diagnostic == GeometryDiagnosticView::Triangles;
+        profile_.geometry_diagnostic_view = static_cast<uint32_t>(diagnostic);
+        profile_.geometry_triangles_available = backend_->GetCapabilities().fragment_primitive_id;
         material_system_->ResetProfileCounters();
         pending_frame_commit_ = false;
         ApplyPendingSceneRenderTargetExtent();
@@ -196,11 +200,11 @@ namespace kpengine::render
             const auto feature = pipeline_artifact_->document->feature_overrides.find(name);
             return feature == pipeline_artifact_->document->feature_overrides.end() ? requested : feature->second;
         };
-        const bool requested_path_tracing = requested_feature("path_trace", requested_path_trace_settings_.path_tracing_enabled);
+        const bool requested_path_tracing = !triangle_view && requested_feature("path_trace", requested_path_trace_settings_.path_tracing_enabled);
         const bool prepare_path_tracing = requested_path_tracing && path_tracing_pass_.Available();
-        const bool prepare_query_shadows = requested_feature("ray_query_shadow", requested_path_trace_settings_.hybrid_ray_query_shadows_enabled) &&
+        const bool prepare_query_shadows = !triangle_view && requested_feature("ray_query_shadow", requested_path_trace_settings_.hybrid_ray_query_shadows_enabled) &&
             backend_->GetCapabilities().SupportsRayQueryShadows() && deferred_lighting_pass_.HasRayQueryPipeline();
-        const bool prepare_world=world_irradiance_pass_.Available() && WorldIrradiancePass::Requested(*pipeline_artifact_->document);
+        const bool prepare_world=!triangle_view && world_irradiance_pass_.Available() && WorldIrradiancePass::Requested(*pipeline_artifact_->document);
         const auto rt_started = std::chrono::steady_clock::now();
         if (ray_tracing_enabled_ && !ray_tracing_scene_.Prepare(
                 {*backend_, &input.render_world, scene_draw_recorder_, material_system_,
@@ -213,7 +217,9 @@ namespace kpengine::render
         frame_mode_ = ResolveRenderFrameMode({
             requested_path_tracing, path_tracing_pass_.Available(),
             scene.top_level.IsValid(), !scene.instances.empty(), path_tracing_pass_.CanTraceScene(scene),
-            temporal_aa_settings_.enabled, screen_space_ao_settings_.enabled, height_fog_settings_.Active()});
+            temporal_aa_settings_.enabled && !triangle_view,
+            screen_space_ao_settings_.enabled && !triangle_view,
+            height_fog_settings_.Active() && !triangle_view});
         const auto converts = [](const auto &view) { return view && RequiresCaptureViewConversionPass(*view); };
         const auto ao_view = [](const auto &view) { return view == CaptureView::ScreenSpaceAoRaw || view == CaptureView::ScreenSpaceAoFiltered; };
         area_shadow_pass_.SetLight(AreaShadowPass::Requested(*pipeline_artifact_->document)

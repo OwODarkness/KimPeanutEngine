@@ -244,6 +244,8 @@ namespace kpengine::render
         bool path_trace_environment_enabled = false;
         double path_trace_environment_intensity = 0.0;
         bool ray_tracing_enabled = false;
+        uint32_t geometry_diagnostic_view = 0;
+        bool geometry_triangles_available = false;
         bool path_tracing_enabled = false;
         bool path_tracing_available = false;
         bool path_trace_active = false;

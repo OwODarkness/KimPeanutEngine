@@ -401,3 +401,29 @@ TEST(EditorImguiHarnessProbe, AComponentFrameRunsHeadlesslyWithoutABackend)
 
     ImGui::DestroyContext();
 }
+
+TEST(EditorPresentationLifecycle, ThrowingPanelClosesTheNativeFrameAndAllowsTheNextFrame)
+{
+    LifecycleProbe probe{};
+    WrongVulkanBridge bridge;
+    kpengine::editor::EditorUI ui;
+    kpengine::editor::EditorUIInitInfo info{};
+    info.editor_presentation_bridge = &bridge;
+    info.renderer_factory = [&probe](kpengine::GraphicsAPIType) {
+        return std::make_unique<SuccessfulRenderer>(probe);
+    };
+    info.wsi_factory = [&probe] { return std::make_unique<SuccessfulWsi>(probe); };
+    bool fail_once = true;
+    ui.InitializePresentation(info);
+    ui.AddWorkspacePanel("exception.panel", "Throwing Panel",
+        std::make_unique<CallbackPanel>([&](kpengine::editor::ui::UiContext &context) {
+            if (std::exchange(fail_once, false))
+                throw std::runtime_error("synthetic panel build failure");
+            context.Text("Recovered frame");
+        }), true, std::nullopt);
+    ui.PromoteToWorkspace();
+    EXPECT_THROW(ui.Render(), std::runtime_error);
+    EXPECT_NO_THROW(EXPECT_TRUE(ui.Render()));
+    ui.Close();
+    EXPECT_EQ(ImGui::GetCurrentContext(), nullptr);
+}

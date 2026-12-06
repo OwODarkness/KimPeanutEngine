@@ -66,6 +66,7 @@ namespace kpengine::graphics
         const VulkanQueue &GetPresentQueue() const { return present_queue_; }
         const VulkanQueue &GetTransferQueue() const { return transfer_queue_; }
         std::mutex &GetQueueOperationMutex() { return queue_operation_mutex_; }
+        bool SupportsFragmentPrimitiveId() const { return fragment_primitive_id_enabled_; }
         bool SupportsBindlessTextures() const { return bindless_textures_enabled_; }
         uint32_t GetBindlessTextureTableCapacity() const { return bindless_texture_table_capacity_; }
         bool SupportsRayTracing() const { return ray_tracing_enabled_; }
@@ -102,6 +103,7 @@ namespace kpengine::graphics
         VulkanQueue transfer_queue_;
         std::mutex queue_operation_mutex_;
 
+        bool fragment_primitive_id_enabled_ = false;
         bool bindless_textures_enabled_ = false;
         uint32_t bindless_texture_table_capacity_ = 0;
         bool ray_tracing_enabled_ = false;

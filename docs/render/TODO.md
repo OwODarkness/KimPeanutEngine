@@ -3,6 +3,21 @@
 **Status: active.** This is the Render-level roadmap. Submodule implementation
 details and stage checklists belong in the linked submodule documents.
 
+## Lightweight cluster geometry
+
+- [x] **Overview and stage planning (2026-12-06):** source-backed ownership,
+  compatible offline hierarchy, GPU cut and resident indexed-indirect design;
+  concrete CG0-CG7 plans each include execution TODOs. ->
+  [overview](cluster_geometry/overview.md),
+  [planning evidence](../../.spec/journal/2026-12-06-render-cluster-geometry.md)
+- [ ] **Core implementation and acceptance:** CG0 fixtures/admission/baseline are complete;
+  next are cooker and RHI prerequisites, resident CPU oracle, GPU consumer,
+  material/motion/fallback integration and CG6 acceptance. Stage authority:
+  [roadmap](cluster_geometry/TODO.md). The early triangle diagnostic is separate from GPU cluster selection.
+- [ ] **Separate extensions:** CG7 conservative Hi-Z follows accepted core;
+  streaming, software rasterization, visibility buffers and mesh shaders remain
+  outside core scope and require measured consumers and their own plans.
+
 ## Render graph completion program
 
 - [x] **RG0 analysis and RG1--RG8 planning (2026-11-28):** current source gaps,

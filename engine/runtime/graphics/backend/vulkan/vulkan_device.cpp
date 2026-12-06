@@ -343,6 +343,11 @@ namespace kpengine::graphics
         VkPhysicalDeviceFeatures2 features2{};
         features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
         features2.features.samplerAnisotropy = VK_TRUE;
+        VkPhysicalDeviceFeatures supported_features{};
+        vkGetPhysicalDeviceFeatures(physical_device_, &supported_features);
+        // Fragment PrimitiveId requires Geometry capability even without a GS stage.
+        fragment_primitive_id_enabled_ = supported_features.geometryShader == VK_TRUE;
+        features2.features.geometryShader = supported_features.geometryShader;
         features2.features.shaderInt64 = ray_tracing_pipeline_enabled_ ? VK_TRUE : VK_FALSE;
 
         VkPhysicalDeviceVulkan13Features device13_feature{};

@@ -1,6 +1,8 @@
 #ifndef KPENGINE_EDITOR_SCENE_VIEWPORT_VIEW_H
 #define KPENGINE_EDITOR_SCENE_VIEWPORT_VIEW_H
 
+#include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 
@@ -65,6 +67,8 @@ namespace kpengine::editor::scene
         runtime::ISceneSelectionSink *scene_selection_sink_ = nullptr;
         std::unique_ptr<TransformGizmo> transform_gizmo_;
         bool camera_capture_active_ = false;
+        std::uint64_t key_listener_ = 0;
+        std::atomic<bool> view_toggle_pending_{false};
     };
 }
 

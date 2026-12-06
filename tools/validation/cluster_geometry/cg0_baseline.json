@@ -1,0 +1,1008 @@
+{
+  "schema_version": 1,
+  "purpose": "Conventional pre-diagnostic CG0 baseline, not cluster performance acceptance",
+  "revision": "6ed209429de50554ff810a8b3b2f83ca9221eb15",
+  "configuration": "RelWithDebInfo",
+  "api": "vulkan",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "validation": false,
+  "windows": [
+    {
+      "fixture": "dense",
+      "pair": 1,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 300,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 5.956432000000001,
+          "p95": 6.0110208
+        },
+        "frame_total_ms": {
+          "p50": 9.478100000000001,
+          "p95": 10.193999999999999
+        },
+        "cpu_record_ms": {
+          "p50": 0.37085,
+          "p95": 0.697265
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.0472,
+          "p95": 0.08244
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.424,
+          "p95": 0.77809
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 5.141871999999999,
+          "p95": 5.1803616
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 1025363968.0,
+          "p95": 1025363968.0
+        },
+        "triangles": {
+          "p50": 8267234.0,
+          "p95": 8267234.0
+        },
+        "draw_calls": {
+          "p50": 11.0,
+          "p95": 11.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/dense-1-near.json"
+    },
+    {
+      "fixture": "dense",
+      "pair": 1,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 300,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 5.740144000000001,
+          "p95": 5.793337599999998
+        },
+        "frame_total_ms": {
+          "p50": 9.48995,
+          "p95": 10.232695
+        },
+        "cpu_record_ms": {
+          "p50": 0.371,
+          "p95": 0.5847
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.0499,
+          "p95": 0.08497500000000001
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.42205000000000004,
+          "p95": 0.6760249999999999
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 4.934832,
+          "p95": 4.9746368
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 1025363968.0,
+          "p95": 1025363968.0
+        },
+        "triangles": {
+          "p50": 8267234.0,
+          "p95": 8267234.0
+        },
+        "draw_calls": {
+          "p50": 11.0,
+          "p95": 11.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/dense-1-far.json"
+    },
+    {
+      "fixture": "dense",
+      "pair": 2,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 5.887824,
+          "p95": 6.746816
+        },
+        "frame_total_ms": {
+          "p50": 15.036,
+          "p95": 22.747105
+        },
+        "cpu_record_ms": {
+          "p50": 0.51155,
+          "p95": 0.96761
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.061149999999999996,
+          "p95": 0.13644
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.57525,
+          "p95": 1.0424200000000001
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 5.131744,
+          "p95": 5.1792848000000005
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 1022414848.0,
+          "p95": 1022414848.0
+        },
+        "triangles": {
+          "p50": 8267234.0,
+          "p95": 8267234.0
+        },
+        "draw_calls": {
+          "p50": 11.0,
+          "p95": 11.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/dense-2-near.json"
+    },
+    {
+      "fixture": "dense",
+      "pair": 2,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 5.659184,
+          "p95": 6.3516928
+        },
+        "frame_total_ms": {
+          "p50": 14.68675,
+          "p95": 21.87004
+        },
+        "cpu_record_ms": {
+          "p50": 0.50115,
+          "p95": 1.0489249999999999
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.06005,
+          "p95": 0.113605
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.5626,
+          "p95": 1.159145
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 4.936576,
+          "p95": 5.107616
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 1022414848.0,
+          "p95": 1022414848.0
+        },
+        "triangles": {
+          "p50": 8267234.0,
+          "p95": 8267234.0
+        },
+        "draw_calls": {
+          "p50": 11.0,
+          "p95": 11.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/dense-2-far.json"
+    },
+    {
+      "fixture": "dense",
+      "pair": 3,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 5.695599999999999,
+          "p95": 6.111380799999998
+        },
+        "frame_total_ms": {
+          "p50": 15.9945,
+          "p95": 21.781495
+        },
+        "cpu_record_ms": {
+          "p50": 0.5651999999999999,
+          "p95": 0.8996999999999999
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.07105,
+          "p95": 0.12208999999999999
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.64115,
+          "p95": 1.014075
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 5.215936,
+          "p95": 5.3746224
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 1022414848.0,
+          "p95": 1022414848.0
+        },
+        "triangles": {
+          "p50": 8267234.0,
+          "p95": 8267234.0
+        },
+        "draw_calls": {
+          "p50": 11.0,
+          "p95": 11.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/dense-3-near.json"
+    },
+    {
+      "fixture": "dense",
+      "pair": 3,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 5.708543999999999,
+          "p95": 5.9701888
+        },
+        "frame_total_ms": {
+          "p50": 15.70345,
+          "p95": 17.814855
+        },
+        "cpu_record_ms": {
+          "p50": 0.56735,
+          "p95": 1.1123299999999998
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.07055,
+          "p95": 0.11841000000000002
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.64595,
+          "p95": 1.2645799999999998
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 5.198752000000001,
+          "p95": 5.3856992
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 1022414848.0,
+          "p95": 1022414848.0
+        },
+        "triangles": {
+          "p50": 8267234.0,
+          "p95": 8267234.0
+        },
+        "draw_calls": {
+          "p50": 11.0,
+          "p95": 11.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/dense-3-far.json"
+    },
+    {
+      "fixture": "isolated",
+      "pair": 1,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 3.6627039999999997,
+          "p95": 4.1758224
+        },
+        "frame_total_ms": {
+          "p50": 12.254850000000001,
+          "p95": 18.770595
+        },
+        "cpu_record_ms": {
+          "p50": 0.5091,
+          "p95": 1.051235
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.0632,
+          "p95": 0.152425
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.5667,
+          "p95": 1.1511550000000002
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 2.47664,
+          "p95": 2.5976992
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 807456768.0,
+          "p95": 807456768.0
+        },
+        "triangles": {
+          "p50": 2820810.0,
+          "p95": 2820810.0
+        },
+        "draw_calls": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/isolated-1-near.json"
+    },
+    {
+      "fixture": "isolated",
+      "pair": 1,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 3.7460319999999996,
+          "p95": 4.1646735999999995
+        },
+        "frame_total_ms": {
+          "p50": 12.1711,
+          "p95": 15.860135
+        },
+        "cpu_record_ms": {
+          "p50": 0.52005,
+          "p95": 0.9445749999999999
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.06434999999999999,
+          "p95": 0.14883
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.5903499999999999,
+          "p95": 1.11287
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 2.310464,
+          "p95": 2.3669455999999998
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 807456768.0,
+          "p95": 807456768.0
+        },
+        "triangles": {
+          "p50": 2820810.0,
+          "p95": 2820810.0
+        },
+        "draw_calls": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/isolated-1-far.json"
+    },
+    {
+      "fixture": "isolated",
+      "pair": 2,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 3.810656,
+          "p95": 4.457708800000001
+        },
+        "frame_total_ms": {
+          "p50": 12.49135,
+          "p95": 20.085065
+        },
+        "cpu_record_ms": {
+          "p50": 0.5085,
+          "p95": 0.94041
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.06534999999999999,
+          "p95": 0.139265
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.57625,
+          "p95": 1.02269
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 2.490672,
+          "p95": 3.2646912
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 807456768.0,
+          "p95": 807456768.0
+        },
+        "triangles": {
+          "p50": 2820810.0,
+          "p95": 2820810.0
+        },
+        "draw_calls": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/isolated-2-near.json"
+    },
+    {
+      "fixture": "isolated",
+      "pair": 2,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 5.5737760000000005,
+          "p95": 5.965153599999999
+        },
+        "frame_total_ms": {
+          "p50": 15.9616,
+          "p95": 21.41085
+        },
+        "cpu_record_ms": {
+          "p50": 0.53625,
+          "p95": 1.001945
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.0681,
+          "p95": 0.13206
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.6075,
+          "p95": 1.114315
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 4.124448,
+          "p95": 4.4385952
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 807456768.0,
+          "p95": 807456768.0
+        },
+        "triangles": {
+          "p50": 2820810.0,
+          "p95": 2820810.0
+        },
+        "draw_calls": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/isolated-2-far.json"
+    },
+    {
+      "fixture": "isolated",
+      "pair": 3,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 3.676528,
+          "p95": 4.0188016
+        },
+        "frame_total_ms": {
+          "p50": 12.0845,
+          "p95": 17.860754999999997
+        },
+        "cpu_record_ms": {
+          "p50": 0.50195,
+          "p95": 0.92011
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.0651,
+          "p95": 0.11588
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.56865,
+          "p95": 1.0515700000000001
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 2.473808,
+          "p95": 2.507072
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 804507648.0,
+          "p95": 804507648.0
+        },
+        "triangles": {
+          "p50": 2820810.0,
+          "p95": 2820810.0
+        },
+        "draw_calls": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/isolated-3-near.json"
+    },
+    {
+      "fixture": "isolated",
+      "pair": 3,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 3.6066879999999997,
+          "p95": 4.158008
+        },
+        "frame_total_ms": {
+          "p50": 12.22865,
+          "p95": 18.398369999999996
+        },
+        "cpu_record_ms": {
+          "p50": 0.47375,
+          "p95": 1.0625149999999999
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.0618,
+          "p95": 0.110725
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 0.5428999999999999,
+          "p95": 1.12451
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 2.312288,
+          "p95": 2.4016656
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 804507648.0,
+          "p95": 804507648.0
+        },
+        "triangles": {
+          "p50": 2820810.0,
+          "p95": 2820810.0
+        },
+        "draw_calls": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 0.0,
+          "p95": 0.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/isolated-3-far.json"
+    },
+    {
+      "fixture": "many",
+      "pair": 1,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 23.017232,
+          "p95": 23.2211664
+        },
+        "frame_total_ms": {
+          "p50": 23.043799999999997,
+          "p95": 26.211885000000002
+        },
+        "cpu_record_ms": {
+          "p50": 1.3066,
+          "p95": 2.004475
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.14755000000000001,
+          "p95": 0.18938499999999997
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 1.4440499999999998,
+          "p95": 2.1818299999999997
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 21.832096,
+          "p95": 21.867012799999998
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 700764160.0,
+          "p95": 700764160.0
+        },
+        "triangles": {
+          "p50": 56861184.0,
+          "p95": 56861184.0
+        },
+        "draw_calls": {
+          "p50": 7.0,
+          "p95": 7.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 256.0,
+          "p95": 256.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/many-1-near.json"
+    },
+    {
+      "fixture": "many",
+      "pair": 1,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 22.847904,
+          "p95": 23.206027199999998
+        },
+        "frame_total_ms": {
+          "p50": 23.120449999999998,
+          "p95": 26.483330000000002
+        },
+        "cpu_record_ms": {
+          "p50": 1.0323,
+          "p95": 1.9919200000000001
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.122,
+          "p95": 0.1841
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 1.13945,
+          "p95": 2.13982
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 21.819904,
+          "p95": 21.850089599999997
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 700764160.0,
+          "p95": 700764160.0
+        },
+        "triangles": {
+          "p50": 56861184.0,
+          "p95": 56861184.0
+        },
+        "draw_calls": {
+          "p50": 7.0,
+          "p95": 7.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 256.0,
+          "p95": 256.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/many-1-far.json"
+    },
+    {
+      "fixture": "many",
+      "pair": 2,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 23.122384000000004,
+          "p95": 23.3918816
+        },
+        "frame_total_ms": {
+          "p50": 22.8975,
+          "p95": 26.772655
+        },
+        "cpu_record_ms": {
+          "p50": 0.9382,
+          "p95": 1.6029100000000003
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.12635,
+          "p95": 0.17645499999999997
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 1.06825,
+          "p95": 1.7541550000000001
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 21.833872,
+          "p95": 21.871004799999994
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 700764160.0,
+          "p95": 700764160.0
+        },
+        "triangles": {
+          "p50": 56861184.0,
+          "p95": 56861184.0
+        },
+        "draw_calls": {
+          "p50": 7.0,
+          "p95": 7.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 256.0,
+          "p95": 256.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/many-2-near.json"
+    },
+    {
+      "fixture": "many",
+      "pair": 2,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 22.619504,
+          "p95": 23.4144608
+        },
+        "frame_total_ms": {
+          "p50": 22.711350000000003,
+          "p95": 26.975944999999996
+        },
+        "cpu_record_ms": {
+          "p50": 1.35875,
+          "p95": 2.5226100000000002
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.14600000000000002,
+          "p95": 0.1999
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 1.52015,
+          "p95": 2.7137800000000003
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 21.820992,
+          "p95": 21.861369600000003
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 700764160.0,
+          "p95": 700764160.0
+        },
+        "triangles": {
+          "p50": 56861184.0,
+          "p95": 56861184.0
+        },
+        "draw_calls": {
+          "p50": 7.0,
+          "p95": 7.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 256.0,
+          "p95": 256.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/many-2-far.json"
+    },
+    {
+      "fixture": "many",
+      "pair": 3,
+      "pose": "near",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 23.076064,
+          "p95": 23.217329599999992
+        },
+        "frame_total_ms": {
+          "p50": 23.14665,
+          "p95": 26.28695
+        },
+        "cpu_record_ms": {
+          "p50": 1.3192,
+          "p95": 2.28734
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.1452,
+          "p95": 0.227185
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 1.47575,
+          "p95": 2.412475
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 21.833104,
+          "p95": 21.8701456
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 700764160.0,
+          "p95": 700764160.0
+        },
+        "triangles": {
+          "p50": 56861184.0,
+          "p95": 56861184.0
+        },
+        "draw_calls": {
+          "p50": 7.0,
+          "p95": 7.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 256.0,
+          "p95": 256.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/many-3-near.json"
+    },
+    {
+      "fixture": "many",
+      "pair": 3,
+      "pose": "far",
+      "samples": 300,
+      "foreground_samples": 0,
+      "foreground_owner": null,
+      "metrics": {
+        "total_gpu_ms": {
+          "p50": 22.996928,
+          "p95": 23.372713599999997
+        },
+        "frame_total_ms": {
+          "p50": 23.1126,
+          "p95": 26.323784999999997
+        },
+        "cpu_record_ms": {
+          "p50": 1.1153,
+          "p95": 1.9702799999999998
+        },
+        "cpu_scene_prepare_ms": {
+          "p50": 0.1341,
+          "p95": 0.18859
+        },
+        "cg0.prepare_record_ms": {
+          "p50": 1.2666000000000002,
+          "p95": 2.13009
+        },
+        "pass.raster/geometry/g_buffer.gpu_ms": {
+          "p50": 21.819664000000003,
+          "p95": 21.84804
+        },
+        "gpu_local_memory_usage_bytes": {
+          "p50": 700764160.0,
+          "p95": 700764160.0
+        },
+        "triangles": {
+          "p50": 56861184.0,
+          "p95": 56861184.0
+        },
+        "draw_calls": {
+          "p50": 7.0,
+          "p95": 7.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instance_batches": {
+          "p50": 4.0,
+          "p95": 4.0
+        },
+        "pass.raster/geometry/g_buffer.metric.instanced_objects": {
+          "p50": 256.0,
+          "p95": 256.0
+        }
+      },
+      "source_report": "save/validation/cluster_geometry/cg0/many-3-far.json"
+    }
+  ],
+  "limitations": [
+    "Foreground/background and power variation must be matched in future comparisons; no pooled aggregate or speedup claim.",
+    "Raw samples remain under ignored save/validation/cluster_geometry/cg0."
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "schema": "kimpeanut.cg0.hardware.v1",
+  "probe": "vulkaninfo --text -o save/validation/cluster_geometry/cg0/vulkaninfo.txt",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "driver": "NVIDIA 617.42",
+  "api_version": "1.4.351",
+  "raw_device_support": {
+    "multiDrawIndirect": true,
+    "drawIndirectFirstInstance": true,
+    "maxDrawIndirectCount": 4294967295,
+    "maxComputeWorkGroupCount": [2147483647, 65535, 65535],
+    "maxComputeWorkGroupSize": [1024, 1024, 64],
+    "maxComputeWorkGroupInvocations": 1024,
+    "maxComputeSharedMemorySize": 49152,
+    "maxStorageBufferRange": 4294967295,
+    "minStorageBufferOffsetAlignment": 16
+  },
+  "effective_common_rhi_at_cg0": {
+    "compute_pipeline_and_dispatch": false,
+    "indexed_multi_draw_indirect": false,
+    "composable_storage_indirect_buffer_usages": false,
+    "compute_indirect_graph_hazards": false,
+    "readonly_storage_bindings": true
+  },
+  "notes": [
+    "Raw support is not proof that a logical-device feature is enabled.",
+    "VulkanDevice currently does not enable multiDrawIndirect or drawIndirectFirstInstance.",
+    "CG2 must expose effective neutral capabilities only after the whole consumer is implemented.",
+    "OpenGL stays on conventional rendering. No backend-native object was queried through Runtime."
+  ]
+}

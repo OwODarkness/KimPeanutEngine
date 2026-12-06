@@ -1264,83 +1264,83 @@ namespace kpengine::editor
         }
         DrainPanelCommands();
         DrainWorkspaceCommands();
-        const auto render_started = std::chrono::steady_clock::now();
-        BeginDraw();
-        if (workspace_promoted_ && actor_model_)
-        {
-            actor_model_->BeginFrame();
-            if (init_info_.scene_selection_sink != nullptr)
+        const bool rendered = presentation_host_.RenderFrame(
+            [this](ui::UiContext &)
             {
-                for (;;)
+                if (workspace_promoted_ && actor_model_)
                 {
-                    const std::optional<runtime::ScenePickResult> result =
-                        init_info_.scene_selection_sink->ConsumeScenePickResult();
-                    if (!result.has_value())
+                    actor_model_->BeginFrame();
+                    if (init_info_.scene_selection_sink != nullptr)
                     {
-                        break;
-                    }
-                    if (result->hit)
-                    {
-                        (void)actor_model_->SelectActor(result->actor);
-                    }
-                    else
-                    {
-                        actor_model_->ClearSelection();
+                        for (;;)
+                        {
+                            const std::optional<runtime::ScenePickResult> result =
+                                init_info_.scene_selection_sink->ConsumeScenePickResult();
+                            if (!result.has_value())
+                            {
+                                break;
+                            }
+                            if (result->hit)
+                            {
+                                (void)actor_model_->SelectActor(result->actor);
+                            }
+                            else
+                            {
+                                actor_model_->ClearSelection();
+                            }
+                        }
                     }
                 }
-            }
-        }
-        if (workspace_promoted_ && !closing_)
-        {
-            ui::UiContext &context = presentation_host_.Context();
-            for (const auto &component : components_)
-            {
-                if (dynamic_cast<EditorProfileBarComponent *>(component.get()) != nullptr)
-                    continue;
-                component->RenderWithContext(presentation_host_.Context());
-            }
+                if (workspace_promoted_ && !closing_)
+                {
+                    ui::UiContext &context = presentation_host_.Context();
+                    for (const auto &component : components_)
+                    {
+                        if (dynamic_cast<EditorProfileBarComponent *>(component.get()) != nullptr)
+                            continue;
+                        component->RenderWithContext(presentation_host_.Context());
+                    }
 
-            const ui::UiViewportInfo &viewport = context.Viewport();
-            const float footer_height = std::any_of(components_.begin(), components_.end(),
-                [](const auto &component)
-                { return dynamic_cast<EditorProfileBarComponent *>(component.get()) != nullptr; })
-                ? EditorProfileBarComponent::MeasurePreferredHeightPx() : 0.0f;
-            if (workspace_ != nullptr)
-                workspace_->Render(context, {viewport.logical_origin.x,
-                    viewport.logical_origin.y, viewport.logical_extent.x,
-                    std::max(0.0f, viewport.logical_extent.y - footer_height)});
+                    const ui::UiViewportInfo &viewport = context.Viewport();
+                    const float footer_height = std::any_of(components_.begin(), components_.end(),
+                        [](const auto &component)
+                        { return dynamic_cast<EditorProfileBarComponent *>(component.get()) != nullptr; })
+                        ? EditorProfileBarComponent::MeasurePreferredHeightPx() : 0.0f;
+                    if (workspace_ != nullptr)
+                        workspace_->Render(context, {viewport.logical_origin.x,
+                            viewport.logical_origin.y, viewport.logical_extent.x,
+                            std::max(0.0f, viewport.logical_extent.y - footer_height)});
 
-            for (const auto &component : components_)
-            {
-                auto *const profile = dynamic_cast<EditorProfileBarComponent *>(component.get());
-                if (profile == nullptr) continue;
-                profile->ApplyLayout(EditorRect{viewport.logical_origin.x,
-                    viewport.logical_origin.y + viewport.logical_extent.y - footer_height,
-                    viewport.logical_extent.x, footer_height});
-                profile->RenderWithContext(context);
-            }
-            if (workspace_ != nullptr &&
-                workspace_->CaptureLayoutState() != saved_workspace_state_ &&
-                !workspace_->LayoutInteractionActive())
-                layout_save_pending_ = true;
-            if (layout_save_pending_)
-                (void)SaveLayoutState();
-        }
-        else
-        {
-            if (startup_loading_view_ != nullptr)
-            {
-                const runtime::StartupSnapshot snapshot = CaptureStartupSnapshotForFrame();
-                startup_loading_view_->Draw(presentation_host_.Context(),
-                    startup::BuildEditorLoadingViewModel(snapshot), glow_enabled_);
-            }
-            for (const auto &component : loading_components_)
-            {
-                component->DrawContent(presentation_host_.Context());
-            }
-        }
-        const auto submit_started = std::chrono::steady_clock::now();
-        const auto [host_build_ms, host_submit_ms] = presentation_host_.SubmitFrame(
+                    for (const auto &component : components_)
+                    {
+                        auto *const profile = dynamic_cast<EditorProfileBarComponent *>(component.get());
+                        if (profile == nullptr) continue;
+                        profile->ApplyLayout(EditorRect{viewport.logical_origin.x,
+                            viewport.logical_origin.y + viewport.logical_extent.y - footer_height,
+                            viewport.logical_extent.x, footer_height});
+                        profile->RenderWithContext(context);
+                    }
+                    if (workspace_ != nullptr &&
+                        workspace_->CaptureLayoutState() != saved_workspace_state_ &&
+                        !workspace_->LayoutInteractionActive())
+                        layout_save_pending_ = true;
+                    if (layout_save_pending_)
+                        (void)SaveLayoutState();
+                }
+                else
+                {
+                    if (startup_loading_view_ != nullptr)
+                    {
+                        const runtime::StartupSnapshot snapshot = CaptureStartupSnapshotForFrame();
+                        startup_loading_view_->Draw(presentation_host_.Context(),
+                            startup::BuildEditorLoadingViewModel(snapshot), glow_enabled_);
+                    }
+                    for (const auto &component : loading_components_)
+                    {
+                        component->DrawContent(presentation_host_.Context());
+                    }
+                }
+            },
             [this](IEditorImguiRenderer &renderer)
             {
                 if (init_info_.render_system == nullptr) return;
@@ -1357,17 +1357,11 @@ namespace kpengine::editor
                     : nullptr;
                 renderer.SetBloomShaders(vertex != nullptr ? vertex->data.get() : nullptr,
                                          fragment != nullptr ? fragment->data.get() : nullptr);
-            });
-        const auto imgui_submit_finished = std::chrono::steady_clock::now();
-        EndDraw();
-        last_imgui_build_time_ms_ =
-            std::chrono::duration<double, std::milli>(submit_started - render_started).count() +
-            host_build_ms;
-        last_imgui_submit_time_ms_ = host_submit_ms;
-        last_render_time_ms_ =
-            std::chrono::duration<double, std::milli>(imgui_submit_finished - render_started)
-                .count();
-        return true;
+            }, ui_observation_enabled_);
+        last_imgui_build_time_ms_ = presentation_host_.LastBuildTimeMs();
+        last_imgui_submit_time_ms_ = presentation_host_.LastSubmitTimeMs();
+        last_render_time_ms_ = presentation_host_.LastRenderTimeMs();
+        return rendered;
     }
 
     EditorUI::~EditorUI() = default;

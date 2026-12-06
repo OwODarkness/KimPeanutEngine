@@ -787,6 +787,8 @@ namespace kpengine::editor::ui
                 const bool item_visible = ImGui::IsItemVisible();
                 result.dragging = item_active && ImGui::IsMouseDown(ImGuiMouseButton_Left);
                 const ImGuiIO &io = ImGui::GetIO();
+                result.keyboard_focused = item_focused && !io.AppFocusLost;
+                result.text_input_active = io.WantTextInput;
                 result.released = active_canvas_id_ == control.id &&
                                   ImGui::IsMouseReleased(ImGuiMouseButton_Left);
                 result.cancelled = active_canvas_id_ == control.id &&

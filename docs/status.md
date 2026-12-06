@@ -1,5 +1,17 @@
 # Project Status
 
+- **Lightweight cluster geometry (2026-12-06; CG0 baseline complete)** — Animals
+  full-detail, isolated rhino, 256-goat instancing and analytic topology fixtures,
+  frozen ABI/admission/budgets and 1080p conventional measurements are recorded.
+  The user accepted this baseline and requested no additional CG0 testing.
+  Early triangle-ID shading works on Vulkan/OpenGL; Editor hover-V and
+  `render.geometry.view` control Lit/Triangles. A reported Debug UI abort led to
+  reuse of the existing guarded UI frame path; native recovery remains unverified.
+  Cooker, GPU valid-cut selection and indirect geometry submission remain pending.
+  -> [overview](render/cluster_geometry/overview.md),
+  [roadmap](render/cluster_geometry/TODO.md),
+  [evidence](../.spec/journal/2026-12-06-render-cg0.md)
+
 - **Real-time GI (2026-12-05; GI0–GI5 opt-in implementations)** — Authored
   emissive G-buffer, shared diffuse-source lighting, confidence composition,
   controls and diagnostics work with PT disabled. Both APIs preserve Sponza

@@ -328,6 +328,34 @@ namespace kpengine::render
                          })))
             return result;
 
+        if (!add(command_specs::Bind_GeometryView(
+            [resolve_render_system](const command::CommandCall &call,
+                                    const command::CommandContext &context)
+            {
+                RenderSystem *const render_system = resolve_render_system();
+                if (!render_system)
+                    return command::CommandResult{command::CommandStatus::Failed,
+                        "RenderSystem is unavailable", context.request_id, {}};
+                const auto mode = call.arguments.find("mode");
+                if (mode != call.arguments.end())
+                {
+                    const bool triangles = std::get<std::string>(mode->second) == "triangles";
+                    if (triangles && !render_system->GetGeometryDiagnosticInfo().triangles_available)
+                        return command::CommandResult{command::CommandStatus::Failed,
+                            "Triangle view is unavailable on the current renderer", context.request_id, {}};
+                    render_system->SetGeometryDiagnosticView(triangles
+                        ? GeometryDiagnosticView::Triangles : GeometryDiagnosticView::Lit);
+                }
+                const auto info = render_system->GetGeometryDiagnosticInfo();
+                return command::CommandResult{command::CommandStatus::Success,
+                    mode == call.arguments.end() ? "Geometry view queried" : "Geometry view requested for the next frame",
+                    context.request_id,
+                    {{"requested", std::string(info.requested == GeometryDiagnosticView::Triangles ? "triangles" : "lit")},
+                     {"effective", std::string(info.effective == GeometryDiagnosticView::Triangles ? "triangles" : "lit")},
+                     {"triangles_available", info.triangles_available}}};
+            })))
+            return result;
+
         result.succeeded = true;
         return result;
     }

@@ -197,4 +197,18 @@ void main()
     out_motion = vec4(valid ? previous_uv - current_uv : vec2(0.0),
                       view_depth, valid ? 1.0 : 0.0);
     out_identity = object_data.temporal_identity;
+#if KP_TRIANGLE_DIAGNOSTIC
+    uint id = uint(gl_PrimitiveID);
+    id ^= id >> 16;
+    id *= 0x7feb352du;
+    id ^= id >> 15;
+    id *= 0x846ca68bu;
+    id ^= id >> 16;
+    vec3 palette = 0.15 + 0.85 * vec3(id & 255u, (id >> 8) & 255u,
+                                    (id >> 16) & 255u) / 255.0;
+    // Black metallic base removes reflected light; emission carries the ID color.
+    out_albedo = vec4(0.0, 0.0, 0.0, 1.0);
+    out_material = vec4(1.0, 1.0, 0.0, 1.0);
+    out_emissive = vec4(palette, 1.0);
+#endif
 }

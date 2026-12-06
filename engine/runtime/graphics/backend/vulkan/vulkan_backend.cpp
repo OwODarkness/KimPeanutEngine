@@ -520,6 +520,7 @@ namespace kpengine::graphics
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(device_->GetPhysicalDevice(), &properties);
         capabilities_.max_color_attachments = properties.limits.maxColorAttachments;
+        capabilities_.fragment_primitive_id = device_->SupportsFragmentPrimitiveId();
         capabilities_.max_readonly_storage_buffer_bytes =
             properties.limits.maxStorageBufferRange;
         capabilities_.storage_buffer_offset_alignment =

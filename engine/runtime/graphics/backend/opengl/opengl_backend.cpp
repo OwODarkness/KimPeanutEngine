@@ -87,6 +87,7 @@ namespace kpengine::graphics
 
     void OpenglBackend::InitializeCapabilities()
     {
+        capabilities_.fragment_primitive_id = true; // Core in the required GL context.
         GLint max_texture_units = 0;
         glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &max_texture_units);
         GLint64 storage_limit = 0;

@@ -187,6 +187,14 @@ namespace kpengine::render
         return {texture, sampler_desc ? GetOrCreateSampler(*sampler_desc) : GetOrCreateDefaultSampler()};
     }
 
+    GeometryDiagnosticView RenderResourceResolver::SetGeometryDiagnosticView(GeometryDiagnosticView view)
+    {
+        geometry_diagnostic_view_ = view == GeometryDiagnosticView::Triangles &&
+            backend_->GetCapabilities().fragment_primitive_id
+            ? GeometryDiagnosticView::Triangles : GeometryDiagnosticView::Lit;
+        return geometry_diagnostic_view_;
+    }
+
     MaterialResolution RenderResourceResolver::ResolveTemplate(MaterialTemplateHandle handle,
                                                                 const MaterialTemplateDesc &desc)
     {
@@ -247,6 +255,24 @@ namespace kpengine::render
         if (pipelines.empty())
         {
             return {MaterialResourceState::Failed, "no compatible pass pipeline could be created"};
+        }
+        triangle_pipelines_.erase(handle);
+        if (backend_->GetCapabilities().fragment_primitive_id &&
+            desc.shading_model == MaterialShadingModel::StandardPbr &&
+            desc.pipeline_state.blend_mode == MaterialBlendMode::Opaque && !use_bindless_pipeline)
+        {
+            const auto id = prepared_assets_->GetBuiltIn(BuiltInRenderAsset::GeometryTrianglesProgram);
+            const auto diagnostic = prepared_assets_->Get<asset::ShaderProgramResource>(id);
+            if (diagnostic)
+            {
+                for (const auto &[pass, pipeline] : pipelines)
+                {
+                    if (pass != MaterialPass::GBuffer && pass != MaterialPass::GBufferInstanced) continue;
+                    const auto alternate = GetOrCreateDefaultPipeline(id, *diagnostic,
+                        &desc.pipeline_state, false, pass);
+                    if (alternate.IsValid()) triangle_pipelines_[handle].emplace(pass, alternate);
+                }
+            }
         }
         material_pipelines_[handle] = std::move(pipelines);
         return {MaterialResourceState::Ready, {}};
@@ -357,6 +383,7 @@ namespace kpengine::render
     void RenderResourceResolver::ReleaseTemplate(MaterialTemplateHandle handle)
     {
         material_pipelines_.erase(handle);
+        triangle_pipelines_.erase(handle);
     }
 
     void RenderResourceResolver::ReleaseInstance(MaterialInstanceHandle handle)
@@ -389,6 +416,15 @@ namespace kpengine::render
     graphics::PipelineHandle RenderResourceResolver::FindMaterialPipeline(
         MaterialTemplateHandle handle, MaterialPass pass) const
     {
+        if (geometry_diagnostic_view_ == GeometryDiagnosticView::Triangles)
+        {
+            const auto diagnostic = triangle_pipelines_.find(handle);
+            if (diagnostic != triangle_pipelines_.end())
+            {
+                const auto selected = diagnostic->second.find(pass);
+                if (selected != diagnostic->second.end()) return selected->second;
+            }
+        }
         const auto it = material_pipelines_.find(handle);
         if (it == material_pipelines_.end())
         {
@@ -567,6 +603,8 @@ namespace kpengine::render
         backend_ = nullptr;
         prepared_assets_ = nullptr;
         material_pipelines_.clear();
+        triangle_pipelines_.clear();
+        geometry_diagnostic_view_ = GeometryDiagnosticView::Lit;
         material_texture_bindings_.clear();
         tracked_texture_resources_.clear();
         active_texture_mips_.clear();

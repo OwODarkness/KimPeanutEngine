@@ -19,6 +19,13 @@ This directory contains durable design knowledge extracted from open-source engi
 
 ## Reference conclusions
 
+- [Lightweight cluster geometry](../render/cluster_geometry/references.md) —
+  pinned meshoptimizer cluster-group cooking/cut/BVH source and NVIDIA
+  vk_lod_clusters traversal/raster source, adapted to Resource-owned CPU products,
+  Render-owned GPU selection, conventional material bins and neutral indexed
+  indirect RHI. [CG0-CG7 plans](../render/cluster_geometry/overview.md#subtasks)
+  keep resident core acceptance separate from occlusion and future streaming.
+
 - [C9 macro-declared commands](../command/.plan/C9.md#references-and-rejected-approaches)
   — public Unreal Header Tool design and LLVM option records, mapped to a
   restricted offline parser, generated Runtime descriptors and agent/MCP JSON.

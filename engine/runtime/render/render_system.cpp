@@ -436,6 +436,8 @@ namespace kpengine::render
                 debug_view_ == CaptureView::SceneColor
                     ? std::nullopt
                     : std::optional<CaptureView>{debug_view_}));
+            triangle_view_available_.store(backend_->GetCapabilities().fragment_primitive_id);
+            scene_input->geometry_diagnostic_view = geometry_diagnostic_view_.load();
             if (!deferred_renderer_->PrepareFrame(*scene_input))
             {
                 if (pipeline_activation_->IsTrial())
@@ -885,6 +887,20 @@ namespace kpengine::render
         return deferred_renderer_->ProjectScenePoint(world_point, viewport_aspect);
     }
 
+    void RenderSystem::SetGeometryDiagnosticView(GeometryDiagnosticView view)
+    {
+        geometry_diagnostic_view_.store(view == GeometryDiagnosticView::Triangles
+            ? view : GeometryDiagnosticView::Lit);
+    }
+
+    GeometryDiagnosticInfo RenderSystem::GetGeometryDiagnosticInfo() const
+    {
+        const auto metrics = published_metrics_.load(std::memory_order_acquire);
+        return {geometry_diagnostic_view_.load(), triangle_view_available_.load(),
+                metrics ? static_cast<GeometryDiagnosticView>(metrics->profile.geometry_diagnostic_view)
+                        : GeometryDiagnosticView::Lit};
+    }
+
     void RenderSystem::SetDebugView(CaptureView view)
     {
         SetDebugViewDemand(DebugViewConsumer::RuntimeTooling, view);
@@ -1238,6 +1254,7 @@ namespace kpengine::render
             backend_->Cleanup();
             backend_.reset();
         }
+        triangle_view_available_.store(false);
         backend_initialized_ = false;
         prepared_assets_.reset();
         active_frame_context_ = nullptr;

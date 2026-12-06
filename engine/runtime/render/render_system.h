@@ -190,6 +190,8 @@ namespace kpengine::render
                                                   float viewport_aspect) const;
         // Legacy single-consumer adapter. New callers should scope their request.
         void SetDebugView(CaptureView view);
+        void SetGeometryDiagnosticView(GeometryDiagnosticView view);
+        GeometryDiagnosticInfo GetGeometryDiagnosticInfo() const;
         void SetDebugViewDemand(DebugViewConsumer consumer,
                                 std::optional<CaptureView> view);
         bool RequestPathTraceSettings(PathTraceSettings settings);
@@ -314,6 +316,8 @@ namespace kpengine::render
         bool profile_scene_seen_ = false;
         CaptureView debug_view_ = CaptureView::SceneColor;
         mutable std::mutex request_mutex_;
+        std::atomic<GeometryDiagnosticView> geometry_diagnostic_view_{GeometryDiagnosticView::Lit};
+        std::atomic<bool> triangle_view_available_{false};
         std::shared_ptr<const PreparedRenderAssetCatalog>
             pending_editor_presentation_assets_;
         std::array<std::optional<CaptureView>,

@@ -1,0 +1,455 @@
+{
+  "schema": "kimpeanut.cg0.fixtures.v1",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "pipeline": "pipeline/raster.renderpipeline",
+  "ray_tracing": false,
+  "temporal_aa": false,
+  "screen_space_ao": false,
+  "fog": false,
+  "shadows": false,
+  "instancing": true,
+  "fixtures": {
+    "dense": {
+      "level": "level/threedscans_animals.level",
+      "camera_name": "Animals Overview Camera",
+      "camera": {
+        "id": "main_camera",
+        "name": "Animals Overview Camera",
+        "kind": "camera",
+        "transform": {
+          "position": [
+            3.8,
+            2.6,
+            3.8
+          ],
+          "rotation_degrees": [
+            -26.65,
+            -123.83,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "projection": "perspective",
+        "near_plane": 0.02,
+        "far_plane": 100.0,
+        "field_of_view_degrees": 40.0,
+        "enabled": true,
+        "priority": 0
+      },
+      "camera_path": [
+        {
+          "completed_frame_offset": 0,
+          "label": "overview",
+          "position": [
+            3.8,
+            2.6,
+            3.8
+          ],
+          "rotation_degrees": [
+            -26.65,
+            -123.83,
+            0.0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 120,
+          "label": "approach",
+          "position": [
+            3.0374999999999996,
+            1.9125,
+            2.6624999999999996
+          ],
+          "rotation_degrees": [
+            -26.65,
+            -123.83,
+            0.0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 240,
+          "label": "close",
+          "position": [
+            2.275,
+            1.225,
+            1.525
+          ],
+          "rotation_degrees": [
+            -26.65,
+            -123.83,
+            0.0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 360,
+          "label": "return",
+          "position": [
+            3.8,
+            2.6,
+            3.8
+          ],
+          "rotation_degrees": [
+            -26.65,
+            -123.83,
+            0.0
+          ],
+          "fov": 40
+        }
+      ],
+      "object_count": 1,
+      "instance_scale": 1,
+      "expected_source_triangles": 8267234,
+      "shadow_maps": true,
+      "level_sha256": "db49f27bd1a905c154d488aa5dc9eb7dfd7998da29d070022999f346d4e0de6f"
+    },
+    "isolated": {
+      "level": "level/cg0_isolated.level",
+      "camera_name": "CG0 Camera",
+      "camera": {
+        "id": "main_camera",
+        "name": "CG0 Camera",
+        "kind": "camera",
+        "transform": {
+          "position": [
+            1.6,
+            1.0,
+            2.2
+          ],
+          "rotation_degrees": [
+            -21.10597376742828,
+            -126.02737338510362,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "projection": "perspective",
+        "near_plane": 0.02,
+        "far_plane": 200,
+        "field_of_view_degrees": 40,
+        "enabled": true,
+        "priority": 0
+      },
+      "camera_path": [
+        {
+          "completed_frame_offset": 0,
+          "label": "overview",
+          "position": [
+            1.6,
+            1.0,
+            2.2
+          ],
+          "rotation_degrees": [
+            -21.10597376742828,
+            -126.02737338510362,
+            0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 120,
+          "label": "approach",
+          "position": [
+            1.2000000000000002,
+            0.7375,
+            1.6500000000000001
+          ],
+          "rotation_degrees": [
+            -21.10597376742828,
+            -126.02737338510362,
+            0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 240,
+          "label": "close",
+          "position": [
+            0.8,
+            0.47500000000000003,
+            1.1
+          ],
+          "rotation_degrees": [
+            -21.10597376742828,
+            -126.02737338510362,
+            0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 360,
+          "label": "return",
+          "position": [
+            1.6,
+            1.0,
+            2.2
+          ],
+          "rotation_degrees": [
+            -21.10597376742828,
+            -126.02737338510362,
+            0
+          ],
+          "fov": 40
+        }
+      ],
+      "object_count": 1,
+      "instance_scale": 1,
+      "expected_source_triangles": 2820810,
+      "shadow_maps": false,
+      "level_sha256": "2004c187ad438aafded34701108d01c4fce3fb26b134f0d5e9a9e75bc82b4565",
+      "bounds": [
+        [
+          -0.49660078319999995,
+          -0.749864647488,
+          -0.7498429448639999
+        ],
+        [
+          0.49660078319999995,
+          0.5401556474879999,
+          0.7498429448639999
+        ]
+      ]
+    },
+    "many": {
+      "level": "level/cg0_many.level",
+      "camera_name": "CG0 Camera",
+      "camera": {
+        "id": "main_camera",
+        "name": "CG0 Camera",
+        "kind": "camera",
+        "transform": {
+          "position": [
+            0,
+            14,
+            22
+          ],
+          "rotation_degrees": [
+            -32.65617948917627,
+            -90.0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "projection": "perspective",
+        "near_plane": 0.02,
+        "far_plane": 200,
+        "field_of_view_degrees": 50,
+        "enabled": true,
+        "priority": 0
+      },
+      "camera_path": [
+        {
+          "completed_frame_offset": 0,
+          "label": "overview",
+          "position": [
+            0,
+            14.0,
+            22
+          ],
+          "rotation_degrees": [
+            -32.65617948917627,
+            -90.0,
+            0
+          ],
+          "fov": 50
+        },
+        {
+          "completed_frame_offset": 120,
+          "label": "approach",
+          "position": [
+            0.0,
+            10.475,
+            16.5
+          ],
+          "rotation_degrees": [
+            -32.65617948917627,
+            -90.0,
+            0
+          ],
+          "fov": 50
+        },
+        {
+          "completed_frame_offset": 240,
+          "label": "close",
+          "position": [
+            0.0,
+            6.95,
+            11.0
+          ],
+          "rotation_degrees": [
+            -32.65617948917627,
+            -90.0,
+            0
+          ],
+          "fov": 50
+        },
+        {
+          "completed_frame_offset": 360,
+          "label": "return",
+          "position": [
+            0,
+            14.0,
+            22
+          ],
+          "rotation_degrees": [
+            -32.65617948917627,
+            -90.0,
+            0
+          ],
+          "fov": 50
+        }
+      ],
+      "object_count": 256,
+      "instance_scale": 1,
+      "expected_source_triangles": 56861184,
+      "shadow_maps": false,
+      "level_sha256": "1582bab8669669328997659d9a5926df47df9b29a5e107b1467de75363dafacb",
+      "unique_geometry_triangles": 222114,
+      "source_bounds": [
+        [
+          0.74999831211,
+          -0.7500015203399999,
+          -1.86499659573
+        ],
+        [
+          2.25000162198,
+          0.28575745442999995,
+          -1.13500340427
+        ]
+      ]
+    },
+    "analytic": {
+      "level": "level/cg0_analytic.level",
+      "camera_name": "CG0 Camera",
+      "camera": {
+        "id": "main_camera",
+        "name": "CG0 Camera",
+        "kind": "camera",
+        "transform": {
+          "position": [
+            5.8,
+            4.5,
+            6.8
+          ],
+          "rotation_degrees": [
+            -28.341395534733124,
+            -115.18284748038103,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "projection": "perspective",
+        "near_plane": 0.02,
+        "far_plane": 200,
+        "field_of_view_degrees": 40,
+        "enabled": true,
+        "priority": 0
+      },
+      "camera_path": [
+        {
+          "completed_frame_offset": 0,
+          "label": "overview",
+          "position": [
+            5.8,
+            4.5,
+            6.8
+          ],
+          "rotation_degrees": [
+            -28.341395534733124,
+            -115.18284748038103,
+            0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 120,
+          "label": "approach",
+          "position": [
+            4.9125,
+            3.375,
+            4.9125
+          ],
+          "rotation_degrees": [
+            -28.341395534733124,
+            -115.18284748038103,
+            0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 240,
+          "label": "close",
+          "position": [
+            4.025,
+            2.25,
+            3.025
+          ],
+          "rotation_degrees": [
+            -28.341395534733124,
+            -115.18284748038103,
+            0
+          ],
+          "fov": 40
+        },
+        {
+          "completed_frame_offset": 360,
+          "label": "return",
+          "position": [
+            5.8,
+            4.5,
+            6.8
+          ],
+          "rotation_degrees": [
+            -28.341395534733124,
+            -115.18284748038103,
+            0
+          ],
+          "fov": 40
+        }
+      ],
+      "object_count": 1,
+      "instance_scale": 1,
+      "expected_source_triangles": 150,
+      "shadow_maps": false,
+      "level_sha256": "1897554f4932abe26d795258e855bd13b8b768ac338a321f0827138593f75976"
+    }
+  },
+  "sources": [
+    {
+      "path": "model/threedscans_animals/cg0_rhino.gltf",
+      "sha256": "e03b9b97446042e3830b3e0b8a42e419aa81a3a43dbf9863905cba69394cdab5"
+    },
+    {
+      "path": "model/threedscans_animals/cg0_goat.gltf",
+      "sha256": "2168fb34bf3f5a78ca2e0297b64dafa71c6362d788531fc94a4db279b3c6f847"
+    },
+    {
+      "path": "model/threedscans_animals/cg0_analytic.gltf",
+      "sha256": "1fa9edff738f25f6da7f98e5a8c98a7e64b89c6f7cc061ba1718fbfee502d7fe"
+    },
+    {
+      "path": "model/threedscans_animals/cg0_analytic.bin",
+      "sha256": "7bd79975dd0d6e2fca620e00f699a34759836406ad221eaaa2b5ca9e28e6b89d"
+    }
+  ]
+}

@@ -45,6 +45,12 @@ schedule while the coordinator owns scene preparation.
 
 ## Render-wide stage plans
 
+- [Lightweight cluster geometry](cluster_geometry/overview.md) — proposed
+  compatible offline cluster hierarchy, GPU valid-cut selection and resident
+  indexed indirect rasterization into the existing G-buffer. [Architecture](cluster_geometry/PLANS.md)
+  and [CG0-CG7 plans](cluster_geometry/overview.md#subtasks) separate cooking,
+  RHI prerequisites, CPU oracle, GPU consumer, integration and acceptance.
+
 - [Real-time diffuse GI](realtime_gi/overview.md) — GI0 inputs and GI1 Hi-Z have
   scoped evidence; proposed SSGI, temporal reuse, screen probes and world-space
   irradiance. [Architecture](realtime_gi/PLANS.md) and GI0–GI5 stage plans keep
@@ -143,6 +149,7 @@ schedule while the coordinator owns scene preparation.
 | Render Scene | [PLANS](render_scene/PLANS.md) | [TODO](render_scene/TODO.md) | [`.plan/`](render_scene/.plan/) |
 | Render Graph | [PLANS](render_graph/PLANS.md) | [TODO](render_graph/TODO.md) | [R3](.plan/R3.md), [R4](.plan/R4.md) |
 | Real-time GI | [PLANS](realtime_gi/PLANS.md) | [TODO](realtime_gi/TODO.md) | [GI0–GI5](realtime_gi/PLANS.md#stage-designs) |
+| Cluster Geometry | [PLANS](cluster_geometry/PLANS.md) | [TODO](cluster_geometry/TODO.md) | [CG0-CG7](cluster_geometry/PLANS.md#stage-designs) |
 
 ## Module references
 

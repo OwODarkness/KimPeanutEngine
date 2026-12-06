@@ -329,6 +329,8 @@ namespace kpengine::runtime
                 profile.ray_tracing_retired_temporary_buffer_batches;
             AddRayTracingBuildDiagnostics(data, profile);
             data["ray_tracing_enabled"] = profile.ray_tracing_enabled;
+            data["geometry_diagnostic_view"] = static_cast<uint64_t>(profile.geometry_diagnostic_view);
+            data["geometry_triangles_available"] = profile.geometry_triangles_available;
             data["path_tracing_enabled"] = profile.path_tracing_enabled;
             data["path_tracing_available"] = profile.path_tracing_available;
             data["path_trace_active"] = profile.path_trace_active;
