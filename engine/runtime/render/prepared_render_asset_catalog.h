@@ -17,6 +17,7 @@
 #include "resource/environment_ibl_processor.h"
 #include "render/render_profile.h"
 #include "data/pipeline_declaration.h"
+#include "asset/cluster_geometry_cache.h"
 
 namespace kpengine::runtime
 {
@@ -68,6 +69,7 @@ namespace kpengine::render
         AreaShadowResolveProgram,
         DeferredGiAreaShadowProgram,
         GeometryTrianglesProgram,
+        GeometryClustersProgram,
         ComputeFixtureResetProgram,
         ComputeFixtureSetupProgram,
         ComputeFixtureTraverseProgram,
@@ -122,6 +124,7 @@ namespace kpengine::render
         std::vector<PreparedPipelineRecord> pipelines;
         asset::AssetID selected_pipeline;
         std::string pipeline_selection_source;
+        std::unordered_map<uint64_t, asset::ClusterCacheLoad> cluster_products;
     };
 
     class PreparedRenderAssetCatalog final
@@ -163,6 +166,10 @@ namespace kpengine::render
         asset::AssetID GetSelectedPipeline() const noexcept { return selected_pipeline_; }
         const std::string &GetPipelineSelectionSource() const noexcept { return pipeline_selection_source_; }
         std::size_t GetPreparedShaderCount() const noexcept { return prepared_shader_count_; }
+        const asset::ClusterCacheLoad *FindClusterProduct(asset::AssetID mesh) const
+        { const auto i=cluster_products_.find(mesh.Pack()); return i==cluster_products_.end()?nullptr:&i->second; }
+        bool HasClusterProducts() const
+        { for(const auto &[id,record]:cluster_products_)if(record.product)return true;return false; }
         const RenderProfileTextureMetrics &GetTextureMetrics() const noexcept
         {
             return texture_metrics_;
@@ -179,6 +186,7 @@ namespace kpengine::render
         std::unordered_map<uint64_t, PreparedPipelineRecord> pipelines_;
         asset::AssetID selected_pipeline_;
         std::string pipeline_selection_source_;
+        std::unordered_map<uint64_t, asset::ClusterCacheLoad> cluster_products_;
     };
 }
 

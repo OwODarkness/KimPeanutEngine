@@ -211,7 +211,17 @@ namespace kpengine::resource
                         output.first_index = Narrow(p.indices.size()); output.index_count = Narrow(c.index_count);
                         output.group = id; output.refined_group = c.refined < 0 ? kClusterInvalid : uint32_t(c.refined);
                         output.section = Narrow(section_id); output.material = section.material; output.vertex_count = Narrow(c.vertex_count);
-                        output.bounds = Copy(c.bounds); Expand(group.bounds, output.bounds);
+                        output.bounds = Copy(c.bounds);
+                        double radius=output.bounds.radius;
+                        for(size_t k=0;k<c.index_count;++k)
+                        {
+                            double distance2=0;
+                            for(size_t axis=0;axis<3;++axis)
+                                distance2+=std::pow(double(mesh.vertices[c.indices[k]].position[axis])-output.bounds.center[axis],2);
+                            radius=std::max(radius,std::sqrt(distance2));
+                        }
+                        output.bounds.radius=Outward(radius);
+                        Expand(group.bounds, output.bounds);
                         if (output.refined_group != kClusterInvalid)
                         {
                             Require(output.refined_group >= section.first_group && output.refined_group < id, "invalid adapter generating group");

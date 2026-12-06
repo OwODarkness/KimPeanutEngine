@@ -1,9 +1,11 @@
 # Cluster Geometry Usage and Validation
 
-GPU selection controls remain planned. CG1 implements offline cooking; the early
+GPU selection controls remain planned. CG1 implements offline cooking; CG3 adds
+explicit resident CPU reference modes. The early
 triangle shader diagnostic is independent of the future cluster consumer.
 
-Hover the Scene viewport, then press **V** to switch **Lit ↔ Triangles**. Text
+Hover the Scene viewport, then press **V** to cycle **Lit → Triangles → Clusters → Lit**.
+Clusters is skipped when the backend or prepared products do not support it. Text
 entry, modified shortcuts, and repeated key events do not toggle the view.
 The viewport shows the current mode and shortcut. Only Editor handles V;
 Render receives a diagnostic enum. Triangle colors identify draw-local raster
@@ -17,12 +19,13 @@ The console/command endpoint also controls this view:
 ```text
 render.geometry.view
 render.geometry.view mode=triangles
+render.geometry.view mode=clusters
 render.geometry.view mode=lit
 ```
 
 The query returns `requested`, latest rendered-frame `effective`, and
-`triangles_available`. A set request is consumed at the next Render frame;
-query again or inspect `stats.geometry_diagnostic_view` (0 Lit, 2 Triangles) to
+`triangles_available` and `clusters_available`. A set request is consumed at the next Render frame;
+query again or inspect `stats.geometry_diagnostic_view` (0 Lit, 1 Clusters, 2 Triangles) to
 verify the output. Unsupported triangle requests fail without changing the view.
 
 CG5 will register the remaining controls through existing Render-owned schemas.
@@ -124,3 +127,50 @@ validation state, warm-up/residency, and frame window. Record commit and working
 tree. Use three paired 300-completed-frame windows after at least 120 completed
 warm-up frames; no builds/tests run during samples. Attribute selection, raster,
 shading, and total costs separately. [CG6](.plan/CG6.md) owns acceptance targets.
+
+
+## CG3 resident CPU reference
+
+Cook the exact decoded native model revision used by the level (foreign-source
+imports have a distinct precision/hash identity):
+
+```powershell
+build/engine/tool/asset/RelWithDebInfo/KimPeanutAssetTool.exe cook-clusters --native-product content/.archive/models/<hash>.model --cache-root save/cluster_geometry
+```
+
+Ordinary levels fall back when the cache is absent/corrupt. Strict fixtures
+`level/cg3_animals.level` and `level/cg3_analytic.level` set
+`cluster_geometry_required: true` and fail preparation instead. No runtime cook.
+Source render remains the default even when products are prepared.
+
+Through MCP `execute_engine_command`, use `render.geometry.cluster`:
+
+| Arguments | Result |
+| --- | --- |
+| `{}` | Query resident/retiring/scratch bytes, selected counts and generation |
+| `{"mode":"full"}` | Original clusters, conventional PBR G-buffer bindings |
+| `{"mode":"flat","threshold":1.0}` | Independent flat CPU cut evaluator |
+| `{"mode":"bvh","threshold":1.0}` | Search-BVH CPU cut evaluator |
+| `{"mode":"source"}` | Conventional source rendering |
+| `{"mode":"full","reload":true}` | Candidate upload; preserve last good on rejection |
+| `{"mode":"full","reload":true,"fail_upload":true}` | Inject partial candidate failure |
+| `{"mode":"full","resident_mib":0}` | Whole-instance conventional fallback |
+
+Budgets persist across commands; restore `resident_mib:512, scratch_mib:64`
+when leaving a low-budget probe. Mutations require `mode`; query again after a
+completed frame because returned status can precede applying the new revision.
+OpenGL reports unsupported and retains the conventional path. V controls the editor Lit/Triangles/Clusters cycle.
+
+These CPU modes cache cuts by product/view/settings and disable coverage culling
+and instancing on the diagnostic G-buffer path. Shadows/RT keep source geometry.
+GPU metadata and worst-case safe-slot scratch are resident, but selection,
+reset, rescue arguments and indirect bins become GPU consumers in CG4. No
+production CPU traversal or speedup claim is implied by this diagnostic.
+
+
+Cluster colors hash the actual selected cluster index in its cooked product.
+Conventional fallback is gray; it receives no fabricated cluster identity.
+With source reference mode, cluster view temporarily displays full-detail
+clusters. Select a flat/BVH threshold first to inspect that simplified cut.
+Cluster shading is a diagnostic PBR alternate with emission colors; it does
+not change source materials or claim the CG4 instance-table shader ABI.

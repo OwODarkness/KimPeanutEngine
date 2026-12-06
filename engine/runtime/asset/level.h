@@ -123,6 +123,7 @@ namespace kpengine::asset
     struct LevelResource final : IAssetPayload
     {
         int version = 1;
+        bool cluster_geometry_required = false;
         std::optional<LevelEnvironmentRecord> environment;
         std::vector<LevelObject> objects;
 

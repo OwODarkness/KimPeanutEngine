@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <cmath>
 #include <utility>
 
 #include "render_commands.commands.h"
@@ -346,19 +347,24 @@ namespace kpengine::render
                 if (mode != call.arguments.end())
                 {
                     const bool triangles = std::get<std::string>(mode->second) == "triangles";
+                    const bool clusters = std::get<std::string>(mode->second) == "clusters";
                     if (triangles && !render_system->GetGeometryDiagnosticInfo().triangles_available)
                         return command::CommandResult{command::CommandStatus::Failed,
                             "Triangle view is unavailable on the current renderer", context.request_id, {}};
+                    if(clusters && !render_system->GetGeometryDiagnosticInfo().clusters_available)
+                        return command::CommandResult{command::CommandStatus::Failed,
+                            "Cluster view requires a supported backend and prepared cluster products",context.request_id,{}};
                     render_system->SetGeometryDiagnosticView(triangles
-                        ? GeometryDiagnosticView::Triangles : GeometryDiagnosticView::Lit);
+                        ? GeometryDiagnosticView::Triangles : clusters ? GeometryDiagnosticView::Clusters : GeometryDiagnosticView::Lit);
                 }
                 const auto info = render_system->GetGeometryDiagnosticInfo();
+                const auto name=[](GeometryDiagnosticView view) {return std::string(view==GeometryDiagnosticView::Clusters ? "clusters" :
+                    view==GeometryDiagnosticView::Triangles ? "triangles" : "lit");};
                 return command::CommandResult{command::CommandStatus::Success,
                     mode == call.arguments.end() ? "Geometry view queried" : "Geometry view requested for the next frame",
                     context.request_id,
-                    {{"requested", std::string(info.requested == GeometryDiagnosticView::Triangles ? "triangles" : "lit")},
-                     {"effective", std::string(info.effective == GeometryDiagnosticView::Triangles ? "triangles" : "lit")},
-                     {"triangles_available", info.triangles_available}}};
+                    {{"requested", name(info.requested)}, {"effective", name(info.effective)},
+                     {"triangles_available", info.triangles_available},{"clusters_available",info.clusters_available}}};
             })))
             return result;
 
@@ -379,6 +385,34 @@ namespace kpengine::render
                      {"other_pixels", uint64_t(status.other_pixels)}, {"live_resources", uint64_t(status.live_resources)}}};
             }))) return result;
 
+        if (!add(command_specs::Bind_ClusterReference(
+            [resolve_render_system](const command::CommandCall &call,const command::CommandContext &context) {
+                auto *system=resolve_render_system();
+                if(!system)return command::CommandResult{command::CommandStatus::Failed,"Render unavailable",context.request_id,{}};
+                auto s=system->GetClusterReferenceSettings();
+                if(const auto mode=call.arguments.find("mode");mode!=call.arguments.end())
+                {
+                    const auto &name=std::get<std::string>(mode->second);
+                    s.mode=name=="full"?ClusterReferenceSettings::Mode::Full:name=="flat"?ClusterReferenceSettings::Mode::Flat:
+                        name=="bvh"?ClusterReferenceSettings::Mode::Bvh:ClusterReferenceSettings::Mode::Source;
+                    if(const auto a=call.arguments.find("threshold");a!=call.arguments.end())s.threshold=std::get<double>(a->second);
+                    if(const auto a=call.arguments.find("resident_mib");a!=call.arguments.end())
+                    {const auto n=std::get<uint64_t>(a->second);if(n>512)return command::CommandResult{command::CommandStatus::Failed,"Resident cap is 512 MiB",context.request_id,{}};s.resident_budget=n<<20;}
+                    if(const auto a=call.arguments.find("scratch_mib");a!=call.arguments.end())
+                    {const auto n=std::get<uint64_t>(a->second);if(n>64)return command::CommandResult{command::CommandStatus::Failed,"Scratch cap is 64 MiB",context.request_id,{}};s.scratch_budget=n<<20;}
+                    if(!std::isfinite(s.threshold)||s.threshold<0||s.resident_budget>(512ull<<20)||s.scratch_budget>(64ull<<20))
+                        return command::CommandResult{command::CommandStatus::Failed,"Cluster policy limit exceeded",context.request_id,{}};
+                    s.reload=std::get<bool>(call.arguments.at("reload"));s.fail_upload=std::get<bool>(call.arguments.at("fail_upload"));
+                    ++s.revision;system->SetClusterReferenceSettings(s);
+                }
+                const auto r=system->GetClusterReferenceStatus();
+                return command::CommandResult{command::CommandStatus::Success,r.diagnostic,context.request_id,
+                    {{"resident_bytes",r.resident_bytes},{"retired_bytes",r.retired_bytes},{"scratch_bytes",r.scratch_bytes},
+                     {"selected_clusters",r.selected_clusters},{"selected_triangles",r.selected_triangles},
+                     {"admitted_instances",r.admitted_instances},{"fallback_instances",r.fallback_instances},
+                     {"command_capacity",r.command_capacity},{"node_capacity",r.node_capacity},
+                     {"generation",r.generation},{"oracle_builds",r.oracle_builds},{"requested_revision",s.revision}}};
+            })))return result;
         result.succeeded = true;
         return result;
     }

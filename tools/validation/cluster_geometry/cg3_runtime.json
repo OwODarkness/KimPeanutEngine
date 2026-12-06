@@ -1,0 +1,675 @@
+{
+  "schema": 1,
+  "stage": "CG3",
+  "date": "2026-12-06",
+  "source_commit": "57f5dbe",
+  "working_tree": "CG3 edits; unrelated Live2D/archive changes preserved",
+  "configuration": "Debug",
+  "performance_claim": false,
+  "transport": "KimPeanutEngine MCP; native Win32 only for window verification and V input",
+  "vulkan_validation": "enabled",
+  "pipeline": "pipeline/raster.renderpipeline",
+  "animals": {
+    "initial_stats": {
+      "geometry_diagnostic_view": 0,
+      "gpu_frame_number": 15473,
+      "graphics_api": "vulkan",
+      "height_fog_effective": false,
+      "last_required_graph_failure.valid": false,
+      "path_trace_active": false,
+      "path_trace_camera_x": 3.799999952316284,
+      "path_trace_camera_y": 2.5999999046325684,
+      "path_trace_camera_z": 3.799999952316284,
+      "ray_query_shadows_active": false,
+      "screen_space_ao_effective": false,
+      "temporal_aa_effective": false,
+      "textures_tracked_residency_complete": true,
+      "triangles": 8267234,
+      "viewport_height": 1080,
+      "viewport_width": 1920
+    },
+    "bvh1": {
+      "data": {
+        "admitted_instances": 1,
+        "fallback_instances": 0,
+        "generation": 1,
+        "oracle_builds": 2,
+        "requested_revision": 3,
+        "resident_bytes": 439654656,
+        "retired_bytes": 0,
+        "scratch_bytes": 10790912,
+        "selected_clusters": 3970,
+        "selected_triangles": 462750
+      },
+      "message": "",
+      "request_id": 29,
+      "status": "success"
+    },
+    "flat1": {
+      "data": {
+        "admitted_instances": 1,
+        "fallback_instances": 0,
+        "generation": 1,
+        "oracle_builds": 3,
+        "requested_revision": 4,
+        "resident_bytes": 439654656,
+        "retired_bytes": 0,
+        "scratch_bytes": 10790912,
+        "selected_clusters": 3970,
+        "selected_triangles": 462750
+      },
+      "message": "",
+      "request_id": 33,
+      "status": "success"
+    },
+    "full": {
+      "resident_bytes": 439654656,
+      "scratch_bytes": 10790912,
+      "clusters": 65138,
+      "triangles": 8267234
+    },
+    "bvh4": {
+      "threshold": 4.000001,
+      "clusters": 1065,
+      "triangles": 122604
+    },
+    "png_parity": "exact at 1920x1080 for base/scene color, normal and normalized depth; source repeat exact",
+    "cluster_view": {
+      "native_hover_V": "Lit -> Triangles -> Clusters -> Lit verified without clicking; repeated uninterrupted V query confirms Clusters",
+      "desktop": "Default",
+      "foreground_verified": true,
+      "handle": 2361442,
+      "verified_query": {
+        "data": {
+          "clusters_available": true,
+          "effective": "clusters",
+          "requested": "clusters",
+          "triangles_available": true
+        },
+        "message": "Geometry view queried",
+        "request_id": 19,
+        "status": "success"
+      },
+      "capture": "save/screenshots/validation/cg3-vulkan-animals-v-clusters-verified.png",
+      "final_capture": "save/screenshots/validation/cg3-vulkan-animals-bvh1-clusters-scene_color.png",
+      "cpu_cut_cache": "oracle_builds stayed 8 on repeated unchanged-view queries"
+    },
+    "final_launch": {
+      "connected": false,
+      "host": "127.0.0.1",
+      "port": 37373,
+      "process_id": 2804,
+      "owns_process": true,
+      "process_running": true,
+      "ready": false,
+      "ready_frame": null,
+      "startup_state": "starting",
+      "catalog_identity": {
+        "compatibility": "mismatch",
+        "runtime": {
+          "build_configuration": "Debug",
+          "definition_hash": "fa6a21386fab20a3d25d4a636f4093af39b7f089913923538a8fcb345afae2e6",
+          "schema_version": 2,
+          "status": "success"
+        },
+        "catalog_definition_hash": "bf4269d5ed60fbdaadc4b05f68a68d2d35601320fc08fde9891b031c4113f04a"
+      },
+      "mode": "scene3d",
+      "build_configuration": "Debug",
+      "executable": "D:\\C++Project\\KimPeanutEngine\\build\\Debug\\KimPeanutEngine.exe",
+      "stdout_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T061122.290159Z.stdout.log",
+      "stderr_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T061122.290159Z.stderr.log"
+    },
+    "final_stats": {
+      "geometry_diagnostic_view": 1,
+      "gpu_frame_number": 18494,
+      "graphics_api": "vulkan",
+      "height_fog_effective": false,
+      "last_required_graph_failure.valid": false,
+      "path_trace_active": false,
+      "path_trace_camera_x": 3.799999952316284,
+      "path_trace_camera_y": 2.5999999046325684,
+      "path_trace_camera_z": 3.799999952316284,
+      "ray_query_shadows_active": false,
+      "screen_space_ao_effective": false,
+      "temporal_aa_effective": false,
+      "textures_tracked_residency_complete": true,
+      "triangles": 8267234,
+      "viewport_height": 1080,
+      "viewport_width": 1920
+    },
+    "final_cut": {
+      "data": {
+        "admitted_instances": 1,
+        "command_capacity": 135167,
+        "fallback_instances": 0,
+        "generation": 1,
+        "node_capacity": 16477,
+        "oracle_builds": 8,
+        "requested_revision": 3,
+        "resident_bytes": 439654656,
+        "retired_bytes": 0,
+        "scratch_bytes": 10790912,
+        "selected_clusters": 3970,
+        "selected_triangles": 462750
+      },
+      "message": "",
+      "request_id": 27,
+      "status": "success"
+    },
+    "coverage": {
+      "source_foreground_pixels": 334290,
+      "threshold_1": {
+        "candidate_foreground_pixels": 334185,
+        "interior_missing_pixels": 0,
+        "beyond_1px_pixels": 0
+      },
+      "threshold_4": {
+        "candidate_foreground_pixels": 333875,
+        "interior_missing_pixels": 2,
+        "beyond_1px_pixels": 0
+      },
+      "method": "Nonzero RGB world-normal mask, 3x3 dilation; one fixed 1920x1080 camera. Not arbitrary-mesh watertightness proof."
+    }
+  },
+  "sponza": {
+    "launch": {
+      "connected": false,
+      "host": "127.0.0.1",
+      "port": 37373,
+      "process_id": 29076,
+      "owns_process": true,
+      "process_running": true,
+      "ready": false,
+      "ready_frame": null,
+      "startup_state": "starting",
+      "catalog_identity": {
+        "compatibility": "mismatch",
+        "runtime": {
+          "build_configuration": "Debug",
+          "definition_hash": "fc73629c178f0d2ec3cab20984330be89dd9553197f8c67be6611a457a226a6a",
+          "schema_version": 2,
+          "status": "success"
+        },
+        "catalog_definition_hash": "bf4269d5ed60fbdaadc4b05f68a68d2d35601320fc08fde9891b031c4113f04a"
+      },
+      "mode": "scene3d",
+      "build_configuration": "Debug",
+      "executable": "D:\\C++Project\\KimPeanutEngine\\build\\Debug\\KimPeanutEngine.exe",
+      "stdout_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T060319.147062Z.stdout.log",
+      "stderr_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T060319.147062Z.stderr.log"
+    },
+    "stats": {
+      "geometry_diagnostic_view": 0,
+      "gpu_frame_number": 9905,
+      "graphics_api": "vulkan",
+      "height_fog_effective": false,
+      "last_required_graph_failure.valid": false,
+      "path_trace_active": false,
+      "path_trace_camera_x": 10.807430267333984,
+      "path_trace_camera_y": 1.5922199487686157,
+      "path_trace_camera_z": 0,
+      "ray_query_shadows_active": false,
+      "screen_space_ao_effective": false,
+      "temporal_aa_effective": false,
+      "textures_tracked_residency_complete": true,
+      "triangles": 9539743,
+      "viewport_height": 857,
+      "viewport_width": 1600
+    },
+    "full": {
+      "data": {
+        "admitted_instances": 2,
+        "command_capacity": 93191,
+        "fallback_instances": 1,
+        "generation": 2,
+        "node_capacity": 10982,
+        "oracle_builds": 2,
+        "requested_revision": 1,
+        "resident_bytes": 314212352,
+        "retired_bytes": 0,
+        "scratch_bytes": 7486464,
+        "selected_clusters": 45901,
+        "selected_triangles": 5744384
+      },
+      "message": "resident budget includes active and retiring generations",
+      "request_id": 10,
+      "status": "success"
+    },
+    "image_channel_delta_255": {
+      "base_color": {
+        "mean": 0.000025707409568261375,
+        "p99": 0,
+        "max": 45
+      },
+      "scene_color": {
+        "mean": 0.0000636303967327888,
+        "p99": 0,
+        "max": 77
+      }
+    },
+    "cluster_colors": "captured and inspected"
+  },
+  "analytic": {
+    "launch": {
+      "connected": false,
+      "host": "127.0.0.1",
+      "port": 37373,
+      "process_id": 31068,
+      "owns_process": true,
+      "process_running": true,
+      "ready": false,
+      "ready_frame": null,
+      "startup_state": "starting",
+      "catalog_identity": {
+        "compatibility": "mismatch",
+        "runtime": {
+          "build_configuration": "Debug",
+          "definition_hash": "fa6a21386fab20a3d25d4a636f4093af39b7f089913923538a8fcb345afae2e6",
+          "schema_version": 2,
+          "status": "success"
+        },
+        "catalog_definition_hash": "bf4269d5ed60fbdaadc4b05f68a68d2d35601320fc08fde9891b031c4113f04a"
+      },
+      "mode": "scene3d",
+      "build_configuration": "Debug",
+      "executable": "D:\\C++Project\\KimPeanutEngine\\build\\Debug\\KimPeanutEngine.exe",
+      "stdout_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T060829.506397Z.stdout.log",
+      "stderr_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T060829.506397Z.stderr.log"
+    },
+    "rows": [
+      {
+        "arguments": {
+          "mode": "full"
+        },
+        "result": {
+          "data": {
+            "admitted_instances": 0,
+            "command_capacity": 0,
+            "fallback_instances": 0,
+            "generation": 0,
+            "node_capacity": 0,
+            "oracle_builds": 0,
+            "requested_revision": 1,
+            "resident_bytes": 0,
+            "retired_bytes": 0,
+            "scratch_bytes": 0,
+            "selected_clusters": 0,
+            "selected_triangles": 0
+          },
+          "message": "",
+          "request_id": 2,
+          "status": "success"
+        }
+      },
+      {
+        "arguments": {},
+        "result": {
+          "data": {
+            "admitted_instances": 1,
+            "command_capacity": 18,
+            "fallback_instances": 0,
+            "generation": 1,
+            "node_capacity": 9,
+            "oracle_builds": 1,
+            "requested_revision": 1,
+            "resident_bytes": 11264,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 9,
+            "selected_triangles": 150
+          },
+          "message": "",
+          "request_id": 3,
+          "status": "success"
+        }
+      },
+      {
+        "arguments": {
+          "mode": "full",
+          "reload": true,
+          "fail_upload": true
+        },
+        "result": {
+          "data": {
+            "admitted_instances": 1,
+            "command_capacity": 18,
+            "fallback_instances": 0,
+            "generation": 1,
+            "node_capacity": 9,
+            "oracle_builds": 1,
+            "requested_revision": 2,
+            "resident_bytes": 11264,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 9,
+            "selected_triangles": 150
+          },
+          "message": "",
+          "request_id": 4,
+          "status": "success"
+        }
+      },
+      {
+        "arguments": {},
+        "result": {
+          "data": {
+            "admitted_instances": 1,
+            "command_capacity": 18,
+            "fallback_instances": 0,
+            "generation": 1,
+            "node_capacity": 9,
+            "oracle_builds": 2,
+            "requested_revision": 2,
+            "resident_bytes": 11264,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 9,
+            "selected_triangles": 150
+          },
+          "message": "cluster candidate upload rejected",
+          "request_id": 5,
+          "status": "success"
+        }
+      },
+      {
+        "arguments": {
+          "mode": "full",
+          "reload": true
+        },
+        "result": {
+          "data": {
+            "admitted_instances": 1,
+            "command_capacity": 18,
+            "fallback_instances": 0,
+            "generation": 1,
+            "node_capacity": 9,
+            "oracle_builds": 2,
+            "requested_revision": 3,
+            "resident_bytes": 11264,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 9,
+            "selected_triangles": 150
+          },
+          "message": "cluster candidate upload rejected",
+          "request_id": 6,
+          "status": "success"
+        }
+      },
+      {
+        "arguments": {},
+        "result": {
+          "data": {
+            "admitted_instances": 1,
+            "command_capacity": 18,
+            "fallback_instances": 0,
+            "generation": 2,
+            "node_capacity": 9,
+            "oracle_builds": 3,
+            "requested_revision": 3,
+            "resident_bytes": 11264,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 9,
+            "selected_triangles": 150
+          },
+          "message": "",
+          "request_id": 7,
+          "status": "success"
+        }
+      },
+      {
+        "arguments": {
+          "mode": "full",
+          "resident_mib": 0
+        },
+        "result": {
+          "data": {
+            "admitted_instances": 1,
+            "command_capacity": 18,
+            "fallback_instances": 0,
+            "generation": 2,
+            "node_capacity": 9,
+            "oracle_builds": 3,
+            "requested_revision": 4,
+            "resident_bytes": 11264,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 9,
+            "selected_triangles": 150
+          },
+          "message": "",
+          "request_id": 8,
+          "status": "success"
+        }
+      },
+      {
+        "arguments": {},
+        "result": {
+          "data": {
+            "admitted_instances": 0,
+            "command_capacity": 0,
+            "fallback_instances": 1,
+            "generation": 2,
+            "node_capacity": 0,
+            "oracle_builds": 3,
+            "requested_revision": 4,
+            "resident_bytes": 0,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 0,
+            "selected_triangles": 0
+          },
+          "message": "resident budget includes active and retiring generations",
+          "request_id": 9,
+          "status": "success"
+        }
+      },
+      {
+        "command": "render.geometry.cluster",
+        "arguments": {
+          "mode": "full",
+          "resident_mib": 512,
+          "scratch_mib": 64
+        },
+        "result": {
+          "data": {
+            "admitted_instances": 0,
+            "command_capacity": 0,
+            "fallback_instances": 1,
+            "generation": 2,
+            "node_capacity": 0,
+            "oracle_builds": 3,
+            "requested_revision": 5,
+            "resident_bytes": 0,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 0,
+            "selected_triangles": 0
+          },
+          "message": "resident budget includes active and retiring generations",
+          "request_id": 11,
+          "status": "success"
+        }
+      },
+      {
+        "command": "render.geometry.cluster",
+        "arguments": {},
+        "result": {
+          "data": {
+            "admitted_instances": 1,
+            "command_capacity": 18,
+            "fallback_instances": 0,
+            "generation": 3,
+            "node_capacity": 9,
+            "oracle_builds": 4,
+            "requested_revision": 5,
+            "resident_bytes": 11264,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 9,
+            "selected_triangles": 150
+          },
+          "message": "",
+          "request_id": 12,
+          "status": "success"
+        }
+      },
+      {
+        "command": "level.reload",
+        "arguments": {},
+        "result": {
+          "data": {},
+          "message": "Startup level reloaded",
+          "request_id": 13,
+          "status": "success"
+        }
+      },
+      {
+        "command": "render.geometry.cluster",
+        "arguments": {},
+        "result": {
+          "data": {
+            "admitted_instances": 1,
+            "command_capacity": 18,
+            "fallback_instances": 0,
+            "generation": 3,
+            "node_capacity": 9,
+            "oracle_builds": 5,
+            "requested_revision": 5,
+            "resident_bytes": 11264,
+            "retired_bytes": 0,
+            "scratch_bytes": 4608,
+            "selected_clusters": 9,
+            "selected_triangles": 150
+          },
+          "message": "",
+          "request_id": 14,
+          "status": "success"
+        }
+      },
+      {
+        "command": "render.geometry.view",
+        "arguments": {
+          "mode": "clusters"
+        },
+        "result": {
+          "data": {
+            "clusters_available": true,
+            "effective": "lit",
+            "requested": "clusters",
+            "triangles_available": true
+          },
+          "message": "Geometry view requested for the next frame",
+          "request_id": 15,
+          "status": "success"
+        }
+      }
+    ],
+    "stats": {
+      "geometry_diagnostic_view": 1,
+      "gpu_frame_number": 4393,
+      "graphics_api": "vulkan",
+      "height_fog_effective": false,
+      "last_required_graph_failure.valid": false,
+      "path_trace_active": false,
+      "path_trace_camera_x": 5.800000190734863,
+      "path_trace_camera_y": 4.5,
+      "path_trace_camera_z": 6.800000190734863,
+      "ray_query_shadows_active": false,
+      "screen_space_ao_effective": false,
+      "temporal_aa_effective": false,
+      "textures_tracked_residency_complete": true,
+      "triangles": 150,
+      "viewport_height": 857,
+      "viewport_width": 1600
+    }
+  },
+  "opengl": {
+    "launch": {
+      "connected": false,
+      "host": "127.0.0.1",
+      "port": 37373,
+      "process_id": 19416,
+      "owns_process": true,
+      "process_running": true,
+      "ready": false,
+      "ready_frame": null,
+      "startup_state": "starting",
+      "catalog_identity": {
+        "compatibility": "mismatch",
+        "runtime": {
+          "build_configuration": "Debug",
+          "definition_hash": "fa6a21386fab20a3d25d4a636f4093af39b7f089913923538a8fcb345afae2e6",
+          "schema_version": 2,
+          "status": "success"
+        },
+        "catalog_definition_hash": "bf4269d5ed60fbdaadc4b05f68a68d2d35601320fc08fde9891b031c4113f04a"
+      },
+      "mode": "scene3d",
+      "build_configuration": "Debug",
+      "executable": "D:\\C++Project\\KimPeanutEngine\\build\\Debug\\KimPeanutEngine.exe",
+      "stdout_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T061003.924471Z.stdout.log",
+      "stderr_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T061003.924471Z.stderr.log"
+    },
+    "result": {
+      "data": {
+        "admitted_instances": 0,
+        "command_capacity": 0,
+        "fallback_instances": 1,
+        "generation": 0,
+        "node_capacity": 0,
+        "oracle_builds": 0,
+        "requested_revision": 1,
+        "resident_bytes": 0,
+        "retired_bytes": 0,
+        "scratch_bytes": 0,
+        "selected_clusters": 0,
+        "selected_triangles": 0
+      },
+      "message": "unsupported backend; conventional geometry retained",
+      "request_id": 5,
+      "status": "success"
+    },
+    "view_request": {
+      "data": {},
+      "message": "Cluster view requires a supported backend and prepared cluster products",
+      "request_id": 6,
+      "status": "failed"
+    },
+    "stats": {
+      "geometry_diagnostic_view": 0,
+      "gpu_frame_number": 3287,
+      "graphics_api": "opengl",
+      "height_fog_effective": false,
+      "last_required_graph_failure.valid": false,
+      "path_trace_active": false,
+      "path_trace_camera_x": 5.800000190734863,
+      "path_trace_camera_y": 4.5,
+      "path_trace_camera_z": 6.800000190734863,
+      "ray_query_shadows_active": false,
+      "screen_space_ao_effective": true,
+      "temporal_aa_effective": false,
+      "textures_tracked_residency_complete": true,
+      "triangles": 150,
+      "viewport_height": 857,
+      "viewport_width": 1600
+    },
+    "source_fallback_png_max_channel_delta_255": 0
+  },
+  "limitations": [
+    "CPU diagnostic direct draws; GPU traversal/reset/indirect rescue remains CG4.",
+    "PNG depth/normals do not prove float depth relative-error or sub-quantization angular tolerances.",
+    "No performance acceptance or arbitrary-mesh watertightness claim."
+  ],
+  "validation": {
+    "final_debug_build": "save/cg3-build-cluster-view.log",
+    "residency_followup_build": "save/cg3-build-residency-final.log",
+    "asset_tool_build": "save/cg3-build-asset-final.log",
+    "ctest_preview": "save/cg3-tests-final-preview.txt",
+    "ctest_result": "82/82 passed",
+    "residency_followup": "3/3 passed after source-mode scratch shrink correction",
+    "placement": "save/cg3-placement-final.txt: structural checks passed; semantic owner review in journal"
+  }
+}

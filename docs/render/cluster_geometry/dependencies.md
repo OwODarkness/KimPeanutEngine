@@ -1,6 +1,6 @@
 # Cluster Geometry Dependencies and Reuse
 
-**Status: proposed owner map.** [Architecture](PLANS.md) defines the data contract.
+**Status: CG0-CG3 owner map implemented; GPU selection remains planned.** [Architecture](PLANS.md) defines the data contract.
 
 | Operation | Existing candidate inspected | Reuse/extension decision |
 | --- | --- | --- |
@@ -50,3 +50,11 @@ because only cooking needs its API. Keep GPU traversal state with its pass
 because dispatch layout and lifetime are cohesive. Do not place either algorithm
 in `DeferredRenderer`, `RenderSystem`, a generic utility bucket, or a shared
 mutable context. [Lifecycle](lifecycle.md) defines publication and retirement.
+
+
+CG3 separates `ClusterGeometryProduct` (format, validation and CPU oracle) from
+`ClusterGeometry` (offline cooker with private meshoptimizer). AssetRuntime,
+Runtime preparation and Render link the product library, not the simplifier.
+The new Asset cache reader and composed Render resident owner extend the
+existing transaction, resolver, material pipeline and scene recorder; neither
+frame orchestration nor Resource acquires native GPU ownership.

@@ -225,8 +225,7 @@ namespace kpengine::render
         recorder.BindMesh(proxy.mesh);
         if (!recorder.BindResourceBindings(pipeline, resource_binding.descriptor_set,
                                       resource_binding.dynamic_offsets)) return {};
-        const uint64_t draw_count = DrawMeshSections(
-            resource_resolver, recorder, proxy.mesh, section_index);
+        const uint64_t draw_count = DrawMeshSections(resource_resolver,recorder,proxy.mesh,section_index);
         return {true, draw_count, draw_count};
     }
 
@@ -310,12 +309,27 @@ namespace kpengine::render
         }
 
         if (!recorder.BindPipeline(material_binding.pipeline)) return {};
-        recorder.BindMesh(proxy.mesh);
+        const auto cluster=pass==MaterialPass::GBuffer ? resource_resolver.Clusters().Find(proxy.handle) : nullptr;
+        const auto material_template=materials.FindTemplate(materials.GetInstanceTemplate(proxy.material));
+        const bool cluster_material=cluster && material_template && material_template->shading_model==MaterialShadingModel::StandardPbr &&
+            material_template->pipeline_state.blend_mode==MaterialBlendMode::Opaque;
+        if(cluster_material) {if(!recorder.BindGeometry(cluster->geometry)) return {};}
+        else recorder.BindMesh(proxy.mesh);
         if (!recorder.BindResourceBindings(material_binding.pipeline,
                                       material_binding.descriptor_set,
                                       material_binding.dynamic_offsets)) return {};
-        const uint64_t draw_count = DrawMeshSections(
-            resource_resolver, recorder, proxy.mesh, section_index);
+        uint64_t draw_count=0;
+        if(cluster_material)
+        {
+            for(auto id:cluster->clusters)
+            {
+                const auto &c=cluster->product->clusters[id];
+                if(section_index!=std::numeric_limits<uint32_t>::max() && c.section!=section_index) continue;
+                // Zero identifies conventional fallback in the cluster diagnostic.
+                recorder.DrawIndexed(c.index_count,1,c.first_index,0,id+1);++draw_count;
+            }
+        }
+        else draw_count=DrawMeshSections(resource_resolver,recorder,proxy.mesh,section_index);
         profile_counters_.scalar_draws += draw_count;
         return {true, draw_count, draw_count};
     }
@@ -352,6 +366,7 @@ namespace kpengine::render
         MaterialSystem &materials, const RenderResourceResolver &resource_resolver,
         graphics::CommandRecorder &recorder, size_t scalar_reserve)
     {
+        if (resource_resolver.Clusters().Active()) return std::nullopt;
         if (items.size() < 2 || items.size() > kSceneInstanceBatchCapacity || !per_pass.IsValid() ||
             batch_index >= (uint64_t{1} << 48u))
             return std::nullopt;

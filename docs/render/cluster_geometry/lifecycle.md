@@ -1,6 +1,6 @@
 # Cluster Geometry Lifecycle
 
-**Status: proposed.** [CG1](.plan/CG1.md), [CG3](.plan/CG3.md), and
+**Status: offline publication, residency and CPU diagnostics implemented; GPU stages proposed.** [CG1](.plan/CG1.md), [CG3](.plan/CG3.md), and
 [CG4](.plan/CG4.md) implement these transitions.
 
 ## Offline cook and publication
@@ -13,7 +13,7 @@ structure once per new revision; unchanged products reuse evidence. A corrupt or
 stale cache rebuilds offline or leaves the source on the conventional path.
 
 Initial implementation provides an explicit offline tool operation and cache
-load during Runtime preparation. Exact CLI wiring is a CG1 deliverable. No
+load during Runtime preparation. CG1 provides `cook-clusters`; CG3 adds decoded `--native-product` cooking. No
 automatic render-thread cook, interactive-frame stall, source-file mutation,
 or speculative worker service is introduced.
 
@@ -74,3 +74,27 @@ references. No UI, Gameplay, or Resource object destroys submitted GPU buffers.
 Repeated shutdown and failed/rejected frames must not double-release or advance
 previous-frame state. Normal close, reload, resize, and low-budget rejection are
 required CG6 runtime cases.
+
+
+## CG3 diagnostic implementation
+
+`Asset::LoadClusterMeshCached` reads and checks the immutable artifact during
+preparation. Deserialization establishes structure once; source coverage is then
+checked separately without repeating the structural scan. Strict level flags
+fail the preparation transaction on a miss. No Render file I/O or simplifier.
+
+`ClusterResidency` is composed under `RenderResourceResolver`. It owns three
+immutable handle allocations per mesh generation (packed vertices, indices with
+rescue ranges, metadata), one safe-slot scratch allocation and retiring lists.
+Candidates are complete before publication; partial failure releases only the
+candidate. Destruction waits for Graphics completed serials; resolver shutdown
+runs after RenderSystem's existing WaitIdle/drain sequence. Active plus retiring
+allocations count against the configured cap; shrinking a cap starts retirement
+and retains whole-instance conventional fallback while completion catches up.
+
+Only explicit CPU reference modes traverse and validate a replacement cut. Full
+cuts cache independently of camera; flat/BVH cuts cache by view/product/settings.
+The diagnostic uses existing per-object PBR bindings and direct indexed draws.
+GPU reset/traversal/indirect-rescue consumption remains CG4. Cluster-color view
+can temporarily request a full cut without changing reference settings; its
+firstInstance value is cluster ID + 1, with zero reserved for gray fallback.

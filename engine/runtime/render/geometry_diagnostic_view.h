@@ -18,6 +18,7 @@ namespace kpengine::render
         GeometryDiagnosticView requested = GeometryDiagnosticView::Lit;
         bool triangles_available = false;
         GeometryDiagnosticView effective = GeometryDiagnosticView::Lit;
+        bool clusters_available = false;
     };
 }
 

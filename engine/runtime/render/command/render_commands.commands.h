@@ -83,7 +83,7 @@ KP_COMMAND(GeometryView,
     Description("Query or request geometry diagnostic shading; effective reports the latest rendered frame"),
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
-    Arguments(Arg(mode, Enum, Optional, Values("lit", "triangles"))))
+    Arguments(Arg(mode, Enum, Optional, Values("lit", "triangles", "clusters"))))
 
 KP_COMMAND(ComputeIndirectFixture,
     Name("render.geometry.compute_fixture"), Provider("RenderDiagnostics"),
@@ -91,3 +91,13 @@ KP_COMMAND(ComputeIndirectFixture,
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
     Arguments(Arg(mode, Enum, Optional, Values("normal", "empty", "fail_binding", "fail_producer", "skip_producer", "invalid_range"))))
+
+KP_COMMAND(ClusterReference,
+    Name("render.geometry.cluster"), Provider("RenderDiagnostics"),
+    Description("Query or select CG3 resident full-detail/CPU oracle diagnostics"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(Arg(mode, Enum, Optional, Values("source", "full", "flat", "bvh")),
+        Arg(threshold, Float, Optional), Arg(resident_mib, UnsignedInteger, Optional),
+        Arg(scratch_mib, UnsignedInteger, Optional), Arg(reload, Boolean, Optional, Default(false)),
+        Arg(fail_upload, Boolean, Optional, Default(false))))

@@ -41,6 +41,7 @@ add_executable(
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_world/frustum.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_world/scene_visibility.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_resource_resolver.cpp
+    ${CMAKE_SOURCE_DIR}/engine/runtime/render/cluster_geometry/cluster_residency.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_world/scene_draw_list.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/passes/shadow_pass_utils.cpp
 )
@@ -105,7 +106,7 @@ target_include_directories(RenderPassScheduleTest PRIVATE
 
 # Config propagates the generated global.h (project-root define) that
 # config/path.h requires; material_asset_resolver.cpp compiles here too.
-target_link_libraries(RenderPassScheduleTest PRIVATE Asset Resource Graphics KP::GoogleTest Math Config)
+target_link_libraries(RenderPassScheduleTest PRIVATE Asset Resource Graphics ClusterGeometryProduct KP::GoogleTest Math Config)
 
 add_custom_command(TARGET RenderPassScheduleTest POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -157,3 +158,8 @@ target_include_directories(RenderSettingsTest PRIVATE
 )
 target_link_libraries(RenderSettingsTest PRIVATE RenderSettings KP::GoogleTest)
 gtest_discover_tests(RenderSettingsTest PROPERTIES LABELS "render;settings")
+
+add_executable(ClusterResidencyTest cluster_residency_test.cpp)
+target_link_libraries(ClusterResidencyTest PRIVATE Render ClusterGeometry KP::GoogleTest)
+add_custom_command(TARGET ClusterResidencyTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/third_party/assimp/bin/assimp-vc143-mt.dll $<TARGET_FILE_DIR:ClusterResidencyTest>)
+gtest_discover_tests(ClusterResidencyTest PROPERTIES LABELS "render;cluster_geometry")

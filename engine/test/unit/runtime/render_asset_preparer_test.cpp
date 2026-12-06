@@ -7,6 +7,7 @@
 
 #include "asset/asset_manager.h"
 #include "asset/level.h"
+#include "asset/mesh.h"
 #include "asset/shader.h"
 #include "asset/shader_program.h"
 #include "asset/texture.h"
@@ -155,6 +156,14 @@ namespace
         }
 
         asset::AssetID Program() const { return program_; }
+        asset::AssetID ClusterLevel(bool required)
+        {
+            auto mesh=std::make_shared<asset::MeshResource>();
+            mesh->data->vertices.resize(3);mesh->data->indices={0,1,2};mesh->data->sections={{0,3,0}};
+            const auto id=AddAsset(asset::AssetType::KPAT_Mesh,mesh,{},"cluster-test.mesh");
+            auto level=std::make_shared<asset::LevelResource>();level->cluster_geometry_required=required;
+            return AddAsset(asset::AssetType::KPAT_Level,level,{id},required?"strict.level":"optional.level");
+        }
 
         asset::AssetID level_;
         asset::AssetID environment_;
@@ -303,4 +312,18 @@ TEST(RenderAssetPreparerTest, ExplicitSelectionIsPreparedAndInvalidSelectionDoes
     const auto invalid = runtime::RenderAssetPreparer(fixture.Hooks(api, ProcessingMode::Ready)).Prepare(
         fixture.level_, api, {"pipeline/missing.renderpipeline", "test override"});
     EXPECT_FALSE(invalid); EXPECT_NE(invalid.diagnostic.find("selected pipeline failed"), std::string::npos);
+}
+
+TEST(RenderAssetPreparerTest, MissingClustersAreOptionalExceptInStrictFixtures)
+{
+    PreparationFixture fixture;
+    for(bool required:{false,true})
+    {
+        auto hooks=fixture.Hooks(GraphicsAPIType::GRAPHICS_API_VULKAN,ProcessingMode::Ready);
+        hooks.load_cluster_product=[](const kpengine::data::MeshData &) {return kpengine::asset::ClusterCacheLoad{{},"missing test product"};};
+        runtime::RenderAssetPreparer preparer(std::move(hooks));
+        const auto result=preparer.Prepare(fixture.ClusterLevel(required),GraphicsAPIType::GRAPHICS_API_VULKAN);
+        EXPECT_EQ(bool(result),!required);
+        if(required)EXPECT_NE(result.diagnostic.find("strict cluster product missing"),std::string::npos);
+    }
 }

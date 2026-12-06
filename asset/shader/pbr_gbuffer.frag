@@ -1,5 +1,9 @@
 #version 450
 
+#if KP_CLUSTER_DIAGNOSTIC
+layout(location = 6) flat in uint frag_cluster_id;
+#endif
+
 // Deferred G-buffer fragment stage. Outputs a 7-color MRT + depth:
 //   loc0 albedo   RGBA8_UNORM linear   base_color.rgb * sRGB-sampled albedo
 //   loc1 normal   RGBA16F  world normal XYZ / previous-view surface depth W
@@ -197,8 +201,12 @@ void main()
     out_motion = vec4(valid ? previous_uv - current_uv : vec2(0.0),
                       view_depth, valid ? 1.0 : 0.0);
     out_identity = object_data.temporal_identity;
-#if KP_TRIANGLE_DIAGNOSTIC
+#if KP_TRIANGLE_DIAGNOSTIC || KP_CLUSTER_DIAGNOSTIC
+#if KP_CLUSTER_DIAGNOSTIC
+    uint id = frag_cluster_id;
+#else
     uint id = uint(gl_PrimitiveID);
+#endif
     id ^= id >> 16;
     id *= 0x7feb352du;
     id ^= id >> 15;
@@ -206,6 +214,9 @@ void main()
     id ^= id >> 16;
     vec3 palette = 0.15 + 0.85 * vec3(id & 255u, (id >> 8) & 255u,
                                     (id >> 16) & 255u) / 255.0;
+#if KP_CLUSTER_DIAGNOSTIC
+    if (frag_cluster_id == 0u) palette = vec3(0.25);
+#endif
     // Black metallic base removes reflected light; emission carries the ID color.
     out_albedo = vec4(0.0, 0.0, 0.0, 1.0);
     out_material = vec4(1.0, 1.0, 0.0, 1.0);

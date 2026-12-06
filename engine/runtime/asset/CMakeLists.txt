@@ -63,6 +63,7 @@ option(KPENGINE_ENABLE_FOREIGN_MODEL_COMPAT
 # documented in docs/asset/.plan/MI1.7.md and MI1.8's packaging/visual evidence.
 
 add_library(AssetRuntime STATIC
+    cluster_geometry_cache.cpp
     asset_catalog.cpp
     asset_catalog_snapshot_provider.cpp
     detail/asset_catalog_builder.cpp
@@ -92,7 +93,7 @@ target_include_directories(AssetRuntime PUBLIC
 )
 target_link_libraries(AssetRuntime PUBLIC Data Base AssetNative AssetContent
     PRIVATE Config ImageIO Log KP::MagicEnum KP::NlohmannJson KP::Miniaudio)
-target_link_libraries(AssetRuntime PRIVATE AssetArchive)
+target_link_libraries(AssetRuntime PRIVATE AssetArchive ClusterGeometryProduct)
 if(KPENGINE_ENABLE_FOREIGN_MODEL_COMPAT)
     target_link_libraries(AssetRuntime PRIVATE AssetForeignDecode KP::Assimp)
 endif()

@@ -118,6 +118,7 @@ namespace kpengine::test
         // extent was changed somewhere.
         std::vector<graphics::Viewport> viewports;
         int draw_count = 0;
+        uint64_t submitted_serial=0;
         bool compute_supported = false;
         int compute_dispatch_count = 0, indirect_dispatch_count = 0, indirect_draw_count = 0;
     };
@@ -242,6 +243,7 @@ namespace kpengine::test
             capabilities_.max_compute_group_count = {65535, 65535, 65535};
         }
 
+        uint64_t GetLastSubmittedSerial() const noexcept override {return probe_->submitted_serial;}
         ~FakeBackend() override { probe_->events.push_back("backend_destruct"); }
 
         void Initialize(WindowHandle) override

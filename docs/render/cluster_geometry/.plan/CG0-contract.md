@@ -242,3 +242,12 @@ incident vertices, and permits clusters with 1/2 unique vertices. No source
 triangle filtering is performed. Invalid indices, nonfinite data and malformed
 section ranges remain rejected. The dependency fingerprint changes; the ABI
 stride/limits stay unchanged.
+
+### CG3 bounds correction (2026-12-06)
+
+Native Sponza exposed a sphere that missed an emitted vertex. Adapter v4
+recomputes cluster radii against emitted geometry in double precision, rounds
+outward, and propagates expanded bounds. Source geometry and ABI remain intact;
+the dependency fingerprint invalidates earlier derived caches. Runtime caches
+are cooked from decoded native vertices, whose compact precision differs from
+foreign-source imports. See [CG3 evidence](../../../../.spec/journal/2026-12-06-render-cg3.md).

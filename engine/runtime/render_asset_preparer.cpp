@@ -115,6 +115,17 @@ namespace kpengine::runtime
                     return Failure(diagnostic_);
                 }
                 build.records = std::move(records_);
+                const auto level=level_asset.IsValid()?hooks_.get_asset(level_asset)->GetResource<asset::LevelResource>():nullptr;
+                for (const auto &record:build.records)
+                {
+                    if (record.id.type!=asset::AssetType::KPAT_Mesh) continue;
+                    const auto mesh=std::get<asset::MeshPtr>(record.payload);
+                    auto result=hooks_.load_cluster_product ? hooks_.load_cluster_product(*mesh->data)
+                        : asset::ClusterCacheLoad{{},"cluster product service unavailable"};
+                    if (!result.product && level && level->cluster_geometry_required)
+                        return Failure("strict cluster product missing: "+result.diagnostic);
+                    build.cluster_products.emplace(record.id.Pack(),std::move(result));
+                }
                 build.pipelines = std::move(pipelines_);
                 build.prepared_shader_count = hooks_.processed_shader_count();
                 build.texture_metrics = level_texture_metrics;
@@ -433,6 +444,10 @@ namespace kpengine::runtime
                 hooks.processed_shader_count = [&pipeline]()
                 { return pipeline.GetProcessedShaderCount(); };
             }
+            if (!hooks.load_cluster_product)
+                hooks.load_cluster_product=[](const data::MeshData &mesh) {
+                    return asset::LoadClusterMeshCached(mesh,project_root/"save/cluster_geometry");
+                };
             PreparationTransaction transaction(std::move(hooks), api_type);
             return transaction.Run(level_asset, roots, environment_texture, selection);
         }

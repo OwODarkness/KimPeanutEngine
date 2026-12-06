@@ -67,7 +67,7 @@ namespace kpengine::asset
             bool Parse(const json &source)
             {
                 if (!source.is_object() ||
-                    !HasOnlyFields(source, {"version", "environment", "objects"}) ||
+                    !HasOnlyFields(source, {"version", "environment", "objects", "cluster_geometry_required"}) ||
                     !source.contains("version") || !source["version"].is_number_integer() ||
                     !source.contains("objects") || !source["objects"].is_array())
                 {
@@ -82,6 +82,11 @@ namespace kpengine::asset
 
                 auto resource = std::make_shared<LevelResource>();
                 resource->version = version;
+                if (source.contains("cluster_geometry_required"))
+                {
+                    if (!source["cluster_geometry_required"].is_boolean()) return Fail("cluster_geometry_required", "expected boolean");
+                    resource->cluster_geometry_required = source["cluster_geometry_required"].get<bool>();
+                }
 
                 if (source.contains("environment") &&
                     !ParseEnvironment(source["environment"], resource->environment))

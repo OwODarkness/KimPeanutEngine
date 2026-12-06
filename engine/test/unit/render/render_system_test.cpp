@@ -2601,7 +2601,9 @@ TEST(GeometryDiagnosticTest, UnsupportedCapabilityFallsBackAndLitRestoresRequest
         EXPECT_EQ(restored.temporal_aa_effective, lit.temporal_aa_effective);
         EXPECT_EQ(restored.screen_space_ao_effective, lit.screen_space_ao_effective);
         system.SetGeometryDiagnosticView(render::GeometryDiagnosticView::Clusters);
-        EXPECT_EQ(system.GetGeometryDiagnosticInfo().requested, render::GeometryDiagnosticView::Lit);
+        EXPECT_EQ(system.GetGeometryDiagnosticInfo().requested, render::GeometryDiagnosticView::Clusters);
+        EXPECT_FALSE(system.GetGeometryDiagnosticInfo().clusters_available);
+        EXPECT_EQ(frame().geometry_diagnostic_view, 0u);
         system.Shutdown();
     }
 }

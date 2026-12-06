@@ -126,7 +126,7 @@ namespace kpengine::resource
     }
     asset::ContentHash ClusterDependencyHash()
     {
-        return asset::Sha256("meshoptimizer:a225a5772c29aef9fc8c182791dcaba048817cf9;kp-strict-adapter-v3");
+        return asset::Sha256("meshoptimizer:a225a5772c29aef9fc8c182791dcaba048817cf9;kp-strict-adapter-v4");
     }
     asset::ContentHash ClusterCacheKey(asset::ContentHash source, const ClusterCookSettings &settings)
     {
@@ -269,21 +269,28 @@ namespace kpengine::resource
                     }
                 }
             }
-            if (source)
-            {
-                Require(section_id < source->sections.size(), "source section count mismatch");
-                const auto &original = source->sections[section_id];
-                Require(original.material_index == s.material && original.index_count == s.rescue_index_count &&
-                        uint64_t(original.index_start) + original.index_count <= source->indices.size(), "source section mismatch");
-                Require(Triangles(std::span(p.indices).subspan(s.rescue_first_index, s.rescue_index_count)) ==
-                        Triangles(std::span(source->indices).subspan(original.index_start, original.index_count)),
-                        "full-detail triangle coverage/winding mismatch");
-            }
+
         }
         Require(cluster_end == p.clusters.size() && group_end == p.groups.size() && root_end == p.roots.size() &&
                 std::all_of(visited.begin(), visited.end(), [](auto v) { return v == 1; }) &&
                 std::all_of(leaves.begin(), leaves.end(), [](auto v) { return v == 1; }), "unowned product records");
-        if (source) Require(p.vertices == source->vertices && p.sections.size() == source->sections.size(), "source vertices changed");
+        if (source) ValidateClusterSourceCoverage(p, *source);
+    }
+
+    void ValidateClusterSourceCoverage(const ClusterProduct &p, const data::MeshData &source)
+    {
+        Require(p.vertices == source.vertices && p.sections.size() == source.sections.size(), "source vertices changed");
+        for (size_t section_id = 0; section_id < p.sections.size(); ++section_id)
+        {
+            const auto &s = p.sections[section_id];
+            const auto &original = source.sections[section_id];
+            Require(original.material_index == s.material && original.index_count == s.rescue_index_count &&
+                    uint64_t(original.index_start) + original.index_count <= source.indices.size() &&
+                    uint64_t(s.rescue_first_index) + s.rescue_index_count <= p.indices.size(), "source section mismatch");
+            Require(Triangles(std::span(p.indices).subspan(s.rescue_first_index, s.rescue_index_count)) ==
+                    Triangles(std::span(source.indices).subspan(original.index_start, original.index_count)),
+                    "full-detail triangle coverage/winding mismatch");
+        }
     }
 
     std::vector<std::byte> SerializeClusterProduct(const ClusterProduct &p)

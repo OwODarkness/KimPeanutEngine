@@ -61,7 +61,7 @@ TEST(RenderCommandProviderTest, OwnsCanonicalNamesAndReleasesRegistrations)
         for (const char *name : {"render.path_tracing.probe", "render.path_tracing.configure",
                                 "render.screen_space_ao.configure", "render.temporal_aa.configure",
                                 "render.height_fog.configure", "render.path_tracing.debug.fail_next_dispatch",
-                                "render.geometry.view", "render.geometry.compute_fixture"})
+                                "render.geometry.view", "render.geometry.compute_fixture", "render.geometry.cluster"})
             EXPECT_TRUE(registry.Find(name)) << name;
         const auto unavailable = registry.Execute({"render.path_tracing.debug.fail_next_dispatch", {}},
             {command::CommandOrigin::Test, command::CommandThread::Game, command::CommandCapability::Mutating});
@@ -70,6 +70,7 @@ TEST(RenderCommandProviderTest, OwnsCanonicalNamesAndReleasesRegistrations)
     }
     EXPECT_FALSE(registry.Find("render.path_tracing.probe"));
     EXPECT_FALSE(registry.Find("render.height_fog.configure"));
+    EXPECT_FALSE(registry.Find("render.geometry.cluster"));
 }
 
 TEST(RenderCommandProviderTest, RollsBackPartialRegistrationOnCollision)
@@ -146,4 +147,22 @@ TEST(RenderCommandProviderTest, ComputeFixtureQueriesAndCoalescesAnUnstartedRequ
     EXPECT_NE(registry.Execute({"render.geometry.compute_fixture", {{"mode", std::string("invalid")}}}, context).status,
         command::CommandStatus::Success);
     EXPECT_FALSE(system.HasSceneRenderer());
+}
+
+
+TEST(RenderCommandProviderTest, ClusterReferenceDefaultsToSourceAndRejectsOverBudgetMutation)
+{
+    command::CommandRegistry registry;
+    render::RenderSystem system;
+    auto commands = render::RegisterRenderCommands(registry, [&] { return &system; }, SettingsSink());
+    ASSERT_TRUE(commands.IsSuccess());
+    const command::CommandContext context{command::CommandOrigin::Test,
+        command::CommandThread::Game, command::CommandCapability::Mutating};
+    EXPECT_TRUE(registry.Execute({"render.geometry.cluster", {}}, context).IsSuccess());
+    EXPECT_EQ(system.GetClusterReferenceSettings().mode, render::ClusterReferenceSettings::Mode::Source);
+    EXPECT_TRUE(registry.Execute({"render.geometry.cluster", {{"mode", std::string("bvh")}, {"threshold", 1.0}}}, context).IsSuccess());
+    const auto revision = system.GetClusterReferenceSettings().revision;
+    EXPECT_FALSE(registry.Execute({"render.geometry.cluster", {{"mode", std::string("full")}, {"resident_mib", uint64_t{513}}}}, context).IsSuccess());
+    EXPECT_EQ(system.GetClusterReferenceSettings().revision, revision);
+    EXPECT_EQ(system.GetClusterReferenceSettings().mode, render::ClusterReferenceSettings::Mode::Bvh);
 }

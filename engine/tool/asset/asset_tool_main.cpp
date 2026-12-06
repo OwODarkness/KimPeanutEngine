@@ -62,6 +62,7 @@ namespace
         std::cout
             << "KimPeanutAssetTool\n"
             << "  cook-clusters --source <asset-relative-path> [--cache-root <path>] [--force] [--asset-root <path>]\n"
+            << "  cook-clusters --native-product <model-path> [--cache-root <path>] [--force]\n"
             << "  import|reimport --source <asset-relative-path> [--importer <id>] "
                "[--subtitle <asset-relative-srt-vtt-or-lrc>] [--subtitle-language <tag>] "
                "[--compression <portable|bc>] [--bc-encoder <reference|rgbcx>] "
@@ -826,10 +827,23 @@ namespace
     int RunClusterCook(const CommandLine &command)
     {
         const auto root = AssetRoot(command);
-        const auto relative = kpengine::asset::NormalizeAssetRelativePath(Option(command, "source", true));
-        const auto cache = Option(command, "cache-root");
-        const auto report = kpengine::asset::CookClusterSource(root / PathFromUtf8(relative),
-            cache.empty() ? root.parent_path() / "save/cluster_geometry" : PathFromUtf8(cache), {}, HasFlag(command, "force"));
+        const auto cache_option = Option(command, "cache-root");
+        const auto cache = cache_option.empty() ? root.parent_path() / "save/cluster_geometry" : PathFromUtf8(cache_option);
+        kpengine::asset::ClusterImportReport report;
+        const auto native = Option(command, "native-product");
+        if (!native.empty())
+        {
+            auto decoded = kpengine::asset::DeserializeNativeModel(ReadBytes(PathFromUtf8(native)));
+            kpengine::data::MeshData mesh;
+            mesh.vertices = std::move(decoded.data.vertices); mesh.indices = std::move(decoded.data.indices);
+            mesh.sections = std::move(decoded.data.sections);
+            report = kpengine::asset::CookClusterMeshCached(mesh, {}, cache, {}, HasFlag(command,"force"));
+        }
+        else
+        {
+            const auto relative = kpengine::asset::NormalizeAssetRelativePath(Option(command, "source", true));
+            report = kpengine::asset::CookClusterSource(root / PathFromUtf8(relative), cache, {}, HasFlag(command,"force"));
+        }
         std::cout << "cache_key=" << report.cache_key.ToHex() << "\nproduct=" << report.product_path.string()
                   << "\ncache_hit=" << report.cache_hit << "\nsource_geometry_bytes=" << report.source_bytes
                   << "\nsource_file_bytes=" << report.source_file_bytes

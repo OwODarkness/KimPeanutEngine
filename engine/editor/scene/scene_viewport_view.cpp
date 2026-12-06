@@ -151,8 +151,11 @@ namespace kpengine::editor::scene
                 if (diagnostic.triangles_available)
                     primitives.push_back({.kind = ui::UiCanvasPrimitiveKind::Text,
                         .first = {0.012F, 0.015F}, .color = {1.0F, 1.0F, 1.0F, 1.0F},
-                        .text = diagnostic.requested == render::GeometryDiagnosticView::Triangles
-                            ? "Triangles | V: Lit" : "Lit | V: Triangles"});
+                        .text = diagnostic.requested == render::GeometryDiagnosticView::Clusters
+                            ? "Clusters (fallback: gray) | V: Lit"
+                            : diagnostic.requested == render::GeometryDiagnosticView::Triangles
+                                ? (diagnostic.clusters_available ? "Triangles | V: Clusters" : "Triangles | V: Lit")
+                                : "Lit | V: Triangles"});
                 return primitives;
             });
 
@@ -161,8 +164,10 @@ namespace kpengine::editor::scene
             const auto diagnostic = render_system_->GetGeometryDiagnosticInfo();
             if (diagnostic.triangles_available)
                 render_system_->SetGeometryDiagnosticView(
-                    diagnostic.requested == render::GeometryDiagnosticView::Triangles
-                        ? render::GeometryDiagnosticView::Lit : render::GeometryDiagnosticView::Triangles);
+                    diagnostic.requested == render::GeometryDiagnosticView::Lit
+                        ? render::GeometryDiagnosticView::Triangles
+                        : diagnostic.requested == render::GeometryDiagnosticView::Triangles && diagnostic.clusters_available
+                            ? render::GeometryDiagnosticView::Clusters : render::GeometryDiagnosticView::Lit);
         }
 
         const ui::UiRect image_bounds{

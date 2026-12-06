@@ -1,6 +1,6 @@
 # Lightweight Cluster Geometry
 
-- Status: CG0-CG2 complete (2026-12-06); cluster residency and GPU cut selection remain pending.
+- Status: CG0-CG3 complete (2026-12-06); GPU cut selection remains pending.
 - Owner: Render, with Asset/Resource and Graphics-owned prerequisites.
 - Parent TODO: [cluster geometry](../../docs/render/cluster_geometry/TODO.md).
 - Architecture: [PLANS](../../docs/render/cluster_geometry/PLANS.md).
@@ -17,8 +17,9 @@ existing G-buffer. Deliver staged plans and acceptance before implementation.
 Existing CPU section visibility, conventional draws/instancing, prepared asset
 catalog, storage bindings, graph metrics and Hi-Z are reusable. CG1 implements the
 CPU product/cooker; CG2 adds checked compute/indirect RHI and graph hazards with
-a native producer/raster fixture. Cluster residency and GPU cut selection remain
-CG3/CG4. Source-backed
+a native producer/raster fixture. CG3 adds immutable prepared residency,
+independent CPU cut oracles and direct indexed diagnostic rendering; GPU cut
+selection remains CG4. Source-backed
 reference revisions and mappings live in [references](../../docs/render/cluster_geometry/references.md).
 
 Core covers opaque static meshes, rigid positive-uniform transforms, explicit
@@ -52,7 +53,7 @@ Canonical stage designs and per-stage execution TODOs are linked from the
 - [x] CG0: frozen manifests, admission/ABI, baseline and budgets.
 - [x] CG1: compatible deterministic CPU product and cache validation.
 - [x] CG2: checked compute/indirect RHI and graph hazards with Vulkan evidence.
-- [ ] CG3: residency, CPU oracle and full-detail rendering/retirement proof.
+- [x] CG3: residency, CPU oracle and full-detail rendering/retirement proof.
 - [ ] CG4: bounded GPU search/cut/indirect raster and forced-failure recovery.
 - [ ] CG5: admitted material/motion/picking/shadow/RT integration and fallback.
 - [ ] CG6: complete correctness, quality, lifecycle, memory and performance gates.

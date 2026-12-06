@@ -1,6 +1,6 @@
 # Cluster Geometry Roadmap
 
-**Status: CG0-CG2 complete, 2026-12-06. CG3-CG6 remain pending.**
+**Status: CG0-CG3 complete, 2026-12-06. CG4-CG6 remain pending.**
 Architecture: [PLANS](PLANS.md); entry: [overview](overview.md);
 contract: [spec](../../../.spec/specs/render-cluster-geometry.md).
 
@@ -27,8 +27,9 @@ Sponza remains a renderer regression fixture, not the primary geometry benchmark
 - [x] **[CG2](.plan/CG2.md):** checked compute/indirect RHI and graph contracts
   execute a bounded GPU-producer/indirect-consumer fixture on Debug Vulkan;
   unsupported OpenGL commands preserve conventional rendering. [Evidence](../../../.spec/journal/2026-12-06-render-cg2.md).
-- [ ] **[CG3](.plan/CG3.md):** prepared-product residency, admission, retirement,
+- [x] **[CG3](.plan/CG3.md):** prepared-product residency, admission, retirement,
   and a CPU cut oracle preserve source coverage and render full-detail parity.
+  Real cluster-ID colors join the editor V cycle. [Evidence](../../../.spec/journal/2026-12-06-render-cg3.md).
 - [ ] **[CG4](.plan/CG4.md):** GPU search/cut equals the oracle away from documented
   numeric ties, produces complete bounded indirect bins, and requires no CPU
   cut/readback for normal-frame submission.

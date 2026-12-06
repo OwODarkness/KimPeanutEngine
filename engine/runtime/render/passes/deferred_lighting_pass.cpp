@@ -199,8 +199,8 @@ namespace kpengine::render
                 previous_jitter_uv.x_, previous_jitter_uv.y_,
                 current_jitter_uv.x_ != 0.0f || current_jitter_uv.y_ != 0.0f ? 1.0f : 0.0f};
             const std::vector<VisibleMeshSection> visible_sections =
-                draw_recorder.BuildVisibleSections(camera.GetViewProjectionMatrix(),
-                                                   resource_resolver);
+                resource_resolver.Clusters().Active() ? draw_recorder.BuildSectionCandidates(resource_resolver)
+                    : draw_recorder.BuildVisibleSections(camera.GetViewProjectionMatrix(), resource_resolver);
             SceneDrawLists draw_lists = SceneDrawListBuilder::Build(
                 visible_sections, materials, resource_resolver, MaterialPass::GBuffer, false);
             SceneDrawListBuilder::SortOpaqueByPolicy(

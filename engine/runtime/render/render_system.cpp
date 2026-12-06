@@ -437,7 +437,10 @@ namespace kpengine::render
                     ? std::nullopt
                     : std::optional<CaptureView>{debug_view_}));
             triangle_view_available_.store(backend_->GetCapabilities().fragment_primitive_id);
+            cluster_view_available_.store(backend_->GetCapabilities().SupportsComputeIndirect() &&
+                prepared_assets_ && prepared_assets_->HasClusterProducts());
             scene_input->geometry_diagnostic_view = geometry_diagnostic_view_.load();
+            resource_resolver_->cluster_settings=*cluster_settings_.load();
             if (!deferred_renderer_->PrepareFrame(*scene_input))
             {
                 if (pipeline_activation_->IsTrial())
@@ -528,6 +531,7 @@ namespace kpengine::render
         const auto record_started = std::chrono::steady_clock::now();
         const DeferredRendererFrameResult result =
             deferred_renderer_->RecordFrame(*active_frame_context_, *scene_input);
+        cluster_status_.store(std::make_shared<const ClusterReferenceStatus>(resource_resolver_->Clusters().Status()));
         const double record_ms =
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - record_started)
@@ -891,7 +895,7 @@ namespace kpengine::render
 
     void RenderSystem::SetGeometryDiagnosticView(GeometryDiagnosticView view)
     {
-        geometry_diagnostic_view_.store(view == GeometryDiagnosticView::Triangles
+        geometry_diagnostic_view_.store(view == GeometryDiagnosticView::Triangles || view == GeometryDiagnosticView::Clusters
             ? view : GeometryDiagnosticView::Lit);
     }
 
@@ -900,7 +904,7 @@ namespace kpengine::render
         const auto metrics = published_metrics_.load(std::memory_order_acquire);
         return {geometry_diagnostic_view_.load(), triangle_view_available_.load(),
                 metrics ? static_cast<GeometryDiagnosticView>(metrics->profile.geometry_diagnostic_view)
-                        : GeometryDiagnosticView::Lit};
+                        : GeometryDiagnosticView::Lit, cluster_view_available_.load()};
     }
 
     void RenderSystem::SetDebugView(CaptureView view)
@@ -1257,6 +1261,7 @@ namespace kpengine::render
             backend_.reset();
         }
         triangle_view_available_.store(false);
+        cluster_view_available_.store(false);
         backend_initialized_ = false;
         prepared_assets_.reset();
         active_frame_context_ = nullptr;

@@ -1,6 +1,6 @@
 # CG3 — Resident Products and CPU Cut Oracle
 
-- Status: proposed. Dependencies: [CG1](CG1.md).
+- Status: complete (2026-12-06). Dependencies: [CG1](CG1.md).
 - Owners: Runtime prepared publication, Render residency/selection reference,
   Graphics allocation and safe destruction.
 - Exit status: [roadmap](../TODO.md).
@@ -49,13 +49,13 @@ not the production per-frame selection implementation.
 
 ## TODO and acceptance
 
-- [ ] Extend prepared catalog/preparer with optional/strict product behavior.
-- [ ] Add resident resources, source rescue ranges, byte accounting and bounds.
-- [ ] Implement cached admission and generation-safe replacement/retirement.
-- [ ] Implement independent flat/BVH cut evaluators and topology/boundary oracle.
-- [ ] Add `ClusterCut`/`ClusterResidency` focused tests and fallback consumer tests.
-- [ ] Capture Debug Vulkan full-detail and threshold-sweep fixtures through MCP.
-- [ ] Record full-detail material parity, crack/coverage results, reload/failure
+- [x] Extend prepared catalog/preparer with optional/strict product behavior.
+- [x] Add resident resources, source rescue ranges, byte accounting and bounds.
+- [x] Implement cached admission and generation-safe replacement/retirement.
+- [x] Implement independent flat/BVH cut evaluators and topology/boundary oracle.
+- [x] Add `ClusterCut`/`ClusterResidency` focused tests and fallback consumer tests.
+- [x] Capture Debug Vulkan full-detail and threshold-sweep fixtures through MCP.
+- [x] Record full-detail material parity, crack/coverage results, reload/failure
   lifetime evidence and OpenGL conventional fallback.
 
 Validation: affected Resource/catalog, `RenderSystemTest`, Render draw/material
@@ -63,3 +63,22 @@ tests, and Graphics lifetime consumers as appropriate; preview selected CTest.
 Runtime rendering requires Debug Vulkan MCP evidence including canonical textured
 Sponza. The CPU oracle's performance is not core acceptance and does not satisfy
 CG4's GPU requirement.
+
+
+## Observed implementation boundary
+
+[Evidence](../../../../.spec/journal/2026-12-06-render-cg3.md) and
+[native record](../../../../tools/validation/cluster_geometry/cg3_runtime.json)
+cover 82 focused contracts, Animals 1080p full-detail parity and 1/4 px cuts,
+textured Sponza mixed admission, native failure/reload/budget recovery, and
+OpenGL conventional fallback. CPU tests prove retirement serials and oriented
+component-aware analytic boundaries. PNG depth/normal precision and the small
+4 px approximation differences are explicitly recorded; no arbitrary-input
+watertightness or production performance claim is made.
+
+User-requested cluster coloring extends Editor V to Lit/Triangles/Clusters/Lit.
+The bound PBR diagnostic carries actual cluster ID + 1 in firstInstance; zero
+is compatible conventional fallback. Ordinary source mode automatically uses a
+full cut only while viewing clusters. This direct diagnostic uses existing
+per-object bindings; CG4 still owns the explicit GPU instance-table variant,
+queue/reset/traversal, indirect bin consumption and same-frame rescue.

@@ -20,6 +20,7 @@
 #include "render_resource.h"
 #include "render_profile.h"
 #include "geometry_diagnostic_view.h"
+#include "cluster_geometry/cluster_residency.h"
 
 namespace kpengine::asset
 {
@@ -142,6 +143,9 @@ namespace kpengine::render
         // when at least one was destroyed.
         bool DestroyRetiredTextures();
         void Cleanup();
+        ClusterResidency &Clusters() {return clusters_;}
+        const ClusterResidency &Clusters() const {return clusters_;}
+        ClusterReferenceSettings cluster_settings;
 
     private:
         bool BuildDefaultPipelineDesc(const asset::ShaderProgramResource &program,
@@ -153,6 +157,7 @@ namespace kpengine::render
         graphics::SamplerHandle GetOrCreateDefaultSampler();
         graphics::SamplerHandle GetOrCreateSampler(const MaterialSamplerDesc &desc);
 
+        ClusterResidency clusters_;
         graphics::RenderBackend *backend_ = nullptr;
         const PreparedRenderAssetCatalog *prepared_assets_ = nullptr;
         std::unordered_map<PipelineCacheKey, graphics::PipelineHandle, PipelineCacheKeyHash>
@@ -172,6 +177,9 @@ namespace kpengine::render
         std::unordered_map<MaterialTemplateHandle,
                            std::unordered_map<MaterialPass, graphics::PipelineHandle>>
             triangle_pipelines_;
+        std::unordered_map<MaterialTemplateHandle,
+                           std::unordered_map<MaterialPass, graphics::PipelineHandle>>
+            cluster_pipelines_;
         GeometryDiagnosticView geometry_diagnostic_view_ = GeometryDiagnosticView::Lit;
         std::unordered_map<MaterialInstanceHandle, ResolvedMaterialTextureBindings>
             material_texture_bindings_;

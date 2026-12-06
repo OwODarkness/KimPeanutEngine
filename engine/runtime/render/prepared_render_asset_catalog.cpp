@@ -64,6 +64,8 @@ namespace kpengine::render
                 {BuiltInRenderAsset::DeferredGiAreaShadowProgram, "shader/deferred_gi_area_shadow.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::GeometryTrianglesProgram, "shader/geometry_triangles.shader",
                  asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::GeometryClustersProgram, "shader/geometry_clusters.shader",
+                 asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ComputeFixtureResetProgram, "shader/cg2_reset.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ComputeFixtureSetupProgram, "shader/cg2_setup.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ComputeFixtureTraverseProgram, "shader/cg2_traverse.shader", asset::AssetType::KPAT_ShaderProgram},
@@ -308,6 +310,15 @@ namespace kpengine::render
         if (build.selected_pipeline.IsValid() && !catalog.GetPipeline(build.selected_pipeline))
         { diagnostic = "selected pipeline is not prepared"; return std::nullopt; }
         catalog.selected_pipeline_ = build.selected_pipeline;
+        for (const auto &[key, record] : build.cluster_products)
+        {
+            const auto mesh=catalog.records_.find(key);
+            if (mesh==catalog.records_.end() || mesh->second.id.type!=asset::AssetType::KPAT_Mesh)
+            { diagnostic="cluster product has no prepared source mesh"; return std::nullopt; }
+            if (record.product && (!record.serialized || record.product->dependency_hash!=resource::ClusterDependencyHash()))
+            { diagnostic="cluster product is missing its validated upload artifact/revision"; return std::nullopt; }
+        }
+        catalog.cluster_products_=std::move(build.cluster_products);
         catalog.pipeline_selection_source_ = std::move(build.pipeline_selection_source);
 
         for (const auto &[packed_id, record] : catalog.records_)

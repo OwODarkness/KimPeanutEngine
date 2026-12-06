@@ -28,6 +28,7 @@ namespace kpengine::runtime
         std::function<std::optional<resource::EnvironmentIblData>(const data::TextureData &)>
             process_environment_ibl;
         std::function<std::size_t()> processed_shader_count;
+        std::function<asset::ClusterCacheLoad(const data::MeshData &)> load_cluster_product;
     };
 
     struct RenderAssetPreparationResult

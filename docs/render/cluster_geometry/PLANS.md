@@ -1,6 +1,6 @@
 # Cluster Geometry Architecture
 
-**Status: CG0-CG2 complete; cluster residency and GPU cut selection pending.** Entry: [overview](overview.md); status: [TODO](TODO.md).
+**Status: CG0-CG3 complete; resident CPU reference works, GPU cut selection pending.** Entry: [overview](overview.md); status: [TODO](TODO.md).
 
 ## Boundary and existing baseline
 

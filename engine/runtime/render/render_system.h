@@ -32,6 +32,7 @@
 #include "path_trace_probe_mode.h"
 #include "path_trace_settings.h"
 #include "cluster_geometry/compute_indirect_fixture.h"
+#include "cluster_geometry/cluster_residency.h"
 #include "platform/gpu_stats_sampler.h"
 
 namespace kpengine::graphics
@@ -193,6 +194,9 @@ namespace kpengine::render
         void SetDebugView(CaptureView view);
         void SetGeometryDiagnosticView(GeometryDiagnosticView view);
         GeometryDiagnosticInfo GetGeometryDiagnosticInfo() const;
+        void SetClusterReferenceSettings(ClusterReferenceSettings s) {cluster_settings_.store(std::make_shared<const ClusterReferenceSettings>(std::move(s)));}
+        ClusterReferenceSettings GetClusterReferenceSettings() const {return *cluster_settings_.load();}
+        ClusterReferenceStatus GetClusterReferenceStatus() const {return *cluster_status_.load();}
         bool RequestComputeIndirectFixture(std::string mode) { return compute_fixture_.Request(std::move(mode)); }
         ComputeIndirectFixtureStatus GetComputeIndirectFixtureStatus() const { return compute_fixture_.Status(); }
         void SetDebugViewDemand(DebugViewConsumer consumer,
@@ -321,7 +325,10 @@ namespace kpengine::render
         mutable std::mutex request_mutex_;
         std::atomic<GeometryDiagnosticView> geometry_diagnostic_view_{GeometryDiagnosticView::Lit};
         ComputeIndirectFixture compute_fixture_;
+        std::atomic<std::shared_ptr<const ClusterReferenceSettings>> cluster_settings_{std::make_shared<const ClusterReferenceSettings>()};
+        std::atomic<std::shared_ptr<const ClusterReferenceStatus>> cluster_status_{std::make_shared<const ClusterReferenceStatus>()};
         std::atomic<bool> triangle_view_available_{false};
+        std::atomic<bool> cluster_view_available_{false};
         std::shared_ptr<const PreparedRenderAssetCatalog>
             pending_editor_presentation_assets_;
         std::array<std::optional<CaptureView>,

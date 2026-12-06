@@ -63,10 +63,10 @@ window/layout for the final visible scene.
 
 ## Diagnostics boundary
 
-The planned V shortcut is owned by SceneEditor, including focus/text capture
+The V shortcut is owned by SceneEditor, including focus/text capture
 and edge-triggered cycling. Render receives only per-frame diagnostic information
-(Lit/ClusterID/Triangles/LODLevel); it does not handle keyboard input. No cluster
-visualization is claimed before actual cooker IDs and GPU-selected data exist.
+(Lit/ClusterID/Triangles/LODLevel); it does not handle keyboard input. CG3 visualizes actual cooker IDs selected by explicit CPU diagnostic cuts.
+GPU-selected data and the production cut consumer remain CG4.
 
 ## CG1 offline product
 
@@ -87,3 +87,15 @@ conventional scene. Scene PNGs are ignored under `save/screenshots/validation/`;
 they show the conventional Animals scene, not the tiny offscreen fixture.
 See [CG2 evidence](../../../.spec/journal/2026-12-06-render-cg2.md) for corrected
 development failures, focused tests and limitations. No performance is claimed.
+
+
+## CG3 resident CPU reference
+
+`cg3_runtime.json` records immutable native-product identity, resident/scratch
+admission, independent flat/BVH diagnostic counts and MCP correctness evidence.
+The primary dense fixture is `level/cg3_animals.level`; it and
+`level/cg3_analytic.level` require prepared cooked products. Missing ordinary
+scene products retain conventional geometry. Native cook and reference/view
+commands are documented in [usage](../../../docs/render/cluster_geometry/usage.md#cg3-resident-cpu-reference).
+CPU structural/boundary proofs supplement native images; normalized depth PNGs
+are not float readbacks. These checks make no production performance claim.

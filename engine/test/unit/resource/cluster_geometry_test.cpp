@@ -10,6 +10,7 @@
 #include <set>
 
 #include "asset/cluster_geometry_import.h"
+#include "asset/cluster_geometry_cache.h"
 #include "resource/cluster_geometry.h"
 
 namespace
@@ -246,4 +247,18 @@ TEST(ClusterCooker, PreservesRasterDegenerateSourceTrianglesWithoutFiltering)
     EXPECT_EQ(product.indices, mesh.indices);
     EXPECT_EQ(product.groups[0].flags, resource::kClusterTerminal);
     EXPECT_NO_THROW(resource::DeserializeClusterProduct(resource::SerializeClusterProduct(product)));
+}
+
+TEST(ClusterProduct, RuntimeCacheLoadsDecodedIdentityWithoutCookingAndRejectsCorruption)
+{
+    const auto mesh=Grid();
+    const auto path=std::filesystem::temp_directory_path()/("kp-cg3-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto cooked=asset::CookClusterMeshCached(mesh,{},path);
+    const auto loaded=asset::LoadClusterMeshCached(mesh,path);
+    ASSERT_TRUE(loaded.product)<<loaded.diagnostic;ASSERT_TRUE(loaded.serialized);
+    auto changed=mesh;changed.vertices[0].position.x_+=.01f;
+    EXPECT_FALSE(asset::LoadClusterMeshCached(changed,path).product);
+    {std::fstream file(cooked.product_path,std::ios::binary|std::ios::in|std::ios::out);file.put('X');}
+    EXPECT_FALSE(asset::LoadClusterMeshCached(mesh,path).product);
+    std::filesystem::remove_all(path);
 }

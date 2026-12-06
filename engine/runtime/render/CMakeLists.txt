@@ -38,6 +38,7 @@ light/light_gpu_data.cpp
 light/clustered_lighting.cpp
 render_resource_resolver.cpp
 cluster_geometry/compute_indirect_fixture.cpp
+cluster_geometry/cluster_residency.cpp
 material/material_system.cpp
 material/material_asset_resolver.cpp
 render_world/render_world.cpp
@@ -74,7 +75,7 @@ target_include_directories(Render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 # Graphics PRIVATE: RenderSystem owns the API-neutral RenderBackend facade;
 # scenes record through the common command-recorder contract.
-target_link_libraries(Render PUBLIC Core Asset PRIVATE Graphics KP::NlohmannJson )
+target_link_libraries(Render PUBLIC Core Asset PRIVATE Graphics ClusterGeometryProduct KP::NlohmannJson )
 
 add_subdirectory(editor)
 add_subdirectory(settings)

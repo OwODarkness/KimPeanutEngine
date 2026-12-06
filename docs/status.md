@@ -1,21 +1,18 @@
 # Project Status
 
-- **Lightweight cluster geometry (2026-12-06; CG0-CG2 complete)** — Animals
-  baseline/fixtures, frozen ABI and offline CPU cluster cooker are implemented.
-  Strict index-only cooking protects seams, nonmanifold fans and raster-degenerate
-  source triangles. The original 8,267,234-triangle scene yields 135,183 clusters
-  across 16 levels in a checked 419.3 MiB product; transactional publication and
-  verified cache reuse pass. Eleven focused CPU checks pass. Triangle shading,
-  hover-V and `render.geometry.view` were added in CG0. GPU valid-cut selection
-  and resident cluster rendering remain pending. CG2 adds checked compute/indirect
-  RHI and graph hazards: 149 distinct focused checks pass, Vulkan GPU-produced
-  draw/readback and rejection recovery pass, and OpenGL renders Animals with an
-  explicit unsupported fixture result. The earlier forced Debug Editor
-  presentation-recovery follow-up remains separate.
+- **Lightweight cluster geometry (2026-12-06; CG0-CG3 complete)** — Offline
+  compatible cooking/cache, checked compute/indirect RHI and resident CPU
+  diagnostics are implemented. The native Animals full cut preserves all
+  8,267,234 source triangles with pixel-exact 1080p color/normal/depth PNGs;
+  independent flat/BVH cuts agree. Editor V cycles Lit/Triangles/Clusters using
+  actual cooked identities. Eighty-two focused checks pass; native Vulkan
+  Animals, textured Sponza, failure/reload/budget recovery and OpenGL fallback
+  are recorded. GPU valid-cut selection/production submission remain CG4;
+  material integration and complete quality/performance acceptance remain CG5/CG6.
+  The earlier forced Debug Editor presentation-recovery follow-up stays separate.
   -> [overview](render/cluster_geometry/overview.md),
   [roadmap](render/cluster_geometry/TODO.md),
-  [CG1 evidence](../.spec/journal/2026-12-06-render-cg1.md),
-  [CG2 evidence](../.spec/journal/2026-12-06-render-cg2.md)
+  [CG3 evidence](../.spec/journal/2026-12-06-render-cg3.md)
 
 - **Real-time GI (2026-12-05; GI0–GI5 opt-in implementations)** — Authored
   emissive G-buffer, shared diffuse-source lighting, confidence composition,

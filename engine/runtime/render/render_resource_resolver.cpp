@@ -26,7 +26,7 @@ namespace kpengine::render
 
     RenderResourceResolver::RenderResourceResolver(graphics::RenderBackend &backend,
                                                      const PreparedRenderAssetCatalog &prepared_assets)
-        : backend_(&backend), prepared_assets_(&prepared_assets)
+        : clusters_(backend), backend_(&backend), prepared_assets_(&prepared_assets)
     {
     }
 
@@ -80,6 +80,7 @@ namespace kpengine::render
         if (handle.IsValid())
         {
             mesh_cache_.emplace(key, handle);
+            if(const auto product=prepared_assets_->FindClusterProduct(asset_id)) clusters_.Register(handle,*product);
             mesh_sections_.emplace(handle, data.sections);
 
             uint32_t triangle_count = 0;
@@ -211,6 +212,9 @@ namespace kpengine::render
 
     GeometryDiagnosticView RenderResourceResolver::SetGeometryDiagnosticView(GeometryDiagnosticView view)
     {
+        if(view==GeometryDiagnosticView::Clusters && backend_->GetCapabilities().SupportsComputeIndirect() &&
+            prepared_assets_->HasClusterProducts())
+            return geometry_diagnostic_view_=GeometryDiagnosticView::Clusters;
         geometry_diagnostic_view_ = view == GeometryDiagnosticView::Triangles &&
             backend_->GetCapabilities().fragment_primitive_id
             ? GeometryDiagnosticView::Triangles : GeometryDiagnosticView::Lit;
@@ -279,6 +283,19 @@ namespace kpengine::render
             return {MaterialResourceState::Failed, "no compatible pass pipeline could be created"};
         }
         triangle_pipelines_.erase(handle);
+        cluster_pipelines_.erase(handle);
+        if (backend_->GetCapabilities().SupportsComputeIndirect() &&
+            desc.shading_model == MaterialShadingModel::StandardPbr &&
+            desc.pipeline_state.blend_mode == MaterialBlendMode::Opaque && !use_bindless_pipeline)
+        {
+            const auto id=prepared_assets_->GetBuiltIn(BuiltInRenderAsset::GeometryClustersProgram);
+            const auto diagnostic=prepared_assets_->Get<asset::ShaderProgramResource>(id);
+            if(diagnostic && pipelines.contains(MaterialPass::GBuffer))
+            {
+                const auto alternate=GetOrCreateDefaultPipeline(id,*diagnostic,&desc.pipeline_state,false,MaterialPass::GBuffer);
+                if(alternate.IsValid())cluster_pipelines_[handle].emplace(MaterialPass::GBuffer,alternate);
+            }
+        }
         if (backend_->GetCapabilities().fragment_primitive_id &&
             desc.shading_model == MaterialShadingModel::StandardPbr &&
             desc.pipeline_state.blend_mode == MaterialBlendMode::Opaque && !use_bindless_pipeline)
@@ -406,6 +423,7 @@ namespace kpengine::render
     {
         material_pipelines_.erase(handle);
         triangle_pipelines_.erase(handle);
+        cluster_pipelines_.erase(handle);
     }
 
     void RenderResourceResolver::ReleaseInstance(MaterialInstanceHandle handle)
@@ -438,6 +456,15 @@ namespace kpengine::render
     graphics::PipelineHandle RenderResourceResolver::FindMaterialPipeline(
         MaterialTemplateHandle handle, MaterialPass pass) const
     {
+        if(geometry_diagnostic_view_==GeometryDiagnosticView::Clusters)
+        {
+            const auto diagnostic=cluster_pipelines_.find(handle);
+            if(diagnostic!=cluster_pipelines_.end())
+            {
+                const auto selected=diagnostic->second.find(pass);
+                if(selected!=diagnostic->second.end())return selected->second;
+            }
+        }
         if (geometry_diagnostic_view_ == GeometryDiagnosticView::Triangles)
         {
             const auto diagnostic = triangle_pipelines_.find(handle);
@@ -568,6 +595,7 @@ namespace kpengine::render
 
     void RenderResourceResolver::Cleanup()
     {
+        clusters_.Cleanup();
         if (!backend_)
         {
             return;
@@ -626,6 +654,7 @@ namespace kpengine::render
         prepared_assets_ = nullptr;
         material_pipelines_.clear();
         triangle_pipelines_.clear();
+        cluster_pipelines_.clear();
         geometry_diagnostic_view_ = GeometryDiagnosticView::Lit;
         material_texture_bindings_.clear();
         tracked_texture_resources_.clear();

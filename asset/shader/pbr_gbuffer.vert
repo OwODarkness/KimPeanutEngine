@@ -48,8 +48,18 @@ layout(location = 1) out vec3 frag_T;
 layout(location = 2) out vec3 frag_B;
 layout(location = 3) out vec3 frag_N;
 layout(location = 4) out vec3 frag_local_position;
+#if KP_CLUSTER_DIAGNOSTIC
+layout(location = 6) flat out uint frag_cluster_id;
+#endif
 
 void main() {
+#if KP_CLUSTER_DIAGNOSTIC
+#if KP_GRAPHICS_API_VULKAN
+    frag_cluster_id = uint(gl_InstanceIndex);
+#else
+    frag_cluster_id = 0u;
+#endif
+#endif
 #if KP_SCENE_INSTANCING
 #if KP_GRAPHICS_API_VULKAN
     frag_instance_index = uint(gl_InstanceIndex);
