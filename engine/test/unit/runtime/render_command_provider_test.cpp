@@ -61,7 +61,7 @@ TEST(RenderCommandProviderTest, OwnsCanonicalNamesAndReleasesRegistrations)
         for (const char *name : {"render.path_tracing.probe", "render.path_tracing.configure",
                                 "render.screen_space_ao.configure", "render.temporal_aa.configure",
                                 "render.height_fog.configure", "render.path_tracing.debug.fail_next_dispatch",
-                                "render.geometry.view"})
+                                "render.geometry.view", "render.geometry.compute_fixture"})
             EXPECT_TRUE(registry.Find(name)) << name;
         const auto unavailable = registry.Execute({"render.path_tracing.debug.fail_next_dispatch", {}},
             {command::CommandOrigin::Test, command::CommandThread::Game, command::CommandCapability::Mutating});
@@ -126,4 +126,24 @@ TEST(RenderCommandProviderTest, GeometryViewQueriesStateAndRejectsUnavailableOrI
     EXPECT_NE(invalid.status, command::CommandStatus::Success);
     const auto lit = registry.Execute({"render.geometry.view", {{"mode", std::string("lit")}}}, context);
     EXPECT_EQ(lit.status, command::CommandStatus::Success);
+}
+
+TEST(RenderCommandProviderTest, ComputeFixtureQueriesAndCoalescesAnUnstartedRequest)
+{
+    command::CommandRegistry registry;
+    render::RenderSystem system;
+    auto commands = render::RegisterRenderCommands(registry, [&] { return &system; }, SettingsSink());
+    ASSERT_TRUE(commands.IsSuccess());
+    const command::CommandContext context{command::CommandOrigin::Test,
+        command::CommandThread::Game, command::CommandCapability::Mutating};
+    EXPECT_EQ(registry.Execute({"render.geometry.compute_fixture", {}}, context).status, command::CommandStatus::Success);
+    EXPECT_EQ(system.GetComputeIndirectFixtureStatus().state, "idle");
+    EXPECT_EQ(registry.Execute({"render.geometry.compute_fixture", {{"mode", std::string("normal")}}}, context).status,
+        command::CommandStatus::Success);
+    EXPECT_EQ(system.GetComputeIndirectFixtureStatus().state, "queued");
+    EXPECT_EQ(registry.Execute({"render.geometry.compute_fixture", {{"mode", std::string("empty")}}}, context).status,
+        command::CommandStatus::Failed);
+    EXPECT_NE(registry.Execute({"render.geometry.compute_fixture", {{"mode", std::string("invalid")}}}, context).status,
+        command::CommandStatus::Success);
+    EXPECT_FALSE(system.HasSceneRenderer());
 }

@@ -16,6 +16,8 @@ namespace kpengine::graphics{
     };
 
     struct VulkanPipelineResource{
+        bool compute = false;
+        std::vector<std::vector<DescriptorBindingDesc>> binding_descriptions;
         std::vector<VulkanDescriptorSetLayout> descriptor_set_layouts;
         std::vector<VertexBindingDesc> binding_descs;
         VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -29,6 +31,7 @@ namespace kpengine::graphics{
 
     class VulkanPipelineManager{
     public:
+        PipelineHandle CreateComputePipelineResource(VkDevice device, const ComputePipelineDesc &desc);
         PipelineHandle CreatePipelineResource(VkDevice logical_device, const PipelineDesc& pipeline_desc,
                                               VkDescriptorSetLayout bindless_layout = VK_NULL_HANDLE);
         bool DestroyPipelineResource(VkDevice logical_device, PipelineHandle handle);

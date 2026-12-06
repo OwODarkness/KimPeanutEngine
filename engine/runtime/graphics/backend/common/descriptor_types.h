@@ -3,6 +3,7 @@
 
 #include "enum.h"
 #include "base/graphics_type.h"
+#include "resource_binding.h"
 
 namespace kpengine::graphics{
       struct DescriptorBindingDesc
@@ -11,6 +12,7 @@ namespace kpengine::graphics{
         uint32_t descriptor_count;
         DescriptorType descriptor_type;
         ShaderStage stage_flag;
+        StorageBindingAccess storage_access = StorageBindingAccess::ReadOnly;
     }; 
 }
 

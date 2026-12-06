@@ -493,7 +493,8 @@ namespace kpengine::graphics
     BufferHandle OpenglBackend::CreateBuffer(
         const BufferDesc &desc, const std::span<const std::byte> initial_data)
     {
-        if (!ValidateBufferDesc(desc, initial_data))
+        if (!ValidateBufferDesc(desc, initial_data) || desc.update_mode == BufferUpdateMode::GpuOnly ||
+            SupportsBufferUsage(desc, BufferUsage::StorageWrite) || SupportsBufferUsage(desc, BufferUsage::Indirect))
         {
             return {};
         }
@@ -985,7 +986,7 @@ namespace kpengine::graphics
                 else if constexpr (std::is_same_v<Binding, StorageBufferBinding>)
                 {
                     const auto buffer_desc = GetGeometryBufferDesc(value.buffer);
-                    if (value.set != desc.set ||
+                    if (value.access != StorageBindingAccess::ReadOnly || value.set != desc.set ||
                         get_descriptor_type(value.binding) != DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER ||
                         !buffer_desc || !ValidateStorageBufferBinding(value, *buffer_desc,
                             capabilities_.storage_buffer_offset_alignment,

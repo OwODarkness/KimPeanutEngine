@@ -2,6 +2,8 @@
 #define KPENGINE_RUNTIME_GRAPHICS_GRAPHICS_CAPABILITIES_H
 
 #include <cstdint>
+#include <array>
+#include "buffer_types.h"
 
 #include "bindless_texture.h"
 #include "base/graphics_type.h"
@@ -35,6 +37,21 @@ namespace kpengine::graphics
         uint32_t max_color_attachments = 0;
         bool rg32f_render_targets = false;
         bool fragment_primitive_id = false;
+        bool compute = false;
+        bool indexed_multi_draw_indirect = false;
+        bool indirect_first_instance = false;
+        uint32_t max_draw_indirect_count = 0;
+        std::array<uint32_t, 3> max_compute_group_count{};
+        std::array<uint32_t, 3> max_compute_group_size{};
+        uint32_t max_compute_invocations = 0;
+        uint32_t max_compute_shared_bytes = 0;
+        uint32_t max_storage_buffers_per_stage = 0;
+
+        constexpr bool SupportsComputeIndirect() const noexcept
+        { return compute && indexed_multi_draw_indirect && indirect_first_instance && max_draw_indirect_count != 0; }
+
+        constexpr bool ValidDispatch(const DispatchArguments &groups) const noexcept
+        { return compute && groups.x <= max_compute_group_count[0] && groups.y <= max_compute_group_count[1] && groups.z <= max_compute_group_count[2]; }
 
         constexpr bool SupportsBindlessTextures() const noexcept
         {

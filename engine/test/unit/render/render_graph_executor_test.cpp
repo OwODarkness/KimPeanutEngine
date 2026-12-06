@@ -476,6 +476,53 @@ TEST(RenderGraphExecutorTest, ReadOnlyStorageBindingRespectsDeclaredBufferAccess
     }
 }
 
+TEST(RenderGraphExecutorTest, ComputeIndirectChecksProvenanceAndSuppressesConsumersAfterRejection)
+{
+    using namespace kpengine;
+    for (const int failure : {0, 1, 2, 3, 4})
+    {
+        RenderGraphBuilder builder;
+        const auto buffer = builder.CreateBuffer("Arguments");
+        RenderGraphPassDesc producer{"Producer"}; producer.user_key = 1;
+        auto write = builder.AddPass(producer);
+        write.Write(buffer, RenderGraphUsage::StorageWrite, {},
+            failure == 3 ? RenderGraphStage::FragmentShader : RenderGraphStage::ComputeShader);
+        RenderGraphPassDesc consumer{"Consumer", RenderGraphPassCondition::Always, true, true}; consumer.user_key = 2;
+        auto read = builder.AddPass(consumer);
+        read.Read(buffer, failure == 2 ? RenderGraphUsage::StorageRead : RenderGraphUsage::IndirectArguments,
+            failure == 2 ? RenderGraphStage::ComputeShader : RenderGraphStage::DrawIndirect);
+        const auto plan = builder.Compile(); ASSERT_TRUE(plan.Succeeded());
+        auto probe = std::make_shared<test::BackendProbe>(); probe->compute_supported = true;
+        test::FakeBackend backend(probe);
+        const graphics::BufferHandle physical{91,1};
+        const auto descriptor = backend.CreateResourceBindingSet({1,1}, {0, {
+            graphics::StorageBufferBinding{0,0,physical,0,80,graphics::StorageBindingAccess::WriteOnly}}});
+        RenderGraphBindings bindings; std::string error;
+        ASSERT_TRUE(bindings.AddBuffers(builder.CurrentVersion(buffer), RenderFrameResourceRole::SceneGeometry,
+            std::span(&physical,1), error)) << error;
+        RenderGraphExecutor executor;
+        ASSERT_TRUE(executor.BeginFrame(*plan.graph, bindings, *backend.GetCommandRecorder()));
+        ASSERT_TRUE(executor.ExecuteRenderer([&](const auto &pass) {
+            return failure == 4 && pass.user_key == 1 ? RenderGraphPassDisposition::Fail : RenderGraphPassDisposition::Record;
+        }, [&](const RenderGraphPassContext &context) {
+            auto &recorder = context.GetRecorder();
+            if (context.GetPass().user_key == 1)
+            {
+                recorder.BindComputePipeline({1,1});
+                recorder.BindResourceBindings({1,1}, failure == 1 ? graphics::DescriptorSetHandle{} : descriptor);
+                recorder.DispatchCompute({1,1,1});
+            }
+            else recorder.DispatchComputeIndirect(physical,0);
+            return true;
+        }));
+        EXPECT_EQ(executor.Finalize().Succeeded(), failure == 0);
+        EXPECT_EQ(probe->indirect_dispatch_count, failure == 0 ? 1 : 0);
+        if (failure == 1 || failure == 3 || failure == 4)
+            EXPECT_EQ(executor.GetOutcome(2), RenderGraphPassOutcome::SkippedDependency);
+        if (failure == 1 || failure == 3) EXPECT_EQ(probe->compute_dispatch_count, 0);
+    }
+}
+
 TEST(RenderGraphExecutorTest, PreservingMrtLoadUsesOneWholeTargetAndNeverSamplesItsPredecessor)
 {
     using namespace kpengine;

@@ -29,12 +29,14 @@ namespace kpengine::render
         const char *UsageName(RenderGraphUsage usage)
         {
             constexpr const char *names[]{"undefined", "sampled", "color_attachment", "depth_attachment", "transfer_source",
-                "transfer_destination", "as_build_input", "as_build_output", "as_read", "storage_read", "storage_write", "present"};
+                "transfer_destination", "as_build_input", "as_build_output", "as_read", "storage_read", "storage_write", "present",
+                "indirect_arguments", "vertex_input", "index_input"};
             return names[static_cast<size_t>(usage)];
         }
         const char *StageName(RenderGraphStage stage)
         {
-            constexpr const char *names[]{"none", "fragment_shader", "compute_shader", "ray_tracing_shader", "transfer"};
+            constexpr const char *names[]{"none", "fragment_shader", "compute_shader", "ray_tracing_shader", "transfer",
+                "vertex_shader", "draw_indirect", "vertex_input"};
             return names[static_cast<size_t>(stage)];
         }
         const char *UnitName(GraphMetricUnit unit)
@@ -131,7 +133,11 @@ namespace kpengine::render
                     {"samples", resource.texture->sample_count}, {"colors", formats},
                     {"depth", resource.texture->depth ? Json(static_cast<unsigned>(resource.texture->depth->format)) : Json(nullptr)}};
             }
-            if (resource.buffer) result["buffer_capacity_bytes"] = resource.buffer->capacity_bytes;
+            if (resource.buffer)
+            {
+                result["buffer_capacity_bytes"] = resource.buffer->capacity_bytes;
+                result["buffer_usages"] = static_cast<uint32_t>(resource.buffer->usages);
+            }
             const auto observed = std::find_if(frame.resources.begin(), frame.resources.end(),
                 [&](const auto &value) { return value.id == resource.id; });
             result["bound"] = observed != frame.resources.end() && observed->bound;

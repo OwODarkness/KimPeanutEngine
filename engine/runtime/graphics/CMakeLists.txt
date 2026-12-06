@@ -10,6 +10,7 @@ set(GRAPHICS_COMMON_SOURCES
     backend/common/gpu_telemetry.cpp
     backend/common/render_target_validation.cpp
     backend/common/pipeline_validation.cpp
+    backend/common/compute_pipeline_validation.cpp
     backend/common/texture_manager.cpp
     backend/common/sampler_manager.cpp
     backend/common/mesh_manager.cpp

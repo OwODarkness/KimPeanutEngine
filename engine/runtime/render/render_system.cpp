@@ -466,6 +466,8 @@ namespace kpengine::render
                 .count();
         const auto backend_begin_started = std::chrono::steady_clock::now();
         backend_->BeginFrame();
+        if (scene_ready)
+            compute_fixture_.Tick(*backend_, *prepared_assets_, *resource_resolver_, frame_number_);
         if (scene_ready && resource_resolver_->TickRetiredTextures())
         {
             ++pipeline_environment_epoch_;
@@ -1308,6 +1310,7 @@ namespace kpengine::render
             }
         }
         render_capture_service_.reset();
+        if (backend_ && backend_initialized_) compute_fixture_.Cleanup(*backend_);
         pipeline_activation_->Shutdown();
         if (deferred_renderer_)
         {

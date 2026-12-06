@@ -213,6 +213,7 @@ namespace kpengine::graphics
 
     bool OpenglCommandRecorder::RequireBufferUsage(BufferHandle buffer, ResourceUsage usage)
     {
+        if (usage == ResourceUsage::StorageWrite || usage == ResourceUsage::IndirectArguments) return false;
         // OpenGL orders accesses implicitly. The explicit handle check keeps
         // the common seam honest when a graph binding is missing.
         if (!buffer.IsValid())

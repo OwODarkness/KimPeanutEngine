@@ -1,0 +1,13 @@
+#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) writeonly buffer Draws { uint draws[]; };
+layout(set = 0, binding = 1, std430) readonly buffer Scratch { uint scratch[]; };
+void main()
+{
+    for (uint i = 0; i < 20; ++i) draws[i] = 0;
+    if (scratch[0] != 0)
+    {
+        draws[0] = 3; draws[1] = 1; draws[2] = 0;
+        draws[3] = uint(-1); draws[4] = 7;
+    }
+}

@@ -88,6 +88,37 @@ TEST(PreparedRenderAssetCatalogTest, ValidatesRolesDependenciesAndPinsPayloads)
     EXPECT_EQ(catalog->GetBuiltIn(render::BuiltInRenderAsset::ToneMapProgram), program_id);
 }
 
+TEST(PreparedRenderAssetCatalogTest, AcceptsPreparedComputeAndRejectsMixedStagePrograms)
+{
+    auto build = MakeBuild();
+    const asset::AssetID shader_id{6,1,asset::AssetType::KPAT_Shader};
+    const asset::AssetID program_id{7,1,asset::AssetType::KPAT_ShaderProgram};
+    auto shader = std::make_shared<asset::ShaderResource>();
+    shader->desc.stage = ShaderStage::SHADER_STAGE_COMPUTE;
+    shader->format = ShaderFormat::SHADER_FORMAT_GLSL;
+    shader->status = asset::ShaderStatus::Ready;
+    shader->data = std::make_shared<data::ShaderData>();
+    shader->data->stage = ShaderStage::SHADER_STAGE_COMPUTE;
+    shader->data->api = GraphicsAPIType::GRAPHICS_API_VULKAN;
+    shader->data->byte_code = {1};
+    auto program = std::make_shared<asset::ShaderProgramResource>();
+    program->BindData(ShaderStage::SHADER_STAGE_COMPUTE, ShaderFormat::SHADER_FORMAT_GLSL, shader_id);
+    build.records.push_back({shader_id, shader, {}});
+    build.records.push_back({program_id, program, {shader_id}});
+    std::string diagnostic;
+    EXPECT_TRUE(render::PreparedRenderAssetCatalog::Create(build, diagnostic)) << diagnostic;
+    for (const auto stage : {ShaderStage::SHADER_STAGE_VERTEX, ShaderStage::SHADER_STAGE_FRAGMENT,
+        ShaderStage::SHADER_STAGE_GEOMETRY, ShaderStage::SHADER_STAGE_RAYGEN, ShaderStage::SHADER_STAGE_MISS,
+        ShaderStage::SHADER_STAGE_VISIBILITY_MISS, ShaderStage::SHADER_STAGE_CLOSEST_HIT})
+    {
+        auto mixed = std::make_shared<asset::ShaderProgramResource>();
+        mixed->BindData(ShaderStage::SHADER_STAGE_COMPUTE, ShaderFormat::SHADER_FORMAT_GLSL, shader_id);
+        mixed->BindData(stage, ShaderFormat::SHADER_FORMAT_GLSL, {1,1,asset::AssetType::KPAT_Shader});
+        build.records.back().payload = mixed;
+        EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(build, diagnostic));
+    }
+}
+
 TEST(PreparedRenderAssetCatalogTest, RejectsDuplicateRecordsAndBrokenDependencies)
 {
     std::string diagnostic;

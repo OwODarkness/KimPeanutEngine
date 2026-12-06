@@ -95,6 +95,8 @@ namespace kpengine::graphics
             {
                 if (binding.descriptor_count == 0 ||
                     binding.stage_flag == ShaderStage::SHADER_STAGE_UNKNOW ||
+                    binding.stage_flag == ShaderStage::SHADER_STAGE_COMPUTE ||
+                    binding.storage_access != StorageBindingAccess::ReadOnly ||
                     !bindings.insert(binding.binding).second)
                 {
                     return Fail(error, "descriptor bindings require unique indices, a stage, and a non-zero count");

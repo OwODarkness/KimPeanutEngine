@@ -345,6 +345,16 @@ namespace kpengine::graphics
         features2.features.samplerAnisotropy = VK_TRUE;
         VkPhysicalDeviceFeatures supported_features{};
         vkGetPhysicalDeviceFeatures(physical_device_, &supported_features);
+        multi_draw_indirect_enabled_ = supported_features.multiDrawIndirect == VK_TRUE;
+        indirect_first_instance_enabled_ = supported_features.drawIndirectFirstInstance == VK_TRUE;
+        features2.features.multiDrawIndirect = supported_features.multiDrawIndirect;
+        features2.features.drawIndirectFirstInstance = supported_features.drawIndirectFirstInstance;
+        uint32_t queue_count = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &queue_count, nullptr);
+        std::vector<VkQueueFamilyProperties> queue_properties(queue_count);
+        vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &queue_count, queue_properties.data());
+        compute_queue_enabled_ = graphics_queue_.index < queue_count &&
+            (queue_properties[graphics_queue_.index].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
         // Fragment PrimitiveId requires Geometry capability even without a GS stage.
         fragment_primitive_id_enabled_ = supported_features.geometryShader == VK_TRUE;
         features2.features.geometryShader = supported_features.geometryShader;

@@ -105,6 +105,8 @@ namespace kpengine::render
             MaterialPass pass = MaterialPass::Scene);
         graphics::MeshHandle GetOrCreateMesh(asset::AssetID asset_id,
                                              const data::MeshData &data);
+        graphics::PipelineHandle GetOrCreateComputePipeline(asset::AssetID program_id,
+                                                            const graphics::ComputePipelineDesc &desc);
         uint32_t GetMeshTriangleCount(graphics::MeshHandle mesh) const;
         // Render owns this API-neutral copy of the imported section ranges.
         // Callers use it to issue one indexed draw per section without

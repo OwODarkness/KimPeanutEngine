@@ -25,6 +25,7 @@ namespace kpengine::graphics
         ~VulkanBackend();
         virtual void Initialize(WindowHandle native_window) override;
         PipelineHandle CreatePipelineResource(const PipelineDesc &pipeline_desc) override;
+        PipelineHandle CreateComputePipelineResource(const ComputePipelineDesc &desc) override;
         bool DestroyPipelineResource(PipelineHandle handle) override;
         MeshHandle CreateMesh(const data::MeshData &data) override;
         bool DestroyMesh(MeshHandle handle) override;

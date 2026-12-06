@@ -106,6 +106,22 @@ namespace kpengine::render
             {
                 return Accept(recorder_.BindPipeline(pipeline));
             }
+            bool BindComputePipeline(graphics::PipelineHandle pipeline) override
+            { return !failed_ && Accept(recorder_.BindComputePipeline(pipeline)); }
+            bool DispatchCompute(const graphics::DispatchArguments &groups) override
+            { return !failed_ && Accept(recorder_.DispatchCompute(groups)); }
+            bool DispatchComputeIndirect(graphics::BufferHandle buffer, size_t offset) override
+            {
+                if (failed_ || !AllowsGroup(buffer, RenderGraphAccess::Read, RenderGraphUsage::IndirectArguments,
+                                            RenderGraphStage::DrawIndirect)) return Reject();
+                return Accept(recorder_.DispatchComputeIndirect(buffer, offset));
+            }
+            bool DrawIndexedIndirect(graphics::BufferHandle buffer, size_t offset, uint32_t count, uint32_t stride) override
+            {
+                if (failed_ || !AllowsGroup(buffer, RenderGraphAccess::Read, RenderGraphUsage::IndirectArguments,
+                                            RenderGraphStage::DrawIndirect)) return Reject();
+                return Accept(recorder_.DrawIndexedIndirect(buffer, offset, count, stride));
+            }
             void BindMesh(graphics::MeshHandle mesh) override
             {
                 if (!pass_.retained_external_reads) { Reject(); return; }
@@ -115,8 +131,10 @@ namespace kpengine::render
             bool BindGeometry(const graphics::GeometryView &geometry) override
             {
                 for (const auto &vertex : geometry.vertices)
-                    if (!AllowsGroup(vertex.buffer, RenderGraphAccess::Read)) return Reject();
-                if (!AllowsGroup(geometry.indices.buffer, RenderGraphAccess::Read)) return Reject();
+                    if (!AllowsGroup(vertex.buffer, RenderGraphAccess::Read, RenderGraphUsage::VertexInput,
+                                      RenderGraphStage::VertexInput)) return Reject();
+                if (!AllowsGroup(geometry.indices.buffer, RenderGraphAccess::Read, RenderGraphUsage::IndexInput,
+                                  RenderGraphStage::VertexInput)) return Reject();
                 return Accept(recorder_.BindGeometry(geometry));
             }
             bool BindResourceBindings(graphics::PipelineHandle pipeline,
@@ -126,7 +144,7 @@ namespace kpengine::render
                 if (!validated_bindings_.contains(handle))
                 {
                     const auto *description = recorder_.GetResourceBindings(handle);
-                    if (!description || !Validate(description->bindings)) return Reject();
+                    if (!description || !Validate(description->bindings) || !ValidateStorageStages(pipeline, *description)) return Reject();
                     validated_bindings_.insert(handle);
                 }
                 return Accept(recorder_.BindResourceBindings(pipeline, handle, offsets));
@@ -190,6 +208,36 @@ namespace kpengine::render
             bool HasRecordingFailure() const noexcept override { return failed_; }
 
         private:
+            bool ValidateStorageStages(graphics::PipelineHandle pipeline, const graphics::ResourceBindingSetDesc &set) const
+            {
+                const auto *layouts = recorder_.GetPipelineBindings(pipeline);
+                if (!layouts) return true;
+                if (set.set >= layouts->size()) return false;
+                for (const auto &value : set.bindings)
+                {
+                    const auto *storage = std::get_if<graphics::StorageBufferBinding>(&value);
+                    if (!storage) continue;
+                    const auto &layout = (*layouts)[set.set];
+                    const auto found = std::find_if(layout.begin(), layout.end(), [&](const auto &item) { return item.binding == storage->binding; });
+                    if (found == layout.end()) return false;
+                    const auto allows = [&](RenderGraphStage stage) {
+                        return (storage->access == graphics::StorageBindingAccess::WriteOnly ||
+                            AllowsGroup(storage->buffer, RenderGraphAccess::Read, RenderGraphUsage::StorageRead, stage)) &&
+                            (storage->access == graphics::StorageBindingAccess::ReadOnly ||
+                            AllowsGroup(storage->buffer, RenderGraphAccess::Write, RenderGraphUsage::StorageWrite, stage));
+                    };
+                    switch (found->stage_flag)
+                    {
+                    case ShaderStage::SHADER_STAGE_COMPUTE: if (!allows(RenderGraphStage::ComputeShader)) return false; break;
+                    case ShaderStage::SHADER_STAGE_VERTEX: if (!allows(RenderGraphStage::VertexShader)) return false; break;
+                    case ShaderStage::SHADER_STAGE_FRAGMENT: if (!allows(RenderGraphStage::FragmentShader)) return false; break;
+                    case ShaderStage::SHADER_STAGE_VERTEX_FRAGMENT:
+                        if (!allows(RenderGraphStage::VertexShader) || !allows(RenderGraphStage::FragmentShader)) return false; break;
+                    default: return false;
+                    }
+                }
+                return true;
+            }
             bool Reject() { failed_ = true; return false; }
             bool Accept(bool result) { failed_ = failed_ || !result; return result; }
 
@@ -202,7 +250,8 @@ namespace kpengine::render
 
             template <typename Handle>
             bool AllowsGroup(Handle handle, RenderGraphAccess access,
-                             RenderGraphUsage usage = RenderGraphUsage::Undefined) const
+                             RenderGraphUsage usage = RenderGraphUsage::Undefined,
+                             RenderGraphStage stage = RenderGraphStage::None) const
             {
                 bool graph_owned = false;
                 for (const auto &resource : bindings_.Resources())
@@ -212,11 +261,13 @@ namespace kpengine::render
                     graph_owned = true;
                     if (std::any_of(pass_.uses.begin(), pass_.uses.end(), [&](const auto &use) {
                         return use.handle == resource.logical && use.access == access &&
-                            (usage == RenderGraphUsage::Undefined || use.usage == usage);
+                            (usage == RenderGraphUsage::Undefined || use.usage == usage) &&
+                            (stage == RenderGraphStage::None || use.stage == stage);
                     })) return true;
                 }
                 return !graph_owned && pass_.retained_external_reads && access == RenderGraphAccess::Read &&
-                    (usage == RenderGraphUsage::Undefined || usage == RenderGraphUsage::StorageRead);
+                    (usage == RenderGraphUsage::Undefined || usage == RenderGraphUsage::StorageRead ||
+                     usage == RenderGraphUsage::VertexInput || usage == RenderGraphUsage::IndexInput);
             }
             bool AllowsStructure(graphics::AccelerationStructureHandle handle, RenderGraphAccess access) const
             {
@@ -235,7 +286,11 @@ namespace kpengine::render
                                    std::is_same_v<Binding, graphics::RayTracingAccelerationStructureBinding>)
                     return AllowsStructure(binding.acceleration_structure, RenderGraphAccess::Read);
                 else if constexpr (std::is_same_v<Binding, graphics::StorageBufferBinding>)
-                    return AllowsGroup(binding.buffer, RenderGraphAccess::Read, RenderGraphUsage::StorageRead);
+                    return (binding.access == graphics::StorageBindingAccess::WriteOnly ||
+                            AllowsGroup(binding.buffer, RenderGraphAccess::Read, RenderGraphUsage::StorageRead)) &&
+                           (binding.access == graphics::StorageBindingAccess::ReadOnly ||
+                            AllowsGroup(binding.buffer, RenderGraphAccess::Write, RenderGraphUsage::StorageWrite,
+                                        RenderGraphStage::ComputeShader));
                 else if constexpr (std::is_same_v<Binding, graphics::RayTracingStorageBufferBinding>)
                     return (binding.access == graphics::StorageBindingAccess::WriteOnly ||
                             AllowsGroup(binding.buffer, RenderGraphAccess::Read, RenderGraphUsage::StorageRead)) &&

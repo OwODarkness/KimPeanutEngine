@@ -23,7 +23,8 @@ namespace kpengine::graphics
 
         bool IsValidUpdateMode(const BufferUpdateMode mode) noexcept
         {
-            return mode == BufferUpdateMode::Immutable || mode == BufferUpdateMode::PerFrame;
+            return mode == BufferUpdateMode::Immutable || mode == BufferUpdateMode::PerFrame ||
+                   mode == BufferUpdateMode::GpuOnly;
         }
 
         bool IsValidIndexType(const IndexElementType type) noexcept
@@ -51,7 +52,7 @@ namespace kpengine::graphics
             SetError(error, "buffer update mode is invalid");
             return false;
         }
-        if (desc.capacity_bytes == 0)
+        if ((static_cast<uint32_t>(desc.usages) & ~31u) != 0 || desc.capacity_bytes == 0)
         {
             SetError(error, "buffer capacity must be non-zero");
             return false;
@@ -61,7 +62,7 @@ namespace kpengine::graphics
             SetError(error, "initial data exceeds buffer capacity");
             return false;
         }
-        if (desc.update_mode == BufferUpdateMode::PerFrame &&
+        if (desc.update_mode != BufferUpdateMode::Immutable &&
             !initial_data.empty())
         {
             SetError(error, "per-frame buffers cannot have initial data");
@@ -120,7 +121,7 @@ namespace kpengine::graphics
                 return false;
             }
             const std::optional<BufferDesc> desc = lookup(view.buffer);
-            if (!desc.has_value() || desc->role != BufferRole::Vertex ||
+            if (!desc.has_value() || !SupportsBufferUsage(*desc, BufferUsage::Vertex) ||
                 view.offset > desc->capacity_bytes)
             {
                 SetError(error, "vertex stream handle, role, or offset is invalid");
@@ -136,7 +137,7 @@ namespace kpengine::graphics
 
         const std::optional<BufferDesc> index_desc = lookup(geometry.indices.buffer);
         const std::size_t element_size = IndexElementSize(geometry.indices.type);
-        if (!index_desc.has_value() || index_desc->role != BufferRole::Index ||
+        if (!index_desc.has_value() || !SupportsBufferUsage(*index_desc, BufferUsage::Index) ||
             geometry.indices.offset > index_desc->capacity_bytes ||
             geometry.indices.offset % element_size != 0)
         {
@@ -144,5 +145,16 @@ namespace kpengine::graphics
             return false;
         }
         return true;
+    }
+
+    bool ValidateIndirectRange(const BufferDesc &desc, size_t offset, uint32_t count,
+                               uint32_t stride, uint32_t argument_bytes) noexcept
+    {
+        if (!SupportsBufferUsage(desc, BufferUsage::Indirect) || offset % 4 != 0 ||
+            argument_bytes == 0 || stride < argument_bytes || stride % 4 != 0 ||
+            offset > desc.capacity_bytes) return false;
+        if (count == 0) return true;
+        const uint64_t bytes = uint64_t(count - 1) * stride + argument_bytes;
+        return bytes <= desc.capacity_bytes - offset;
     }
 }

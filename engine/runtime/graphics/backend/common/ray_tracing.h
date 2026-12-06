@@ -169,13 +169,6 @@ namespace kpengine::graphics
         AccelerationStructureHandle acceleration_structure;
     };
 
-    enum class StorageBindingAccess : uint8_t
-    {
-        ReadOnly,
-        WriteOnly,
-        ReadWrite,
-    };
-
     struct RayTracingStorageTextureBinding
     {
         uint32_t set = 0;

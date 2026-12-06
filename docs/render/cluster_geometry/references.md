@@ -85,3 +85,14 @@ seams remain protected; source raster-degenerate triangles remain in full-detail
 coverage. Its dependency fingerprint includes `kp-strict-adapter-v3`. A
 Resource-owned spatial binary forest replaces the demo's public node types.
 The tool carries the upstream MIT notice under its `licenses/` directory.
+
+## CG2 compute/indirect adaptation
+
+The pinned NVIDIA raster renderer was inspected again for its setup -> indirect
+dispatch -> finalization -> raster barriers. KimPeanutEngine uses those phases
+through existing neutral graph declarations and checked recording, with storage
+and indirect usage declared at allocation. The Vulkan implementation stays on
+the graphics queue, enables queried indirect features, and uses conventional
+indexed arguments rather than mesh-task commands or device-address records.
+The [CG2 journal](../../../.spec/journal/2026-12-06-render-cg2.md) records its
+native bounded fixture; it is not evidence of GPU valid-cut selection.

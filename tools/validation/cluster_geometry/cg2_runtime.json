@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "stage": "CG2",
+  "date": "2026-12-06",
+  "source_commit": "4af7eb1",
+  "working_tree": "CG2 edits plus preserved unrelated Live2D/archive edits",
+  "build_configuration": "Debug",
+  "fixture": "level/threedscans_animals.level",
+  "pipeline": "pipeline/raster.renderpipeline",
+  "performance_claim": false,
+  "vulkan": {
+    "launch": {
+      "connected": false,
+      "host": "127.0.0.1",
+      "port": 37373,
+      "process_id": 16188,
+      "owns_process": true,
+      "process_running": true,
+      "ready": false,
+      "ready_frame": null,
+      "startup_state": "starting",
+      "catalog_identity": {
+        "compatibility": "mismatch",
+        "runtime": {
+          "build_configuration": "Debug",
+          "definition_hash": "2a9f422be9d92d23e942bffedff606b95838438012aa3d728f00484d22cfaf57",
+          "schema_version": 2,
+          "status": "success"
+        },
+        "catalog_definition_hash": "bf4269d5ed60fbdaadc4b05f68a68d2d35601320fc08fde9891b031c4113f04a"
+      },
+      "mode": "scene3d",
+      "build_configuration": "Debug",
+      "executable": "D:\\C++Project\\KimPeanutEngine\\build\\Debug\\KimPeanutEngine.exe",
+      "stdout_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T044213.550538Z.stdout.log",
+      "stderr_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T044213.550538Z.stderr.log"
+    },
+    "context": {
+      "graphics_api": "vulkan",
+      "frame_number": 2966,
+      "triangles": 8267234,
+      "viewport_width": 1201,
+      "viewport_height": 685,
+      "path_trace_active": false,
+      "ray_query_shadows_active": true,
+      "render_graph_mode": "hybrid_ray_query",
+      "textures_tracked_residency_complete": true
+    },
+    "validation_layer": "VK_LAYER_KHRONOS_validation enabled by Debug",
+    "validation_errors_observed": 0,
+    "synchronization_validation": "not separately enabled",
+    "cases": [
+      {
+        "data": {
+          "attempt": 1,
+          "green_pixels": 2592,
+          "live_resources": 0,
+          "mode": "normal",
+          "other_pixels": 0,
+          "state": "passed",
+          "supported": true
+        },
+        "message": "GPU raster pixels match the expected indirect result",
+        "request_id": 3,
+        "status": "success"
+      },
+      {
+        "data": {
+          "attempt": 2,
+          "green_pixels": 0,
+          "live_resources": 0,
+          "mode": "empty",
+          "other_pixels": 0,
+          "state": "passed",
+          "supported": true
+        },
+        "message": "GPU raster pixels match the expected indirect result",
+        "request_id": 6,
+        "status": "success"
+      },
+      {
+        "data": {
+          "attempt": 3,
+          "green_pixels": 0,
+          "live_resources": 0,
+          "mode": "fail_binding",
+          "other_pixels": 0,
+          "state": "rejected",
+          "supported": true
+        },
+        "message": "Pass 'CG2.Traversal' rejected a command or undeclared binding",
+        "request_id": 8,
+        "status": "success"
+      },
+      {
+        "data": {
+          "attempt": 4,
+          "green_pixels": 0,
+          "live_resources": 0,
+          "mode": "fail_producer",
+          "other_pixels": 0,
+          "state": "rejected",
+          "supported": true
+        },
+        "message": "",
+        "request_id": 10,
+        "status": "success"
+      },
+      {
+        "data": {
+          "attempt": 5,
+          "green_pixels": 0,
+          "live_resources": 0,
+          "mode": "skip_producer",
+          "other_pixels": 0,
+          "state": "rejected",
+          "supported": true
+        },
+        "message": "",
+        "request_id": 12,
+        "status": "success"
+      },
+      {
+        "data": {
+          "attempt": 6,
+          "green_pixels": 0,
+          "live_resources": 0,
+          "mode": "invalid_range",
+          "other_pixels": 0,
+          "state": "rejected",
+          "supported": true
+        },
+        "message": "Pass 'CG2.Raster' rejected a command or undeclared binding",
+        "request_id": 14,
+        "status": "success"
+      },
+      {
+        "data": {
+          "attempt": 7,
+          "green_pixels": 2592,
+          "live_resources": 0,
+          "mode": "normal",
+          "other_pixels": 0,
+          "state": "passed",
+          "supported": true
+        },
+        "message": "GPU raster pixels match the expected indirect result",
+        "request_id": 16,
+        "status": "success"
+      }
+    ],
+    "capture": "save/screenshots/validation/cg2-animals-vulkan-20261206.png",
+    "window": {
+      "desktop": "Default",
+      "glfw_window": 3475552,
+      "foreground_verified": true
+    }
+  },
+  "opengl": {
+    "launch": {
+      "connected": false,
+      "host": "127.0.0.1",
+      "port": 37373,
+      "process_id": 7844,
+      "owns_process": true,
+      "process_running": true,
+      "ready": false,
+      "ready_frame": null,
+      "startup_state": "starting",
+      "catalog_identity": {
+        "compatibility": "mismatch",
+        "runtime": {
+          "build_configuration": "Debug",
+          "definition_hash": "2a9f422be9d92d23e942bffedff606b95838438012aa3d728f00484d22cfaf57",
+          "schema_version": 2,
+          "status": "success"
+        },
+        "catalog_definition_hash": "bf4269d5ed60fbdaadc4b05f68a68d2d35601320fc08fde9891b031c4113f04a"
+      },
+      "mode": "scene3d",
+      "build_configuration": "Debug",
+      "executable": "D:\\C++Project\\KimPeanutEngine\\build\\Debug\\KimPeanutEngine.exe",
+      "stdout_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T044424.932619Z.stdout.log",
+      "stderr_log": "D:\\C++Project\\KimPeanutEngine\\save\\logs\\mcp-engine-20261206T044424.932619Z.stderr.log"
+    },
+    "context": {
+      "graphics_api": "opengl",
+      "frame_number": 3631,
+      "triangles": 8267234,
+      "viewport_width": 1201,
+      "viewport_height": 685,
+      "path_trace_active": false,
+      "ray_query_shadows_active": false,
+      "render_graph_mode": "deferred",
+      "textures_tracked_residency_complete": true
+    },
+    "case": {
+      "data": {
+        "attempt": 1,
+        "green_pixels": 0,
+        "live_resources": 0,
+        "mode": "normal",
+        "other_pixels": 0,
+        "state": "unsupported",
+        "supported": false
+      },
+      "message": "Conventional geometry retained; compute/indirect contract unavailable",
+      "request_id": 3,
+      "status": "success"
+    },
+    "capture": "save/screenshots/validation/cg2-animals-opengl-20261206.png",
+    "window": {
+      "desktop": "Default",
+      "glfw_window": 7735144,
+      "foreground_verified": true
+    }
+  },
+  "cpu": {
+    "distinct_focused_tests_passed": 149,
+    "full_ctest": false,
+    "excluded": "RenderGraphCompatibilityTest.AllConditionVariantsRetainLegacyNativeAccessSemantics (existing exhaustive condition sweep; stopped and excluded from bounded selection)",
+    "logs": [
+      "save/cg2-ctest-results.txt",
+      "save/cg2-ctest-remaining-results.txt",
+      "save/cg2-ctest-binding-fix.txt",
+      "save/cg2-ctest-preparation-results.txt",
+      "save/cg2-ctest-final-review.txt"
+    ],
+    "corrections": "Graph binding case passed after version mapping fix; added catalog case passed after setting test shader format to GLSL."
+  },
+  "lifetime": "All seven Vulkan attempts finished with live_resources=0 after submission-serial/readback retirement. Four compute pipelines remain intentionally cached until scene teardown. This is owner/handle evidence, not allocator-wide stress proof.",
+  "limitations": [
+    "No cooked cluster rendering or valid GPU cut yet (CG3/CG4).",
+    "No performance acceptance.",
+    "Vulkan uses ray-query shadows; OpenGL does not, so scene captures are not a matched image-parity comparison.",
+    "MCP offline catalog hash is stale; live command execution succeeded without raw IPC."
+  ]
+}

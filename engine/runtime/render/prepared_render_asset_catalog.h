@@ -68,6 +68,11 @@ namespace kpengine::render
         AreaShadowResolveProgram,
         DeferredGiAreaShadowProgram,
         GeometryTrianglesProgram,
+        ComputeFixtureResetProgram,
+        ComputeFixtureSetupProgram,
+        ComputeFixtureTraverseProgram,
+        ComputeFixtureFinalizeProgram,
+        ComputeFixtureRasterProgram,
         Count,
     };
 

@@ -118,6 +118,8 @@ namespace kpengine::test
         // extent was changed somewhere.
         std::vector<graphics::Viewport> viewports;
         int draw_count = 0;
+        bool compute_supported = false;
+        int compute_dispatch_count = 0, indirect_dispatch_count = 0, indirect_draw_count = 0;
     };
 
     class FakeReadback final : public graphics::IRenderTargetReadback
@@ -180,6 +182,10 @@ namespace kpengine::test
             graphics::AccelerationStructureHandle handle,
             graphics::ResourceUsage usage) override;
         bool BindPipeline(graphics::PipelineHandle) override;
+        bool BindComputePipeline(graphics::PipelineHandle) override;
+        bool DispatchCompute(const graphics::DispatchArguments &) override;
+        bool DispatchComputeIndirect(graphics::BufferHandle, size_t) override;
+        bool DrawIndexedIndirect(graphics::BufferHandle, size_t, uint32_t, uint32_t) override;
         const graphics::ResourceBindingSetDesc *GetResourceBindings(graphics::DescriptorSetHandle handle) const override;
         const graphics::RayTracingResourceBindingSetDesc *GetRayTracingBindings(graphics::DescriptorSetHandle handle) const override;
         bool BindRayTracingResourceBindings(graphics::DescriptorSetHandle) override { return true; }
@@ -229,6 +235,11 @@ namespace kpengine::test
         {
             capabilities_.max_readonly_storage_buffer_bytes = 8 * 1024 * 1024;
             capabilities_.fragment_primitive_id = primitive_id;
+            capabilities_.compute = probe_->compute_supported;
+            capabilities_.indexed_multi_draw_indirect = probe_->compute_supported;
+            capabilities_.indirect_first_instance = probe_->compute_supported;
+            capabilities_.max_draw_indirect_count = probe_->compute_supported ? 2 : 0;
+            capabilities_.max_compute_group_count = {65535, 65535, 65535};
         }
 
         ~FakeBackend() override { probe_->events.push_back("backend_destruct"); }
@@ -629,6 +640,19 @@ namespace kpengine::test
     {
         return !backend_.Probe().fail_pipeline_binding;
     }
+
+    inline bool FakeCommandRecorder::BindComputePipeline(graphics::PipelineHandle)
+    { return backend_.Probe().compute_supported && !backend_.Probe().fail_pipeline_binding; }
+    inline bool FakeCommandRecorder::DispatchCompute(const graphics::DispatchArguments &groups)
+    {
+        if (!backend_.GetCapabilities().ValidDispatch(groups)) return false;
+        if (groups.x && groups.y && groups.z) ++backend_.Probe().compute_dispatch_count;
+        return true;
+    }
+    inline bool FakeCommandRecorder::DispatchComputeIndirect(graphics::BufferHandle, size_t)
+    { if (!backend_.Probe().compute_supported) return false; ++backend_.Probe().indirect_dispatch_count; return true; }
+    inline bool FakeCommandRecorder::DrawIndexedIndirect(graphics::BufferHandle, size_t, uint32_t count, uint32_t)
+    { if (!backend_.Probe().compute_supported) return false; if (count) ++backend_.Probe().indirect_draw_count; return true; }
 
     inline bool FakeCommandRecorder::BindResourceBindings(
         graphics::PipelineHandle, graphics::DescriptorSetHandle set,

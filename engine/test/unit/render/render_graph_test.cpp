@@ -444,6 +444,46 @@ TEST(RenderGraphTest, ReadModifyWriteKeepsThePreviousBufferProducerLive)
         result.graph->Transitions()[0].handle));
 }
 
+TEST(RenderGraphTest, ComputeIndirectVersionsRetainEveryProducerAndConsumerStage)
+{
+    using namespace kpengine::render;
+    RenderGraphBuilder builder;
+    const auto arguments = builder.CreateBuffer("Arguments");
+    const auto data = builder.CreateBuffer("Data");
+    auto reset = builder.AddPass({"Reset"});
+    reset.Write(arguments, RenderGraphUsage::StorageWrite, {}, RenderGraphStage::ComputeShader)
+         .Write(data, RenderGraphUsage::StorageWrite, {}, RenderGraphStage::ComputeShader);
+    builder.AddPass({"Setup"}).Write(arguments, RenderGraphUsage::StorageWrite, {}, RenderGraphStage::ComputeShader);
+    builder.AddPass({"Traversal"}).Read(arguments, RenderGraphUsage::IndirectArguments, RenderGraphStage::DrawIndirect)
+        .Read(data, RenderGraphUsage::StorageRead, RenderGraphStage::ComputeShader)
+        .Write(data, RenderGraphUsage::StorageWrite, {}, RenderGraphStage::ComputeShader);
+    builder.AddPass({"Finalize"}).Read(data, RenderGraphUsage::StorageRead, RenderGraphStage::ComputeShader)
+        .Write(arguments, RenderGraphUsage::StorageWrite, {}, RenderGraphStage::ComputeShader);
+    builder.AddPass({"Raster", RenderGraphPassCondition::Always, true, true})
+        .Read(arguments, RenderGraphUsage::IndirectArguments, RenderGraphStage::DrawIndirect)
+        .Read(data, RenderGraphUsage::StorageRead, RenderGraphStage::VertexShader);
+    const auto result = builder.Compile();
+    ASSERT_TRUE(result.Succeeded());
+    ASSERT_EQ(result.graph->Passes().size(), 5);
+    EXPECT_EQ(result.graph->Passes()[0].name, "Reset");
+    EXPECT_EQ(result.graph->Passes()[4].name, "Raster");
+    EXPECT_EQ(result.graph->Transitions().back().stage, RenderGraphStage::VertexShader);
+    EXPECT_EQ(result.graph->Transitions()[3].usage, RenderGraphUsage::IndirectArguments);
+}
+
+TEST(RenderGraphTest, RejectsIndirectTexturesAndIncompatibleInputStages)
+{
+    using namespace kpengine::render;
+    for (bool texture : {false, true})
+    {
+        RenderGraphBuilder builder;
+        auto pass = builder.AddPass({"Invalid", RenderGraphPassCondition::Always, true, true});
+        if (texture) pass.Read(builder.ImportTexture("Texture"), RenderGraphUsage::IndirectArguments, {}, RenderGraphStage::DrawIndirect);
+        else pass.Read(builder.ImportBuffer("Buffer"), RenderGraphUsage::IndexInput, RenderGraphStage::ComputeShader);
+        EXPECT_FALSE(builder.Compile().Succeeded());
+    }
+}
+
 TEST(RenderGraphTest, RejectsDuplicateEnabledPassKeysButAllowsDisabledReuse)
 {
     RenderGraphBuilder builder;

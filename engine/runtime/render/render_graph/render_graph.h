@@ -110,6 +110,9 @@ namespace kpengine::render
         StorageRead,
         StorageWrite,
         Present,
+        IndirectArguments,
+        VertexInput,
+        IndexInput,
     };
 
     // Portable shader-stage intent. The backend maps it to native stages.
@@ -120,6 +123,9 @@ namespace kpengine::render
         ComputeShader,
         RayTracingShader,
         Transfer,
+        VertexShader,
+        DrawIndirect,
+        VertexInput,
     };
 
     // What an attachment use does to its contents. Load and Clear are the

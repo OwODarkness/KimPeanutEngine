@@ -15,6 +15,13 @@ namespace kpengine::data
 }
 namespace kpengine::graphics
 {
+    struct ComputePipelineDesc
+    {
+        // Prepared fixed-size workgroups, scalar storage descriptors in set zero.
+        // Uniforms, images, push constants and shared variables are not admitted yet.
+        const data::ShaderData *shader = nullptr;
+        std::vector<std::vector<DescriptorBindingDesc>> descriptor_binding_descs;
+    };
 
     // Cross Graphics API Pipeline DESC, used for pipeline create
     struct PipelineDesc

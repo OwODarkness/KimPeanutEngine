@@ -1,6 +1,6 @@
 # CG2 — Compute, Indirect Submission, and Graph Hazards
 
-- Status: proposed. Dependencies: [CG0](CG0.md).
+- Status: complete, 2026-12-06; bounded Vulkan/OpenGL evidence linked below. Dependencies: [CG0](CG0.md).
 - Owners: Graphics/RHI command/device lifetime; Render graph scheduling/access.
 - Consumer: [CG4](CG4.md); status: [roadmap](../TODO.md).
 
@@ -45,18 +45,57 @@ compute pipeline or safe indirect-buffer API today.
 
 ## TODO and acceptance
 
-- [ ] Map concrete changes to existing owners and run placement evidence.
-- [ ] Implement compute pipelines, binding access/visibility, and capabilities.
-- [ ] Implement composable buffer usages and checked indirect ABI.
-- [ ] Implement dispatch/indirect dispatch/indexed multi-draw on Vulkan.
-- [ ] Extend graph declarations, compiler, resource bindings, and checked recorder.
-- [ ] Update fake backends and targeted Graphics/graph/command-consumer contracts.
-- [ ] Run Debug Vulkan MCP producer/consumer raster fixture with zero validation
+- [x] Map concrete changes to existing owners and run placement evidence.
+- [x] Implement compute pipelines, binding access/visibility, and capabilities.
+- [x] Implement composable buffer usages and checked indirect ABI.
+- [x] Implement dispatch/indirect dispatch/indexed multi-draw on Vulkan.
+- [x] Extend graph declarations, compiler, resource bindings, and checked recorder.
+- [x] Update fake backends and targeted Graphics/graph/command-consumer contracts.
+- [x] Run Debug Vulkan MCP producer/consumer raster fixture with zero validation
   errors; capture failure/recovery and no-resource-leak evidence.
-- [ ] Verify OpenGL conventional rendering and explicit unsupported operations.
+- [x] Verify OpenGL conventional rendering and explicit unsupported operations.
 
 Validation: common RHI/public-header changes require the affected dependency and
 direct-consumer build/test closure, not automatic full CTest. Start with
 `GraphicsContractTest`, `RenderGraphTest`, `RenderSystemTest`, and `GraphicsSmoke`;
 select actual affected cases after CTest preview. Build the engine for MCP
 runtime evidence. No performance claim is based on the tiny fixture.
+
+## Implemented contract
+
+`ComputePipelineDesc` uses the existing Graphics pipeline handle/manager and
+RenderResourceResolver cache. Creation reflects prepared SPIR-V once: fixed
+local sizes, effective invocation limits, scalar storage buffers in set zero,
+and exact descriptor access/visibility. This initial contract rejects images,
+uniforms, push constants, specialization local sizes and shared variables.
+`max_compute_shared_bytes` is consequently zero. No backend types enter Render.
+
+`BufferDesc.usages` explicitly replaces its legacy role when nonzero; old
+role-only callers retain their vertex/index/read-only-storage behavior.
+GPU-only allocations have one native buffer per frame slot. Writable storage
+and indirect usages are declared at allocation. Sets referencing frame-slot
+buffers are frame-local; persistent sets cannot capture one slot accidentally.
+
+Indexed arguments are 20 bytes: index count, instance count, first index,
+signed vertex offset, first instance. Dispatch arguments are three uint32 words.
+Offsets and strides are four-byte aligned; the final argument must fit the
+allocation. A zero count emits no draw after validating state and range. Vulkan
+splits CPU-known capacities at maxDrawIndirectCount; tails contain zero commands.
+GPU producers bound dispatch counts and indexed fields. Normal submission never
+reads GPU arguments back.
+
+Graph buffers carry compute storage, indirect-fetch, vertex/index-input and
+vertex-shader storage intents. Checked descriptors validate access and stage
+provenance; required producer rejection prevents dependent commands. Vulkan
+barriers stay on the graphics queue, with ignored queue-family indices,
+all-command memory dependencies and precise destination stage/access masks.
+Pipeline/buffer callers retire submitted users before destruction; the fixture
+waits for the submission serial and readback before releasing resources.
+
+The opt-in `render.geometry.compute_fixture` command owns a 96x96 graph with
+reset/setup/traversal/finalization/raster passes. It checks one green indexed
+triangle, three zero commands, vertex offset -1 and first instance 7 through GPU
+pixel readback. Empty and rejected-pass modes exercise recovery. OpenGL returns
+explicit unsupported results and continues conventional scene rendering.
+See the [execution journal](../../../../.spec/journal/2026-12-06-render-cg2.md)
+for observed evidence and outstanding gates.

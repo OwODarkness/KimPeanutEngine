@@ -37,6 +37,7 @@ light/light_world.cpp
 light/light_gpu_data.cpp
 light/clustered_lighting.cpp
 render_resource_resolver.cpp
+cluster_geometry/compute_indirect_fixture.cpp
 material/material_system.cpp
 material/material_asset_resolver.cpp
 render_world/render_world.cpp

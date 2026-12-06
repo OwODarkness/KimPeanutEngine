@@ -30,7 +30,8 @@ namespace kpengine::graphics
         SamplerHandle sampler;
     };
 
-    // Read-only shader storage; writable storage retains its separate RT contract.
+    enum class StorageBindingAccess : uint8_t { ReadOnly, WriteOnly, ReadWrite };
+
     struct StorageBufferBinding
     {
         uint32_t set = 0;
@@ -38,13 +39,18 @@ namespace kpengine::graphics
         BufferHandle buffer;
         size_t offset = 0;
         size_t range = 0;
+        StorageBindingAccess access = StorageBindingAccess::ReadOnly;
     };
 
     inline bool ValidateStorageBufferBinding(const StorageBufferBinding &binding,
                                             const BufferDesc &desc, size_t alignment,
                                             size_t max_range) noexcept
     {
-        return binding.buffer.IsValid() && desc.role == BufferRole::Storage &&
+        return binding.buffer.IsValid() &&
+               (binding.access == StorageBindingAccess::ReadOnly ||
+                binding.access == StorageBindingAccess::WriteOnly || binding.access == StorageBindingAccess::ReadWrite) &&
+               (binding.access == StorageBindingAccess::WriteOnly || SupportsBufferUsage(desc, BufferUsage::StorageRead)) &&
+               (binding.access == StorageBindingAccess::ReadOnly || SupportsBufferUsage(desc, BufferUsage::StorageWrite)) &&
                alignment != 0 && binding.offset % alignment == 0 &&
                binding.range != 0 && binding.range <= max_range &&
                binding.offset <= desc.capacity_bytes &&

@@ -26,6 +26,7 @@ namespace kpengine::graphics
     void VulkanCommandRecorder::ResetStateCache() noexcept
     {
         recorded_pipeline_ = {};
+        recorded_compute_pipeline_ = {};
         recorded_mesh_ = {};
         validated_pipeline_ = {};
         validated_target_ = {};
@@ -164,7 +165,8 @@ namespace kpengine::graphics
     bool VulkanCommandRecorder::RequireBufferUsage(
         BufferHandle buffer, ResourceUsage usage, ResourcePipelineStage stage)
     {
-        if (command_buffer_ == VK_NULL_HANDLE || !buffer_manager_ || !buffer.IsValid())
+        if (command_buffer_ == VK_NULL_HANDLE || !buffer_manager_ || !buffer.IsValid() ||
+            active_target_.IsValid() || presentation_active_)
         {
             return false;
         }
@@ -190,6 +192,19 @@ namespace kpengine::graphics
             return false;
         }
         const auto previous = buffer_usage_cache_.find(buffer);
+        if (get_geometry_buffer_desc_)
+        {
+            const auto desc = get_geometry_buffer_desc_(buffer);
+            if (desc)
+            {
+                const auto required = usage == ResourceUsage::StorageWrite ? BufferUsage::StorageWrite
+                    : usage == ResourceUsage::StorageRead ? BufferUsage::StorageRead
+                    : usage == ResourceUsage::IndirectArguments ? BufferUsage::Indirect
+                    : usage == ResourceUsage::VertexInput ? BufferUsage::Vertex
+                    : usage == ResourceUsage::IndexInput ? BufferUsage::Index : BufferUsage::None;
+                if (!SupportsBufferUsage(*desc, required)) return false;
+            }
+        }
         const bool writes = usage == ResourceUsage::StorageWrite ||
                             usage == ResourceUsage::TransferDestination ||
                             usage == ResourceUsage::AccelerationStructureBuildOutput;
@@ -204,6 +219,18 @@ namespace kpengine::graphics
             ? VK_ACCESS_2_MEMORY_WRITE_BIT : VK_ACCESS_2_MEMORY_READ_BIT;
         switch (usage)
         {
+        case ResourceUsage::IndirectArguments:
+            destination_stage = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+            destination_access = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
+            break;
+        case ResourceUsage::VertexInput:
+            destination_stage = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
+            destination_access = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
+            break;
+        case ResourceUsage::IndexInput:
+            destination_stage = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
+            destination_access = VK_ACCESS_2_INDEX_READ_BIT;
+            break;
         case ResourceUsage::Sampled:
             destination_stage = VulkanResourceStage(stage);
             destination_access = VK_ACCESS_2_SHADER_READ_BIT;
@@ -246,6 +273,8 @@ namespace kpengine::graphics
         barrier.dstStageMask = destination_stage;
         barrier.dstAccessMask = destination_access;
         barrier.buffer = resource->buffer;
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barrier.offset = 0;
         barrier.size = VK_WHOLE_SIZE;
 
@@ -358,7 +387,7 @@ namespace kpengine::graphics
             return false;
         }
         const VulkanPipelineResource *resource = pipeline_manager_->GetPipelineResource(pipeline);
-        if (!resource)
+        if (!resource || resource->compute)
         {
             draws_suppressed_ = true;
             ResetStateCache();
@@ -601,16 +630,19 @@ namespace kpengine::graphics
             return false;
         }
         VulkanPipelineResource *pipeline_resource = pipeline_manager_->GetPipelineResource(pipeline);
+        if (pipeline_resource && pipeline_resource->compute && !dynamic_offsets.empty()) return RejectCommand();
         const VkDescriptorSet descriptor_set = descriptor_set_manager_->GetDescriptorSet(bindings);
-        if (pipeline_resource && descriptor_set != VK_NULL_HANDLE)
+        if (pipeline_resource && descriptor_set != VK_NULL_HANDLE &&
+            descriptor_set_manager_->MatchesPipeline(bindings, pipeline) &&
+            (pipeline_resource->compute ? recorded_compute_pipeline_ == pipeline : recorded_pipeline_ == pipeline))
         {
             if (recorded_bindings_pipeline_ == pipeline && recorded_bindings_ == bindings &&
                 recorded_dynamic_offsets_ == dynamic_offsets)
             {
                 return true;
             }
-            vkCmdBindDescriptorSets(command_buffer_, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                    pipeline_resource->layout, 0, 1, &descriptor_set,
+            vkCmdBindDescriptorSets(command_buffer_, pipeline_resource->compute ? VK_PIPELINE_BIND_POINT_COMPUTE : VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                    pipeline_resource->layout, descriptor_set_manager_->GetDescription(bindings)->set, 1, &descriptor_set,
                                     static_cast<uint32_t>(dynamic_offsets.size()),
                                     dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
             recorded_bindings_pipeline_ = pipeline;
@@ -623,6 +655,12 @@ namespace kpengine::graphics
         return false;
     }
 
+    const std::vector<std::vector<DescriptorBindingDesc>> *VulkanCommandRecorder::GetPipelineBindings(PipelineHandle handle) const
+    {
+        const auto *pipeline = pipeline_manager_ ? pipeline_manager_->GetPipelineResource(handle) : nullptr;
+        return pipeline ? &pipeline->binding_descriptions : nullptr;
+    }
+
     void VulkanCommandRecorder::SetViewport(const Viewport &viewport)
     {
         if (command_buffer_ == VK_NULL_HANDLE) return;
@@ -630,6 +668,84 @@ namespace kpengine::graphics
                                 viewport.width, -viewport.height,
                                 viewport.min_depth, viewport.max_depth};
         vkCmdSetViewport(command_buffer_, 0, 1, &native);
+    }
+
+    bool VulkanCommandRecorder::BindComputePipeline(PipelineHandle pipeline)
+    {
+        if (!command_buffer_ || active_target_.IsValid() || presentation_active_ || !capabilities_.compute)
+            return RejectCommand();
+        const auto *resource = pipeline_manager_->GetPipelineResource(pipeline);
+        if (!resource || !resource->compute) return RejectCommand();
+        ++profile_counters_.pipeline_bind_requests;
+        if (recorded_compute_pipeline_ != pipeline)
+        {
+            vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE, resource->pipeline);
+            recorded_compute_pipeline_ = pipeline;
+            recorded_bindings_pipeline_ = {};
+            ++profile_counters_.pipeline_bind_emitted;
+        }
+        draws_suppressed_ = false;
+        return true;
+    }
+
+    bool VulkanCommandRecorder::ComputeReady() const
+    {
+        if (!command_buffer_ || active_target_.IsValid() || presentation_active_ || draws_suppressed_ ||
+            !recorded_compute_pipeline_.IsValid()) return false;
+        const auto *pipeline = pipeline_manager_->GetPipelineResource(recorded_compute_pipeline_);
+        return pipeline && pipeline->compute && (pipeline->binding_descriptions.empty() ||
+            pipeline->binding_descriptions[0].empty() ||
+            (recorded_bindings_pipeline_ == recorded_compute_pipeline_ &&
+             descriptor_set_manager_->MatchesPipeline(recorded_bindings_, recorded_compute_pipeline_)));
+    }
+
+    bool VulkanCommandRecorder::DispatchCompute(const DispatchArguments &groups)
+    {
+        if (!ComputeReady() || !capabilities_.ValidDispatch(groups)) return RejectCommand();
+        if (groups.x && groups.y && groups.z) vkCmdDispatch(command_buffer_, groups.x, groups.y, groups.z);
+        return true;
+    }
+
+    bool VulkanCommandRecorder::DispatchComputeIndirect(BufferHandle buffer, size_t offset)
+    {
+        if (!ComputeReady() || !capabilities_.SupportsComputeIndirect() || !get_geometry_buffer_desc_)
+            return RejectCommand();
+        const auto desc = get_geometry_buffer_desc_(buffer);
+        if (!desc || !ValidateIndirectRange(*desc, offset, 1, sizeof(DispatchArguments), sizeof(DispatchArguments)))
+            return RejectCommand();
+        const auto native = get_geometry_buffer_handle_(buffer);
+        const auto *resource = buffer_manager_->GetBufferResource(native);
+        if (!resource) return RejectCommand();
+        vkCmdDispatchIndirect(command_buffer_, resource->buffer, offset);
+        return true;
+    }
+
+    bool VulkanCommandRecorder::DrawIndexedIndirect(BufferHandle buffer, size_t offset, uint32_t count, uint32_t stride)
+    {
+        if (!command_buffer_ || draws_suppressed_ || !recorded_pipeline_.IsValid() ||
+            (!active_target_.IsValid() && !presentation_active_) ||
+            (!recorded_geometry_ && !recorded_mesh_.IsValid()) ||
+            !capabilities_.SupportsComputeIndirect() || !get_geometry_buffer_desc_) return RejectCommand();
+        const auto *pipeline = pipeline_manager_->GetPipelineResource(recorded_pipeline_);
+        if (!pipeline || pipeline->compute || (!pipeline->binding_descriptions.empty() &&
+            !pipeline->binding_descriptions[0].empty() && (recorded_bindings_pipeline_ != recorded_pipeline_ ||
+                !descriptor_set_manager_->MatchesPipeline(recorded_bindings_, recorded_pipeline_)))) return RejectCommand();
+        const auto desc = get_geometry_buffer_desc_(buffer);
+        if (!desc || !ValidateIndirectRange(*desc, offset, count, stride, sizeof(IndexedIndirectArguments)))
+            return RejectCommand();
+        if (!count) return true;
+        const auto native = get_geometry_buffer_handle_(buffer);
+        const auto *resource = buffer_manager_->GetBufferResource(native);
+        if (!resource) return RejectCommand();
+        while (count)
+        {
+            const uint32_t batch = std::min(count, capabilities_.max_draw_indirect_count);
+            vkCmdDrawIndexedIndirect(command_buffer_, resource->buffer, offset, batch, stride);
+            ++profile_counters_.draw_calls_emitted;
+            offset += uint64_t(batch) * stride;
+            count -= batch;
+        }
+        return true;
     }
 
     void VulkanCommandRecorder::SetScissor(const Scissor &scissor)

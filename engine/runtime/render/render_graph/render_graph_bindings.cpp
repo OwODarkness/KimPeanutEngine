@@ -24,6 +24,9 @@ namespace kpengine::render
                 return graphics::ResourceUsage::AccelerationStructureRead;
             case RenderGraphUsage::StorageRead: return graphics::ResourceUsage::StorageRead;
             case RenderGraphUsage::StorageWrite: return graphics::ResourceUsage::StorageWrite;
+            case RenderGraphUsage::IndirectArguments: return graphics::ResourceUsage::IndirectArguments;
+            case RenderGraphUsage::VertexInput: return graphics::ResourceUsage::VertexInput;
+            case RenderGraphUsage::IndexInput: return graphics::ResourceUsage::IndexInput;
             case RenderGraphUsage::Present: return graphics::ResourceUsage::Present;
             case RenderGraphUsage::Undefined: break;
             }
@@ -47,6 +50,9 @@ namespace kpengine::render
             case RenderGraphStage::ComputeShader: return graphics::ResourcePipelineStage::ComputeShader;
             case RenderGraphStage::RayTracingShader: return graphics::ResourcePipelineStage::RayTracingShader;
             case RenderGraphStage::Transfer: return graphics::ResourcePipelineStage::Transfer;
+            case RenderGraphStage::VertexShader: return graphics::ResourcePipelineStage::VertexShader;
+            case RenderGraphStage::DrawIndirect: return graphics::ResourcePipelineStage::DrawIndirect;
+            case RenderGraphStage::VertexInput: return graphics::ResourcePipelineStage::VertexInput;
             }
             return graphics::ResourcePipelineStage::Automatic;
         }

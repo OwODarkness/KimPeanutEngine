@@ -1,0 +1,11 @@
+#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) writeonly buffer Draws { uint draws[]; };
+layout(set = 0, binding = 1, std430) writeonly buffer Dispatch { uint groups[]; };
+layout(set = 0, binding = 2, std430) writeonly buffer Scratch { uint scratch[]; };
+void main()
+{
+    for (uint i = 0; i < 20; ++i) draws[i] = 0;
+    groups[0] = 0; groups[1] = 0; groups[2] = 0;
+    scratch[0] = 0;
+}

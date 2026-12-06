@@ -1,8 +1,9 @@
 # Lightweight Cluster Geometry Overview
 
-**Status: CG0/CG1 complete, 2026-12-06. Offline compatible hierarchy, checked CPU
-product/cache and early triangle controls are implemented. GPU cut selection
-and indirect geometry rendering remain pending.**
+**Status: CG0-CG2 complete, 2026-12-06. Offline hierarchy/product/cache, triangle
+controls and checked compute/indirect RHI are implemented. The bounded GPU
+producer/raster fixture passes on Vulkan; OpenGL keeps conventional rendering.
+Resident cluster rendering and GPU valid-cut selection remain CG3/CG4.**
 
 Build a compatible cluster hierarchy offline, select a valid cut on the GPU,
 and efficiently rasterize the selected visible clusters. This is a bounded

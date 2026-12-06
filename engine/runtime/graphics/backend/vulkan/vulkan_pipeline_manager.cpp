@@ -8,6 +8,56 @@
 
 namespace kpengine::graphics
 {
+    PipelineHandle VulkanPipelineManager::CreateComputePipelineResource(VkDevice device, const ComputePipelineDesc &desc)
+    {
+        const auto handle = handle_system_.Create();
+        if (handle.id == resources_.size()) resources_.emplace_back();
+        auto &resource = resources_[handle.id];
+        resource = {};
+        resource.compute = true;
+        resource.binding_descriptions = desc.descriptor_binding_descs;
+        VkShaderModule module = VK_NULL_HANDLE;
+        try
+        {
+            CreateShaderModule(device, desc.shader->byte_code.data(), desc.shader->byte_code.size(), module);
+            resource.descriptor_set_layouts.resize(desc.descriptor_binding_descs.size());
+            std::vector<VkDescriptorSetLayout> layouts;
+            for (size_t set = 0; set < desc.descriptor_binding_descs.size(); ++set)
+            {
+                auto &layout = resource.descriptor_set_layouts[set];
+                for (const auto &binding : desc.descriptor_binding_descs[set])
+                    layout.bindings.push_back({binding.binding, ConvertToVulkanDescriptorType(binding.descriptor_type),
+                        binding.descriptor_count, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
+                VkDescriptorSetLayoutCreateInfo info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+                info.bindingCount = static_cast<uint32_t>(layout.bindings.size());
+                info.pBindings = layout.bindings.data();
+                if (vkCreateDescriptorSetLayout(device, &info, nullptr, &layout.layout) != VK_SUCCESS)
+                    throw std::runtime_error("compute descriptor layout creation failed");
+                layouts.push_back(layout.layout);
+            }
+            VkPipelineLayoutCreateInfo layout{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+            layout.setLayoutCount = static_cast<uint32_t>(layouts.size());
+            layout.pSetLayouts = layouts.data();
+            if (vkCreatePipelineLayout(device, &layout, nullptr, &resource.layout) != VK_SUCCESS)
+                throw std::runtime_error("compute pipeline layout creation failed");
+            VkComputePipelineCreateInfo info{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+            info.layout = resource.layout;
+            info.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+            info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+            info.stage.module = module;
+            info.stage.pName = desc.shader->entry.c_str();
+            if (vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &resource.pipeline) != VK_SUCCESS)
+                throw std::runtime_error("compute pipeline creation failed");
+            vkDestroyShaderModule(device, module, nullptr);
+            return handle;
+        }
+        catch (...)
+        {
+            if (module) vkDestroyShaderModule(device, module, nullptr);
+            DestroyPipelineResource(device, handle);
+            return {};
+        }
+    }
 
     PipelineHandle VulkanPipelineManager::CreatePipelineResource(
         VkDevice logical_device, const PipelineDesc &pipeline_desc, VkDescriptorSetLayout bindless_layout)
@@ -20,6 +70,8 @@ namespace kpengine::graphics
         }
 
         VulkanPipelineResource &pipeline_resource = resources_[handle.id];
+        pipeline_resource = {};
+        pipeline_resource.binding_descriptions = pipeline_desc.descriptor_binding_descs;
         pipeline_resource.color_attachment_formats = pipeline_desc.color_attachment_formats;
         pipeline_resource.depth_attachment_format = pipeline_desc.depth_attachment_format;
         pipeline_resource.rasterization_samples =

@@ -5,6 +5,7 @@
 
 #include "base/type.h"
 #include "pipeline_types.h"
+#include "graphics_capabilities.h"
 
 namespace kpengine::graphics
 {
@@ -12,6 +13,9 @@ namespace kpengine::graphics
     // `error` is optional because creation failures are represented by an invalid handle.
     bool ValidatePipelineDesc(const PipelineDesc &desc, GraphicsAPIType api,
                               std::string *error = nullptr);
+    bool ValidateComputePipelineDesc(const ComputePipelineDesc &desc,
+                                     const GraphicsCapabilities &caps,
+                                     std::string *error = nullptr);
 }
 
 #endif

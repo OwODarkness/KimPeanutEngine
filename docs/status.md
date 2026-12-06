@@ -1,17 +1,21 @@
 # Project Status
 
-- **Lightweight cluster geometry (2026-12-06; CG0/CG1 complete)** — Animals
+- **Lightweight cluster geometry (2026-12-06; CG0-CG2 complete)** — Animals
   baseline/fixtures, frozen ABI and offline CPU cluster cooker are implemented.
   Strict index-only cooking protects seams, nonmanifold fans and raster-degenerate
   source triangles. The original 8,267,234-triangle scene yields 135,183 clusters
   across 16 levels in a checked 419.3 MiB product; transactional publication and
   verified cache reuse pass. Eleven focused CPU checks pass. Triangle shading,
   hover-V and `render.geometry.view` were added in CG0. GPU valid-cut selection
-  and indirect geometry rendering remain pending; the earlier Debug Editor
-  presentation recovery follow-up is still unverified by a native run.
+  and resident cluster rendering remain pending. CG2 adds checked compute/indirect
+  RHI and graph hazards: 149 distinct focused checks pass, Vulkan GPU-produced
+  draw/readback and rejection recovery pass, and OpenGL renders Animals with an
+  explicit unsupported fixture result. The earlier forced Debug Editor
+  presentation-recovery follow-up remains separate.
   -> [overview](render/cluster_geometry/overview.md),
   [roadmap](render/cluster_geometry/TODO.md),
-  [CG1 evidence](../.spec/journal/2026-12-06-render-cg1.md)
+  [CG1 evidence](../.spec/journal/2026-12-06-render-cg1.md),
+  [CG2 evidence](../.spec/journal/2026-12-06-render-cg2.md)
 
 - **Real-time GI (2026-12-05; GI0–GI5 opt-in implementations)** — Authored
   emissive G-buffer, shared diffuse-source lighting, confidence composition,

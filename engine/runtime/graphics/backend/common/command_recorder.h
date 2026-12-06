@@ -11,6 +11,7 @@
 #include "ray_tracing.h"
 #include "render_target.h"
 #include "resource_binding.h"
+#include "descriptor_types.h"
 
 namespace kpengine::graphics
 {
@@ -50,6 +51,9 @@ namespace kpengine::graphics
         StorageRead,
         StorageWrite,
         Present,
+        IndirectArguments,
+        VertexInput,
+        IndexInput,
     };
 
     enum class ResourcePipelineStage : uint8_t
@@ -59,6 +63,9 @@ namespace kpengine::graphics
         ComputeShader,
         RayTracingShader,
         Transfer,
+        VertexShader,
+        DrawIndirect,
+        VertexInput,
     };
 
     // Commands are valid only while the owning RenderBackend is between
@@ -115,6 +122,12 @@ namespace kpengine::graphics
             return false;
         }
         virtual bool BindPipeline(PipelineHandle pipeline) = 0;
+        virtual bool BindComputePipeline(PipelineHandle) { return false; }
+        virtual bool DispatchCompute(const DispatchArguments &) { return false; }
+        // The producer must clamp GPU-written group counts to effective device limits.
+        virtual bool DispatchComputeIndirect(BufferHandle, size_t) { return false; }
+        virtual bool DrawIndexedIndirect(BufferHandle, size_t, uint32_t,
+                                          uint32_t = sizeof(IndexedIndirectArguments)) { return false; }
         virtual bool RequireAccelerationStructureUsage(AccelerationStructureHandle handle,
                                                        ResourceUsage usage,
                                                        ResourcePipelineStage)
@@ -168,6 +181,7 @@ namespace kpengine::graphics
                                  uint32_t first_instance = 0) = 0;
 
         virtual const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle) const { return nullptr; }
+        virtual const std::vector<std::vector<DescriptorBindingDesc>> *GetPipelineBindings(PipelineHandle) const { return nullptr; }
         virtual const RayTracingResourceBindingSetDesc *GetRayTracingBindings(DescriptorSetHandle) const { return nullptr; }
         virtual bool HasRecordingFailure() const noexcept { return false; }
         virtual bool HasProfileCounters() const noexcept { return false; }

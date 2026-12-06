@@ -109,6 +109,8 @@ namespace kpengine::graphics
     public:
         virtual void Initialize(WindowHandle native_window) = 0;
         virtual PipelineHandle CreatePipelineResource(const PipelineDesc &pipeline_desc) = 0;
+        virtual PipelineHandle CreateComputePipelineResource(const ComputePipelineDesc &) { return {}; }
+        // Caller must retire submitted users before destroying pipelines or buffers.
         virtual bool DestroyPipelineResource(PipelineHandle handle) = 0;
         virtual MeshHandle CreateMesh(const data::MeshData &data) = 0;
         virtual bool DestroyMesh(MeshHandle handle) = 0;

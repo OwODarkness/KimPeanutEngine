@@ -47,7 +47,8 @@ namespace kpengine::render
                    usage == RenderGraphUsage::TransferSource ||
                    usage == RenderGraphUsage::AccelerationStructureBuildInput ||
                    usage == RenderGraphUsage::AccelerationStructureRead ||
-                   usage == RenderGraphUsage::StorageRead;
+                   usage == RenderGraphUsage::StorageRead || usage == RenderGraphUsage::IndirectArguments ||
+                   usage == RenderGraphUsage::VertexInput || usage == RenderGraphUsage::IndexInput;
         }
 
         bool IsWriteUsage(RenderGraphUsage usage) noexcept
@@ -753,15 +754,25 @@ namespace kpengine::render
                 const bool transfer_usage = use.usage == RenderGraphUsage::TransferSource ||
                                             use.usage == RenderGraphUsage::TransferDestination;
                 const bool shader_stage = use.stage == RenderGraphStage::FragmentShader ||
+                    use.stage == RenderGraphStage::VertexShader ||
                     use.stage == RenderGraphStage::ComputeShader || use.stage == RenderGraphStage::RayTracingShader;
+                const bool input_usage = use.usage == RenderGraphUsage::VertexInput || use.usage == RenderGraphUsage::IndexInput;
+                const bool indirect_usage = use.usage == RenderGraphUsage::IndirectArguments;
+                if ((input_usage && use.stage != RenderGraphStage::VertexInput) ||
+                    (indirect_usage && use.stage != RenderGraphStage::DrawIndirect))
+                    result.diagnostics.push_back({RenderGraphDiagnosticCode::InvalidUsage,
+                        "Buffer input and indirect uses require explicit stage intent.", pass, {}, "uses.stage"});
                 if (use.stage != RenderGraphStage::None &&
-                    !(shader_stage && shader_usage) && !(use.stage == RenderGraphStage::Transfer && transfer_usage))
+                    !(shader_stage && shader_usage) && !(use.stage == RenderGraphStage::Transfer && transfer_usage) &&
+                    !(use.stage == RenderGraphStage::VertexInput && input_usage) &&
+                    !(use.stage == RenderGraphStage::DrawIndirect && indirect_usage))
                 {
                     result.diagnostics.push_back({RenderGraphDiagnosticCode::InvalidUsage,
                         "Pass '" + record.desc.name + "' declares an incompatible stage and usage.",
                         pass, {}, "uses.stage"});
                 }
                 if (!use.range.IsWholeResource() ||
+                    ((input_usage || indirect_usage) && !std::holds_alternative<GraphBufferHandle>(use.handle)) ||
                     (!use.scope.all && use.scope.color_mask == 0 && !use.scope.depth) ||
                     (as_usage && !std::holds_alternative<GraphAccelerationStructureHandle>(use.handle)) ||
                     (std::holds_alternative<GraphAccelerationStructureHandle>(use.handle) &&
@@ -824,6 +835,15 @@ namespace kpengine::render
                         continue;
                     }
                     const BufferVersion &version = buffers_[buffer->resource].versions[buffer->version];
+                    if (const auto &desc = buffers_[buffer->resource].description; desc)
+                    {
+                        const auto required = indirect_usage ? graphics::BufferUsage::Indirect
+                            : use.usage == RenderGraphUsage::VertexInput ? graphics::BufferUsage::Vertex
+                            : use.usage == RenderGraphUsage::IndexInput ? graphics::BufferUsage::Index : graphics::BufferUsage::None;
+                        if (!graphics::SupportsBufferUsage(*desc, required))
+                            result.diagnostics.push_back({RenderGraphDiagnosticCode::InvalidUsage,
+                                "Buffer description does not permit its declared input usage.", pass, {}, "uses.usage"});
+                    }
                     if (use.access == RenderGraphAccess::Read && !version.imported &&
                         !version.producer.has_value())
                     {

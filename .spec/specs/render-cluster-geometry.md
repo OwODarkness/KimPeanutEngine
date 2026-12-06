@@ -1,6 +1,6 @@
 # Lightweight Cluster Geometry
 
-- Status: CG0 baseline and CG1 CPU cooker complete (2026-12-06); GPU implementation remains pending.
+- Status: CG0-CG2 complete (2026-12-06); cluster residency and GPU cut selection remain pending.
 - Owner: Render, with Asset/Resource and Graphics-owned prerequisites.
 - Parent TODO: [cluster geometry](../../docs/render/cluster_geometry/TODO.md).
 - Architecture: [PLANS](../../docs/render/cluster_geometry/PLANS.md).
@@ -15,9 +15,10 @@ existing G-buffer. Deliver staged plans and acceptance before implementation.
 ## Current state and scope
 
 Existing CPU section visibility, conventional draws/instancing, prepared asset
-catalog, storage bindings, graph metrics and Hi-Z are reusable. General compute
-pipeline/dispatch, indirect geometry commands, a cluster product/cooker and GPU
-cut selection are not established by current inspected contracts. Source-backed
+catalog, storage bindings, graph metrics and Hi-Z are reusable. CG1 implements the
+CPU product/cooker; CG2 adds checked compute/indirect RHI and graph hazards with
+a native producer/raster fixture. Cluster residency and GPU cut selection remain
+CG3/CG4. Source-backed
 reference revisions and mappings live in [references](../../docs/render/cluster_geometry/references.md).
 
 Core covers opaque static meshes, rigid positive-uniform transforms, explicit
@@ -48,9 +49,9 @@ occlusion is CG7, outside the core exit.
 Canonical stage designs and per-stage execution TODOs are linked from the
 [overview](../../docs/render/cluster_geometry/overview.md#subtasks).
 
-- [ ] CG0: frozen manifests, admission/ABI, baseline and budgets.
-- [ ] CG1: compatible deterministic CPU product and cache validation.
-- [ ] CG2: checked compute/indirect RHI and graph hazards with Vulkan evidence.
+- [x] CG0: frozen manifests, admission/ABI, baseline and budgets.
+- [x] CG1: compatible deterministic CPU product and cache validation.
+- [x] CG2: checked compute/indirect RHI and graph hazards with Vulkan evidence.
 - [ ] CG3: residency, CPU oracle and full-detail rendering/retirement proof.
 - [ ] CG4: bounded GPU search/cut/indirect raster and forced-failure recovery.
 - [ ] CG5: admitted material/motion/picking/shadow/RT integration and fallback.

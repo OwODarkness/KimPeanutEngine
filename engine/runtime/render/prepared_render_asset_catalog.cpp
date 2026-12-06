@@ -64,6 +64,11 @@ namespace kpengine::render
                 {BuiltInRenderAsset::DeferredGiAreaShadowProgram, "shader/deferred_gi_area_shadow.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::GeometryTrianglesProgram, "shader/geometry_triangles.shader",
                  asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ComputeFixtureResetProgram, "shader/cg2_reset.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ComputeFixtureSetupProgram, "shader/cg2_setup.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ComputeFixtureTraverseProgram, "shader/cg2_traverse.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ComputeFixtureFinalizeProgram, "shader/cg2_finalize.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ComputeFixtureRasterProgram, "shader/cg2_raster.shader", asset::AssetType::KPAT_ShaderProgram},
             }};
 
         static_assert([] {
@@ -148,8 +153,20 @@ namespace kpengine::render
                                     ShaderFormat::SHADER_FORMAT_GLSL,
                                     asset::ShaderProgramVariant::Bound)
                     .IsValid();
+            const bool is_compute_program = (*program)->GetData(ShaderStage::SHADER_STAGE_COMPUTE,
+                ShaderFormat::SHADER_FORMAT_GLSL, asset::ShaderProgramVariant::Bound).IsValid();
+            constexpr std::array other_stages{ShaderStage::SHADER_STAGE_VERTEX, ShaderStage::SHADER_STAGE_FRAGMENT,
+                ShaderStage::SHADER_STAGE_GEOMETRY, ShaderStage::SHADER_STAGE_RAYGEN, ShaderStage::SHADER_STAGE_MISS,
+                ShaderStage::SHADER_STAGE_VISIBILITY_MISS, ShaderStage::SHADER_STAGE_CLOSEST_HIT};
+            if (is_compute_program && std::any_of(other_stages.begin(), other_stages.end(), [&](ShaderStage stage) {
+                return (*program)->GetData(stage, ShaderFormat::SHADER_FORMAT_GLSL).IsValid();
+            }))
+            {
+                diagnostic = "prepared compute program cannot mix graphics or ray-tracing stages";
+                return false;
+            }
             const std::vector<ShaderStage> required_stages =
-                is_ray_tracing_program
+                is_compute_program ? std::vector<ShaderStage>{ShaderStage::SHADER_STAGE_COMPUTE} : is_ray_tracing_program
                     ? std::vector<ShaderStage>{ShaderStage::SHADER_STAGE_RAYGEN,
                                                ShaderStage::SHADER_STAGE_MISS,
                                                ShaderStage::SHADER_STAGE_VISIBILITY_MISS,
@@ -181,6 +198,8 @@ namespace kpengine::render
                         return "closest_hit";
                     case ShaderStage::SHADER_STAGE_VERTEX:
                         return "vertex";
+                    case ShaderStage::SHADER_STAGE_COMPUTE:
+                        return "compute";
                     case ShaderStage::SHADER_STAGE_FRAGMENT:
                         return "fragment";
                     default:

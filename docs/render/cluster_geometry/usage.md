@@ -72,6 +72,18 @@ GPU cut selection or cluster rendering is enabled by this command.
 
 ## Targeted build and test recipe
 
+### CG2 compute/indirect fixture
+
+After launching Debug Vulkan on the Animals level, run
+`render.geometry.compute_fixture mode=normal`, then query
+`render.geometry.compute_fixture` until `state=passed` and `live_resources=0`.
+The expected 96x96 readback contains 2,592 green pixels and no other colored
+pixels. `mode=empty` expects black; `fail_binding`, `fail_producer`,
+`skip_producer` and `invalid_range` expect `state=rejected`. Query before starting
+the next case because resources retire asynchronously. Running `normal` after a
+rejected case checks recovery. OpenGL reports `unsupported` without allocating
+fixture resources. These are correctness checks, not performance measurements.
+
 The existing relevant targets are `ClusterGeometryTest`, `ResourceUnitTest`, `ModelDecoderTest`,
 `GraphicsContractTest`, `RenderGraphTest`, `RenderSystemTest`,
 `RenderPassScheduleTest`, `GraphicsSmoke`, and `KimPeanutEngine`. Each stage maps

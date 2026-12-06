@@ -1,6 +1,6 @@
 # Cluster Geometry Architecture
 
-**Status: CG0/CG1 complete; GPU implementation pending.** Entry: [overview](overview.md); status: [TODO](TODO.md).
+**Status: CG0-CG2 complete; cluster residency and GPU cut selection pending.** Entry: [overview](overview.md); status: [TODO](TODO.md).
 
 ## Boundary and existing baseline
 
@@ -10,11 +10,12 @@ existing shading while reducing geometry/submission work. Core acceptance is
 defined in [CG6](.plan/CG6.md), not by merely generating meshlets.
 
 Current `SceneVisibility` filters CPU object/section bounds. `SceneDrawRecorder`
-records conventional section draws and bounded instancing. The common RHI has
-storage bindings and ray dispatch but no general compute pipeline/dispatch or
-indexed indirect submission. Existing Hi-Z is a fragment-built linear-depth
-interval hierarchy. These are inspected starting points, not implemented cluster
-geometry capabilities. See [dependencies](dependencies.md) for owner paths.
+records conventional section draws and bounded instancing. CG2 extends the common
+RHI with reflected compute pipelines, writable storage, bounded dispatch and
+indexed indirect submission, plus graph stage/access contracts. Vulkan passes
+the producer/raster fixture; OpenGL retains conventional rendering. Existing
+Hi-Z is a fragment-built linear-depth interval hierarchy. Resident products and
+GPU cut selection remain separate stages. See [dependencies](dependencies.md).
 
 ## Offline representation
 

@@ -592,8 +592,8 @@ namespace kpengine::render
         { diagnostic = "invalid or duplicate native pass contract identity"; return false; }
         const auto valid_port = [](const auto &entry) {
             return !entry.first.empty() && static_cast<size_t>(entry.second.kind) <= static_cast<size_t>(Kind::AccelerationStructure) &&
-                static_cast<size_t>(entry.second.usage) <= static_cast<size_t>(RenderGraphUsage::Present) &&
-                static_cast<size_t>(entry.second.stage) <= static_cast<size_t>(RenderGraphStage::Transfer);
+                static_cast<size_t>(entry.second.usage) <= static_cast<size_t>(RenderGraphUsage::IndexInput) &&
+                static_cast<size_t>(entry.second.stage) <= static_cast<size_t>(RenderGraphStage::VertexInput);
         };
         if (!std::all_of(contract.inputs.begin(), contract.inputs.end(), valid_port) || !std::all_of(contract.outputs.begin(), contract.outputs.end(), valid_port))
         { diagnostic = "invalid native port contract"; return false; }
@@ -660,7 +660,7 @@ namespace kpengine::render
                     {"sampled", desc.depth->shader_readable}, {"clear_depth", desc.depth->clear_depth}, {"clear_stencil", desc.depth->clear_stencil}};
                 texture = {{"width", desc.width}, {"height", desc.height}, {"samples", desc.sample_count}, {"colors", colors}, {"depth", depth}};
             }
-            if (provider.buffer) buffer = {{"capacity", provider.buffer->capacity_bytes}, {"role", provider.buffer->role}, {"update", provider.buffer->update_mode}};
+            if (provider.buffer) buffer = {{"capacity", provider.buffer->capacity_bytes}, {"role", provider.buffer->role}, {"update", provider.buffer->update_mode}, {"usages", provider.buffer->usages}};
             providers[name] = {{"kind", provider.kind}, {"texture", texture}, {"buffer", buffer}, {"frame_extent", provider.frame_extent}, {"extent_shift", provider.frame_extent_shift}, {"writable", provider.writable}, {"name", provider.name}};
         }
         return Json{{"providers", providers}, {"features", environment.features}, {"capabilities", environment.capabilities},

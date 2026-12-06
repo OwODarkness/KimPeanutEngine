@@ -154,6 +154,7 @@ namespace kpengine::render
             if (resource.buffer)
             {
                 add(std::to_string(resource.buffer->capacity_bytes));
+                add(std::to_string(static_cast<uint32_t>(resource.buffer->usages)));
                 add(std::to_string(static_cast<unsigned>(resource.buffer->role)));
                 add(std::to_string(static_cast<unsigned>(resource.buffer->update_mode)));
             }

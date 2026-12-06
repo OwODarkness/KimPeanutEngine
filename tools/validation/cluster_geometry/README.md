@@ -76,3 +76,14 @@ cache policy are documented in [usage](../../../docs/render/cluster_geometry/usa
 Products remain ignored in `save/cluster_geometry/`; logs stay under
 `save/validation/cluster_geometry/cg1/`. This is CPU artifact evidence, not a
 GPU cut/cluster-raster performance result.
+
+## CG2 compute/indirect fixture
+
+`cg2_runtime.json` records MCP-launched Debug Vulkan and OpenGL runs on Animals.
+The Vulkan fixture checks GPU-produced indexed arguments through 96x96 raster
+readback, empty dispatch, rejected bindings/producers/ranges, recovery and
+serial-based resource retirement. OpenGL reports unsupported and renders the
+conventional scene. Scene PNGs are ignored under `save/screenshots/validation/`;
+they show the conventional Animals scene, not the tiny offscreen fixture.
+See [CG2 evidence](../../../.spec/journal/2026-12-06-render-cg2.md) for corrected
+development failures, focused tests and limitations. No performance is claimed.

@@ -99,6 +99,28 @@ namespace kpengine::render
         return handle;
     }
 
+    graphics::PipelineHandle RenderResourceResolver::GetOrCreateComputePipeline(
+        asset::AssetID program_id, const graphics::ComputePipelineDesc &desc)
+    {
+        uint64_t layout = 14695981039346656037ull;
+        const auto add = [&](uint64_t value) { layout = (layout ^ value) * 1099511628211ull; };
+        for (const auto &set : desc.descriptor_binding_descs)
+        {
+            add(set.size());
+            for (const auto &binding : set)
+            {
+                add(binding.binding); add(binding.descriptor_count);
+                add(static_cast<uint64_t>(binding.descriptor_type));
+                add(static_cast<uint64_t>(binding.stage_flag)); add(static_cast<uint64_t>(binding.storage_access));
+            }
+        }
+        const PipelineCacheKey key{program_id.Pack(), backend_->GetGraphicsAPI(), layout | (1ull << 63)};
+        if (const auto found = pipeline_cache_.find(key); found != pipeline_cache_.end()) return found->second;
+        const auto pipeline = backend_->CreateComputePipelineResource(desc);
+        if (pipeline.IsValid()) pipeline_cache_.emplace(key, pipeline);
+        return pipeline;
+    }
+
     uint32_t RenderResourceResolver::GetMeshTriangleCount(graphics::MeshHandle mesh) const
     {
         const auto it = mesh_triangle_counts_.find(mesh);

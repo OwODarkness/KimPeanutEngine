@@ -27,6 +27,12 @@ namespace kpengine::render
         size_t index = 0;
         const auto add = [&](command::CommandDesc descriptor)
         {
+            if (index >= result.registrations.size())
+            {
+                result.diagnostic = "Render command registration capacity exceeded";
+                result.registrations = {};
+                return false;
+            }
             auto registration = registry.Register(std::move(descriptor));
             if (!registration.IsSuccess())
             {
@@ -355,6 +361,23 @@ namespace kpengine::render
                      {"triangles_available", info.triangles_available}}};
             })))
             return result;
+
+        if (!add(command_specs::Bind_ComputeIndirectFixture(
+            [resolve_render_system](const command::CommandCall &call, const command::CommandContext &context)
+            {
+                const auto system = resolve_render_system();
+                if (!system) return command::CommandResult{command::CommandStatus::Failed,
+                    "RenderSystem is unavailable", context.request_id, {}};
+                if (const auto mode = call.arguments.find("mode"); mode != call.arguments.end())
+                    if (!system->RequestComputeIndirectFixture(std::get<std::string>(mode->second)))
+                        return command::CommandResult{command::CommandStatus::Failed,
+                            "Fixture is busy", context.request_id, {}};
+                const auto status = system->GetComputeIndirectFixtureStatus();
+                return command::CommandResult{command::CommandStatus::Success, status.diagnostic, context.request_id,
+                    {{"state", status.state}, {"mode", status.mode}, {"attempt", status.attempt},
+                     {"supported", status.supported}, {"green_pixels", uint64_t(status.green_pixels)},
+                     {"other_pixels", uint64_t(status.other_pixels)}, {"live_resources", uint64_t(status.live_resources)}}};
+            }))) return result;
 
         result.succeeded = true;
         return result;

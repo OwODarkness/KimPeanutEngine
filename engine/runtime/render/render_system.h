@@ -31,6 +31,7 @@
 #include "render_profile.h"
 #include "path_trace_probe_mode.h"
 #include "path_trace_settings.h"
+#include "cluster_geometry/compute_indirect_fixture.h"
 #include "platform/gpu_stats_sampler.h"
 
 namespace kpengine::graphics
@@ -192,6 +193,8 @@ namespace kpengine::render
         void SetDebugView(CaptureView view);
         void SetGeometryDiagnosticView(GeometryDiagnosticView view);
         GeometryDiagnosticInfo GetGeometryDiagnosticInfo() const;
+        bool RequestComputeIndirectFixture(std::string mode) { return compute_fixture_.Request(std::move(mode)); }
+        ComputeIndirectFixtureStatus GetComputeIndirectFixtureStatus() const { return compute_fixture_.Status(); }
         void SetDebugViewDemand(DebugViewConsumer consumer,
                                 std::optional<CaptureView> view);
         bool RequestPathTraceSettings(PathTraceSettings settings);
@@ -317,6 +320,7 @@ namespace kpengine::render
         CaptureView debug_view_ = CaptureView::SceneColor;
         mutable std::mutex request_mutex_;
         std::atomic<GeometryDiagnosticView> geometry_diagnostic_view_{GeometryDiagnosticView::Lit};
+        ComputeIndirectFixture compute_fixture_;
         std::atomic<bool> triangle_view_available_{false};
         std::shared_ptr<const PreparedRenderAssetCatalog>
             pending_editor_presentation_assets_;

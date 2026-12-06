@@ -8,6 +8,7 @@
 #include <vulkan/vulkan.h>
 
 #include "common/command_recorder.h"
+#include "common/graphics_capabilities.h"
 
 namespace kpengine::graphics
 {
@@ -48,6 +49,11 @@ namespace kpengine::graphics
         bool RequireAccelerationStructureUsage(AccelerationStructureHandle handle,
                                                ResourceUsage usage, ResourcePipelineStage stage) override;
         bool BindPipeline(PipelineHandle pipeline) override;
+        bool BindComputePipeline(PipelineHandle pipeline) override;
+        bool DispatchCompute(const DispatchArguments &groups) override;
+        bool DispatchComputeIndirect(BufferHandle buffer, size_t offset) override;
+        bool DrawIndexedIndirect(BufferHandle buffer, size_t offset, uint32_t count, uint32_t stride) override;
+        void SetCapabilities(const GraphicsCapabilities &caps) { capabilities_ = caps; }
         void BindMesh(MeshHandle mesh) override;
         bool BindGeometry(const GeometryView &geometry) override;
         bool BindResourceBindings(PipelineHandle pipeline,
@@ -75,6 +81,7 @@ namespace kpengine::graphics
                          uint32_t first_index, int32_t vertex_offset,
                          uint32_t first_instance) override;
         const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle handle) const override;
+        const std::vector<std::vector<DescriptorBindingDesc>> *GetPipelineBindings(PipelineHandle handle) const override;
         const RayTracingResourceBindingSetDesc *GetRayTracingBindings(DescriptorSetHandle handle) const override;
         bool HasRecordingFailure() const noexcept override { return draws_suppressed_; }
         bool HasProfileCounters() const noexcept override { return true; }
@@ -102,6 +109,10 @@ namespace kpengine::graphics
         size_t recorded_index_offset_ = 0;
         IndexElementType recorded_index_type_ = IndexElementType::UInt32;
         PipelineHandle recorded_pipeline_;
+        PipelineHandle recorded_compute_pipeline_;
+        GraphicsCapabilities capabilities_;
+        bool ComputeReady() const;
+        bool RejectCommand() { draws_suppressed_ = true; return false; }
         MeshHandle recorded_mesh_;
         bool recorded_geometry_ = false;
         PipelineHandle validated_pipeline_;

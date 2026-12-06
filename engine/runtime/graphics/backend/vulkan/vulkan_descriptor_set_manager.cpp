@@ -17,6 +17,16 @@
 
 namespace kpengine::graphics
 {
+    void VulkanDescriptorSetManager::SetPipeline(DescriptorSetHandle handle, PipelineHandle pipeline)
+    {
+        const auto index = handle_system_.Get(handle);
+        if (index < resources_.size() && resources_[index].handle == handle) resources_[index].pipeline = pipeline;
+    }
+    bool VulkanDescriptorSetManager::MatchesPipeline(DescriptorSetHandle handle, PipelineHandle pipeline) const
+    {
+        const auto index = handle_system_.Get(handle);
+        return index < resources_.size() && resources_[index].handle == handle && resources_[index].pipeline == pipeline;
+    }
     namespace
     {
         constexpr uint32_t kInitialDescriptorSets = 1024;
@@ -432,7 +442,9 @@ namespace kpengine::graphics
                                                                 DescriptorSetHandle handle)
     {
         const uint32_t index = handle_system_.Get(handle);
-        if (index >= resources_.size() || resources_[index].descriptor_set == VK_NULL_HANDLE)
+        if (index >= resources_.size() || resources_[index].descriptor_set == VK_NULL_HANDLE ||
+            (resources_[index].frame_slot != UINT32_MAX &&
+                (!frame_active_ || resources_[index].frame_slot != current_frame_slot_)))
         {
             return false;
         }

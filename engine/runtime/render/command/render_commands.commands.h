@@ -84,3 +84,10 @@ KP_COMMAND(GeometryView,
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
     Arguments(Arg(mode, Enum, Optional, Values("lit", "triangles"))))
+
+KP_COMMAND(ComputeIndirectFixture,
+    Name("render.geometry.compute_fixture"), Provider("RenderDiagnostics"),
+    Description("Run or query the bounded CG2 compute/indirect graph and pixel readback"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(Arg(mode, Enum, Optional, Values("normal", "empty", "fail_binding", "fail_producer", "skip_producer", "invalid_range"))))

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <mutex>
 #include <type_traits>
+#include <unordered_set>
 #include <GLFW/glfw3.h>
 #include "log/logger.h"
 #include "vulkan_buffer_manager.h"
@@ -228,6 +229,7 @@ namespace kpengine::graphics
                                  frame_context_->GetCurrentFrameIndex(), editor_bridge_.get(),
                                  acceleration_structure_owner_.get());
         const uint32_t frame_index = frame_context_->GetCurrentFrameIndex();
+        command_recorder_->SetCapabilities(capabilities_);
         command_recorder_->SetGeometryBufferResolvers(
             [this, frame_index](BufferHandle handle) {
                 return GetGeometryBufferDesc(handle, frame_index);
@@ -239,7 +241,7 @@ namespace kpengine::graphics
         if(acceleration_structure_owner_)
             acceleration_structure_owner_->SetStorageBufferResolver([this,frame_index](BufferHandle buffer) {
                 const auto desc=GetGeometryBufferDesc(buffer,frame_index);
-                if(!desc||desc->role!=BufferRole::Storage)return BufferHandle{};
+                if(!desc||!SupportsBufferUsage(*desc, BufferUsage::StorageRead))return BufferHandle{};
                 return GetGeometryBufferHandle(buffer,frame_index);
             });
         if (!gpu_profile_pass_ids_.empty())
@@ -521,6 +523,20 @@ namespace kpengine::graphics
         vkGetPhysicalDeviceProperties(device_->GetPhysicalDevice(), &properties);
         capabilities_.max_color_attachments = properties.limits.maxColorAttachments;
         capabilities_.fragment_primitive_id = device_->SupportsFragmentPrimitiveId();
+        capabilities_.compute = device_->SupportsComputeQueue();
+        capabilities_.indexed_multi_draw_indirect = device_->SupportsMultiDrawIndirect();
+        capabilities_.indirect_first_instance = device_->SupportsIndirectFirstInstance();
+        capabilities_.max_draw_indirect_count = capabilities_.indexed_multi_draw_indirect ? properties.limits.maxDrawIndirectCount : 0;
+        for (size_t axis = 0; axis < 3; ++axis)
+        {
+            capabilities_.max_compute_group_count[axis] = properties.limits.maxComputeWorkGroupCount[axis];
+            capabilities_.max_compute_group_size[axis] = properties.limits.maxComputeWorkGroupSize[axis];
+        }
+        capabilities_.max_compute_invocations = properties.limits.maxComputeWorkGroupInvocations;
+        // Shared variables are not admitted by the initial reflected compute contract.
+        capabilities_.max_compute_shared_bytes = 0;
+        capabilities_.max_storage_buffers_per_stage = std::min(properties.limits.maxPerStageDescriptorStorageBuffers,
+                                                               properties.limits.maxDescriptorSetStorageBuffers);
         capabilities_.max_readonly_storage_buffer_bytes =
             properties.limits.maxStorageBufferRange;
         capabilities_.storage_buffer_offset_alignment =
@@ -608,6 +624,17 @@ namespace kpengine::graphics
         return pipeline_manager_->CreatePipelineResource(
             device_->GetLogicalDevice(), pipeline_desc,
             bindless_texture_table_ ? bindless_texture_table_->GetLayout() : VK_NULL_HANDLE);
+    }
+
+    PipelineHandle VulkanBackend::CreateComputePipelineResource(const ComputePipelineDesc &desc)
+    {
+        std::string error;
+        if (!ValidateComputePipelineDesc(desc, capabilities_, &error))
+        {
+            KP_LOG(KP_VULKAN_BACKEND_LOG_NAME, LOG_LEVEL_ERROR, "Rejected compute pipeline: %s", error.c_str());
+            return {};
+        }
+        return pipeline_manager_->CreateComputePipelineResource(device_->GetLogicalDevice(), desc);
     }
 
     bool VulkanBackend::DestroyPipelineResource(PipelineHandle handle)
@@ -784,7 +811,7 @@ namespace kpengine::graphics
         PipelineHandle pipeline, const ResourceBindingSetDesc &desc)
     {
         VulkanPipelineResource *pipeline_resource = pipeline_manager_->GetPipelineResource(pipeline);
-        if (!pipeline_resource)
+        if (!pipeline_resource || desc.set >= pipeline_resource->binding_descriptions.size())
         {
             return {};
         }
@@ -792,11 +819,28 @@ namespace kpengine::graphics
         {
             if (const auto *storage = std::get_if<StorageBufferBinding>(&binding))
             {
+                const auto &layout = pipeline_resource->binding_descriptions[desc.set];
+                const auto found = std::find_if(layout.begin(), layout.end(), [&](const auto &item) { return item.binding == storage->binding; });
+                if (found == layout.end() || found->descriptor_count != 1 ||
+                    found->descriptor_type != DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER ||
+                    found->storage_access != storage->access) return {};
                 const auto buffer_desc = GetGeometryBufferDesc(storage->buffer, GetCurrentFrameIndex());
                 if (!buffer_desc || storage->set != desc.set ||
+                    (buffer_desc->update_mode != BufferUpdateMode::Immutable && (!frame_active_ || desc.persistent)) ||
                     !ValidateStorageBufferBinding(*storage, *buffer_desc,
                         capabilities_.storage_buffer_offset_alignment,
                         capabilities_.max_readonly_storage_buffer_bytes)) return {};
+            }
+        }
+        if (pipeline_resource->compute)
+        {
+            const auto &layout = pipeline_resource->binding_descriptions[desc.set];
+            if (desc.bindings.size() != layout.size()) return {};
+            std::unordered_set<uint32_t> used;
+            for (const auto &binding : desc.bindings)
+            {
+                const auto *storage = std::get_if<StorageBufferBinding>(&binding);
+                if (!storage || !used.insert(storage->binding).second) return {};
             }
         }
         bool pool_created = false;
@@ -808,6 +852,7 @@ namespace kpengine::graphics
             });
         if (handle.IsValid())
         {
+            descriptor_set_manager_->SetPipeline(handle, pipeline);
             RecordDescriptorSetCreated(pool_created);
         }
         return handle;
@@ -894,20 +939,24 @@ namespace kpengine::graphics
     BufferHandle VulkanBackend::CreateBuffer(
         const BufferDesc &desc, const std::span<const std::byte> initial_data)
     {
-        if (!ValidateBufferDesc(desc, initial_data))
+        if (!ValidateBufferDesc(desc, initial_data) ||
+            (SupportsBufferUsage(desc, BufferUsage::StorageWrite) && !capabilities_.compute) ||
+            (SupportsBufferUsage(desc, BufferUsage::Indirect) && !capabilities_.SupportsComputeIndirect()))
         {
             return {};
         }
 
         auto resource = std::make_unique<GeometryBufferResource>();
         resource->desc = desc;
-        const uint32_t slot_count = desc.update_mode == BufferUpdateMode::PerFrame
+        const uint32_t slot_count = desc.update_mode != BufferUpdateMode::Immutable
                                         ? GetFramesInFlight() : 1u;
         resource->written_slots.assign(slot_count,
-                                       desc.update_mode == BufferUpdateMode::Immutable);
-        const VkBufferUsageFlags usage = desc.role == BufferRole::Storage ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
-            : desc.role == BufferRole::Index ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT
-            : VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+                                       desc.update_mode != BufferUpdateMode::PerFrame);
+        VkBufferUsageFlags usage = 0;
+        if (SupportsBufferUsage(desc, BufferUsage::Vertex)) usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+        if (SupportsBufferUsage(desc, BufferUsage::Index)) usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+        if (SupportsBufferUsage(desc, BufferUsage::StorageRead) || SupportsBufferUsage(desc, BufferUsage::StorageWrite)) usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        if (SupportsBufferUsage(desc, BufferUsage::Indirect)) usage |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
         const VkBufferUsageFlags ray_tracing_usage =
             device_ && device_->SupportsRayTracing()
                 ? VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
@@ -1012,7 +1061,7 @@ namespace kpengine::graphics
         {
             return {};
         }
-        const uint32_t slot = it->second->desc.update_mode == BufferUpdateMode::PerFrame
+        const uint32_t slot = it->second->desc.update_mode != BufferUpdateMode::Immutable
                                   ? frame_index : 0u;
         if (slot >= it->second->native_buffers.size() ||
             (it->second->desc.update_mode == BufferUpdateMode::PerFrame &&
