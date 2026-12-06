@@ -144,6 +144,7 @@ namespace kpengine::render
         }
         Generation candidate;
         candidate.source = source;
+        for(size_t k=0;k<4;++k)candidate.metadata_words[k]=uint32_t((Word64(blob,208+k*8)-metadata)/4);
         try
         {
             for (size_t k = 0; k < 3; ++k)
@@ -290,7 +291,12 @@ namespace kpengine::render
                 continue;
             }
             auto &draw = draws_[proxy.handle];
-            if (changed || draw.generation != g.generation ||
+            if (settings.mode==ClusterReferenceSettings::Mode::Gpu)
+            {
+                draw.product=g.source.product;draw.geometry={{{0,g.buffers[0],0}},{g.buffers[1],0,graphics::IndexElementType::UInt32}};
+                draw.clusters.clear();draw.view=*view;draw.generation=g.generation;
+            }
+            else if (changed || draw.generation != g.generation ||
                 (settings.mode != ClusterReferenceSettings::Mode::Full && !(draw.view == *view)))
             {
                 auto cut = settings.mode == ClusterReferenceSettings::Mode::Flat
@@ -306,6 +312,8 @@ namespace kpengine::render
                 ++status_.oracle_builds;
             }
             scratch_requested += per_frame;
+            draw.metadata=g.buffers[2];draw.metadata_words=g.metadata_words;
+            draw.metadata_bytes=Align(g.source.serialized->size()-Word64(*g.source.serialized,200));
             active.insert(proxy.handle);
             ++status_.admitted_instances;
             draw.bins.clear();
@@ -324,6 +332,7 @@ namespace kpengine::render
                 status_.selected_triangles += draw.product->clusters[c].index_count / 3;
         }
         std::erase_if(draws_, [&](const auto &x) { return !active.contains(x.first); });
+        if(settings.mode==ClusterReferenceSettings::Mode::Gpu) return;
         uint64_t old_scratch = 0;
         for (const auto &r : retired_scratch_)
             old_scratch += r.bytes;

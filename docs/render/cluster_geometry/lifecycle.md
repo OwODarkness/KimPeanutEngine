@@ -1,16 +1,17 @@
 # Cluster Geometry Lifecycle
 
-**Status: offline publication, residency and CPU diagnostics implemented; GPU stages proposed.** [CG1](.plan/CG1.md), [CG3](.plan/CG3.md), and
+**Status: offline publication, residency, CPU diagnostics and GPU stages implemented; CG4 Animals baseline verified.** [CG1](.plan/CG1.md), [CG3](.plan/CG3.md), and
 [CG4](.plan/CG4.md) implement these transitions.
 
 ## Offline cook and publication
 
-Asset supplies immutable mesh/source-section data. Resource cooks and validates
-on CPU outside rendering. Cache by exact input/settings/dependency revision;
-validate ranges, hashes, finite values, DAG links, monotonic transition metrics,
-and coverage before publishing a new immutable product. Validate expensive
-structure once per new revision; unchanged products reuse evidence. A corrupt or
-stale cache rebuilds offline or leaves the source on the conventional path.
+Asset supplies immutable mesh/source-section data. Resource cooks on CPU outside
+rendering. Cache by exact input/settings/dependency revision. Decode checks
+payload integrity, index safety and metadata ranges/links; unchanged products
+reuse evidence. Normal cook, serialization and load do not re-walk every
+cluster's geometry, sort unique vertices or compare sorted source triangles.
+Construction and focused fixtures establish geometry. A corrupt/stale cache
+rebuilds offline or leaves the source on the conventional path.
 
 Initial implementation provides an explicit offline tool operation and cache
 load during Runtime preparation. CG1 provides `cook-clusters`; CG3 adds decoded `--native-product` cooking. No
@@ -79,8 +80,8 @@ required CG6 runtime cases.
 ## CG3 diagnostic implementation
 
 `Asset::LoadClusterMeshCached` reads and checks the immutable artifact during
-preparation. Deserialization establishes structure once; source coverage is then
-checked separately without repeating the structural scan. Strict level flags
+preparation. Deserialization checks metadata and decoded index bounds once;
+source identity/count/section checks reuse that result. Strict level flags
 fail the preparation transaction on a miss. No Render file I/O or simplifier.
 
 `ClusterResidency` is composed under `RenderResourceResolver`. It owns three
@@ -95,6 +96,23 @@ and retains whole-instance conventional fallback while completion catches up.
 Only explicit CPU reference modes traverse and validate a replacement cut. Full
 cuts cache independently of camera; flat/BVH cuts cache by view/product/settings.
 The diagnostic uses existing per-object PBR bindings and direct indexed draws.
-GPU reset/traversal/indirect-rescue consumption remains CG4. Cluster-color view
+These CPU reference modes remain available alongside CG4. Cluster-color view
 can temporarily request a full cut without changing reference settings; its
 firstInstance value is cluster ID + 1, with zero reserved for gray fallback.
+
+CG4's GPU mode skips residency's CPU cut/scratch. The composed selector retains
+two queues, dispatch/indexed arguments, draw/instance/section/state/control
+storage in safe Graphics slots. Scene/material/product identities cache admission
+and bin topology; only transforms and view constants change for camera motion.
+Each frame resets all command slots, traverses the forest through 32 alternating
+setup/traversal levels, then finalizes every instance before indirect G-buffer
+consumption. Capacity faults replace all its cluster work with source rescue
+commands. A failed required producer prevents its dependent frame work.
+
+Normal submission reads no GPU selection results on the CPU. Explicit comparison
+requests use a bounded RGBA8 diagnostic target and the existing delayed readback
+service, with immutable product/view/frame/request snapshots. Its counts describe
+the comparison frame. Active and retiring view buffers and diagnostic storage
+count against the view cap; teardown reuses the resolver's WaitIdle/readback-drain
+boundary. GPU raster firstInstance resolves a draw record, which resolves the
+source instance; cluster and triangle views consume those same records.

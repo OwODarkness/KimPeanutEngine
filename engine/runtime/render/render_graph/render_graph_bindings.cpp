@@ -83,13 +83,17 @@ namespace kpengine::render
         }
     }
 
+    RenderGraphBindings::LogicalKey RenderGraphBindings::LogicalIdentity(
+        const RenderFrameGraphResourceHandle &logical) noexcept
+    {
+        return std::visit([&](const auto &handle)
+        { return LogicalKey{handle.graph_id, handle.resource, handle.version, logical.index()}; }, logical);
+    }
+
     bool RenderGraphBindings::Add(RenderGraphPhysicalResource resource, std::string &error)
     {
-        const auto existing = std::find_if(resources_.begin(), resources_.end(),
-                                            [&resource](const auto &entry) {
-                                                return entry.logical == resource.logical;
-                                            });
-        if (existing != resources_.end())
+        const auto key = LogicalIdentity(resource.logical);
+        if (logical_indices_.contains(key))
         {
             error = "A graph handle was bound more than once";
             return false;
@@ -100,6 +104,7 @@ namespace kpengine::render
             return false;
         }
         resources_.push_back(std::move(resource));
+        logical_indices_.emplace(key, resources_.size() - 1);
         validated_graph_id_.reset();
         return true;
     }
@@ -507,15 +512,12 @@ namespace kpengine::render
     RenderTarget *RenderGraphBindings::ResolveTexture(GraphTextureHandle handle) const noexcept
     {
         const RenderFrameGraphResourceHandle logical = handle;
-        const auto it = std::find_if(resources_.begin(), resources_.end(),
-                                     [&logical](const auto &resource) {
-                                         return resource.logical == logical;
-                                     });
-        if (it == resources_.end())
+        const auto it = logical_indices_.find(LogicalIdentity(logical));
+        if (it == logical_indices_.end())
         {
             return nullptr;
         }
-        const auto *target = std::get_if<RenderTarget *>(&it->physical);
+        const auto *target = std::get_if<RenderTarget *>(&resources_[it->second].physical);
         return target != nullptr ? *target : nullptr;
     }
 
@@ -523,15 +525,12 @@ namespace kpengine::render
         GraphBufferHandle handle) const noexcept
     {
         const RenderFrameGraphResourceHandle logical = handle;
-        const auto it = std::find_if(resources_.begin(), resources_.end(),
-                                     [&logical](const auto &resource) {
-                                         return resource.logical == logical;
-                                     });
-        if (it == resources_.end())
+        const auto it = logical_indices_.find(LogicalIdentity(logical));
+        if (it == logical_indices_.end())
         {
             return {};
         }
-        const auto *buffers = std::get_if<std::vector<graphics::BufferHandle>>(&it->physical);
+        const auto *buffers = std::get_if<std::vector<graphics::BufferHandle>>(&resources_[it->second].physical);
         return buffers != nullptr ? std::span<const graphics::BufferHandle>(*buffers)
                                   : std::span<const graphics::BufferHandle>{};
     }
@@ -541,16 +540,13 @@ namespace kpengine::render
         GraphAccelerationStructureHandle handle) const noexcept
     {
         const RenderFrameGraphResourceHandle logical = handle;
-        const auto it = std::find_if(resources_.begin(), resources_.end(),
-                                     [&logical](const auto &resource) {
-                                         return resource.logical == logical;
-                                     });
-        if (it == resources_.end())
+        const auto it = logical_indices_.find(LogicalIdentity(logical));
+        if (it == logical_indices_.end())
         {
             return {};
         }
         const auto *structures = std::get_if<
-            std::vector<graphics::AccelerationStructureHandle>>(&it->physical);
+            std::vector<graphics::AccelerationStructureHandle>>(&resources_[it->second].physical);
         return structures != nullptr
                    ? std::span<const graphics::AccelerationStructureHandle>(*structures)
                    : std::span<const graphics::AccelerationStructureHandle>{};

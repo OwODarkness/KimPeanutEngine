@@ -111,7 +111,7 @@ namespace kpengine::render
             const MaterialSystem &materials, const RenderResourceResolver &resolver,
             MaterialInstanceHandle material_instance,
             const std::vector<graphics::ResourceBinding> &draw_bindings,
-            MaterialPass pass);
+            MaterialPass pass,graphics::PipelineHandle pipeline_override={});
         bool IsMaterialBindingCurrent(const FrameMaterialBinding &binding) const;
         FrameContextProfileCounters GetProfileCounters() const
         {

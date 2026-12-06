@@ -106,3 +106,15 @@ pure Resource oracle. Flat iteration and BVH search remain independently
 structured; ancestry coverage and oriented component-aware boundary checks
 supply additional proof. Adopt no native submission or camera ownership.
 See [CG3 journal](../../../.spec/journal/2026-12-06-render-cg3.md).
+
+## CG4 bounded GPU traversal
+
+Inspected NVIDIA `vk_lod_clusters` at
+[`5da505b45074243de8656f8f05ae63b64cec2211`](https://github.com/nvpro-samples/vk_lod_clusters/blob/5da505b45074243de8656f8f05ae63b64cec2211/shaders/traversal_run_groups.comp.glsl).
+Its group loop evaluates the generating-group predicate in the opposite
+direction before binning. Retain that cut invariant, then perform visibility
+filtering. Adapt to 32 bounded breadth-first dispatch levels, neutral indexed
+commands, and the existing checked frame graph. Do not adopt persistent queues,
+GPU addresses, mesh shaders, streaming, or NV cluster-AS requirements. Exact
+optimized shader descriptor contracts are checked against CG2 reflection.
+See [CG4 journal](../../../.spec/journal/2026-12-06-render-cg4.md).

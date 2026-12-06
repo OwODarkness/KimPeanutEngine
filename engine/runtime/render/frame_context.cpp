@@ -373,7 +373,7 @@ namespace kpengine::render
     FrameMaterialBinding FrameContext::CreateMaterialBinding(
         const MaterialSystem &materials, const RenderResourceResolver &resolver,
         MaterialInstanceHandle material_instance,
-        const std::vector<graphics::ResourceBinding> &draw_bindings, MaterialPass pass)
+        const std::vector<graphics::ResourceBinding> &draw_bindings, MaterialPass pass, graphics::PipelineHandle pipeline_override)
     {
         const auto material_resolution_started = std::chrono::steady_clock::now();
         bool material_resolution_timer_stopped = false;
@@ -396,7 +396,7 @@ namespace kpengine::render
 
         const MaterialTemplateHandle template_handle = materials.GetInstanceTemplate(material_instance);
         const MaterialTemplateDesc *const material_template = materials.FindTemplate(template_handle);
-        const graphics::PipelineHandle pipeline = resolver.FindMaterialPipeline(template_handle, pass);
+        const graphics::PipelineHandle pipeline = pipeline_override.IsValid()?pipeline_override:resolver.FindMaterialPipeline(template_handle, pass);
         const auto *const textures = resolver.FindTextureBindings(material_instance);
         if (!material_template || !pipeline.IsValid() || !textures)
         {
@@ -432,6 +432,8 @@ namespace kpengine::render
             }
         }
 
+        for(const auto &binding:draw_bindings)if(const auto *storage=std::get_if<graphics::StorageBufferBinding>(&binding))
+        {material_key=HashHandle(material_key,storage->buffer.id,storage->buffer.generation);material_key=HashCombine(material_key,storage->offset);material_key=HashCombine(material_key,storage->range);}
         CachedMaterialRecord *cached_material = nullptr;
         const auto cached_material_it = cached_materials_.find(material_key);
         if (cached_material_it != cached_materials_.end())
@@ -545,8 +547,28 @@ namespace kpengine::render
         std::vector<graphics::ResourceBinding> bindings = draw_bindings;
         bindings.insert(bindings.end(), cached_material->bindings.begin(),
                         cached_material->bindings.end());
-        const FrameResourceBinding resource_binding =
-            CreateOrGetStableBindingSet(material_key, pipeline, bindings);
+        FrameResourceBinding resource_binding;
+        const bool frame_storage = std::any_of(draw_bindings.begin(), draw_bindings.end(),
+            [](const auto &binding) { return std::holds_alternative<graphics::StorageBufferBinding>(binding); });
+        if (frame_storage)
+        {
+            // Frame-slot storage cannot enter persistent descriptor sets.
+            std::sort(bindings.begin(), bindings.end(), [](const auto &a, const auto &b)
+            {
+                return std::visit([](const auto &v) { return v.binding; }, a) <
+                       std::visit([](const auto &v) { return v.binding; }, b);
+            });
+            for (auto &binding : bindings)
+                if (auto *uniform = std::get_if<graphics::UniformBufferBinding>(&binding))
+                {
+                    if (uniform->offset > UINT32_MAX) return {};
+                    resource_binding.dynamic_offsets.push_back(uint32_t(uniform->offset));
+                    uniform->offset = 0;
+                }
+            resource_binding.descriptor_set = AllocateResourceBindingSet(pipeline, {0, std::move(bindings), false});
+        }
+        else
+            resource_binding = CreateOrGetStableBindingSet(material_key, pipeline, bindings);
         if (!resource_binding.IsValid())
         {
             return {};

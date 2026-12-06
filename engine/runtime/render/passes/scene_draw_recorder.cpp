@@ -15,17 +15,6 @@ namespace kpengine::render
 {
     namespace
     {
-        Vector4f PackBytes(uint32_t value) noexcept
-        {
-            constexpr float scale = 1.0f / 255.0f;
-            return {static_cast<float>(value & 0xffu) * scale,
-                    static_cast<float>((value >> 8u) & 0xffu) * scale,
-                    static_cast<float>((value >> 16u) & 0xffu) * scale,
-                    static_cast<float>((value >> 24u) & 0xffu) * scale};
-        }
-    }
-    namespace
-    {
         struct alignas(16) SelectionGpuData
         {
             Vector4f selected{};
@@ -241,6 +230,29 @@ namespace kpengine::render
             return {};
         }
 
+        if(pass==MaterialPass::GBuffer)
+        {
+            if(const auto *packet=resource_resolver.GpuClusters().Find(proxy.handle,section_index))
+            {
+                const auto pipeline=resource_resolver.FindClusterGpuPipeline(materials.GetInstanceTemplate(proxy.material));
+                const auto binding=frame_context.CreateMaterialBinding(materials,resource_resolver,proxy.material,
+                    {graphics::UniformBufferBinding{0,0,per_pass.buffer,per_pass.offset,per_pass.range},
+                     graphics::StorageBufferBinding{0,10,packet->instances,0,packet->instance_bytes,graphics::StorageBindingAccess::ReadOnly},
+                     graphics::StorageBufferBinding{0,11,packet->records,0,packet->record_bytes,graphics::StorageBindingAccess::ReadOnly}},pass,pipeline);
+                if(!binding.IsValid()||!recorder.BindPipeline(pipeline)||!recorder.BindGeometry(packet->geometry)||
+                    !recorder.BindResourceBindings(pipeline,binding.descriptor_set,binding.dynamic_offsets))return {};
+                const auto limit=resource_resolver.MaxIndirectDrawCount();
+                if(!limit)return {};
+                uint64_t calls=0;
+                for(uint32_t first=0;first<packet->command_count;)
+                {
+                    const auto count=std::min(limit,packet->command_count-first);
+                    if(!recorder.DrawIndexedIndirect(packet->commands,uint64_t(packet->first_command+first)*20,count))return {};
+                    first+=count;++calls;
+                }
+                return {true,calls,1};
+            }
+        }
         const FrameObjectStateKey object_key{proxy.handle, pass};
         auto object_it = frame_object_states_.find(object_key);
         if (object_it == frame_object_states_.end())
@@ -258,7 +270,7 @@ namespace kpengine::render
             per_object_data.temporal_state =
                 Vector4f{history_valid ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
             // Reserve zero as the clear value for shaders without identity outputs.
-            per_object_data.temporal_identity = PackBytes(proxy.handle.id + 1u);
+            per_object_data.temporal_identity = PackTemporalIdentity(proxy.handle.id + 1u);
             state.per_object = frame_context.UpdateStableUniform(
                 GetObjectUniformKey(proxy.handle), per_object_data);
             if (pass == MaterialPass::GBuffer)
@@ -311,7 +323,7 @@ namespace kpengine::render
         if (!recorder.BindPipeline(material_binding.pipeline)) return {};
         const auto cluster=pass==MaterialPass::GBuffer ? resource_resolver.Clusters().Find(proxy.handle) : nullptr;
         const auto material_template=materials.FindTemplate(materials.GetInstanceTemplate(proxy.material));
-        const bool cluster_material=cluster && material_template && material_template->shading_model==MaterialShadingModel::StandardPbr &&
+        const bool cluster_material=resource_resolver.cluster_settings.mode!=ClusterReferenceSettings::Mode::Gpu && cluster && material_template && material_template->shading_model==MaterialShadingModel::StandardPbr &&
             material_template->pipeline_state.blend_mode==MaterialBlendMode::Opaque;
         if(cluster_material) {if(!recorder.BindGeometry(cluster->geometry)) return {};}
         else recorder.BindMesh(proxy.mesh);
@@ -388,7 +400,7 @@ namespace kpengine::render
             object.previous_submitted_model = previous
                 ? Matrix4f::MakeTransformMatrix(*previous).Transpose() : object.model;
             object.temporal_state = {previous ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
-            object.temporal_identity = PackBytes(proxy.handle.id + 1u);
+            object.temporal_identity = PackTemporalIdentity(proxy.handle.id + 1u);
             data.selections[i].selected = {proxy.flags.selected ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
         }
         static_assert(sizeof(data.objects) <= 16384 && sizeof(data.selections) <= 16384);

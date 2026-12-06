@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <tuple>
 
 namespace kpengine::render
 {
@@ -24,6 +25,18 @@ namespace kpengine::render
         using Scope = RenderGraphAttachmentScope;
         struct Provider { const char *name; Role role; };
         constexpr Provider kProviders[]{
+            {"cluster.queue_a",Role::ClusterQueueA},
+            {"cluster.queue_b",Role::ClusterQueueB},
+            {"cluster.dispatch",Role::ClusterDispatch},
+            {"cluster.commands",Role::ClusterCommands},
+            {"cluster.draws",Role::ClusterDrawRecords},
+            {"cluster.instances",Role::ClusterInstances},
+            {"cluster.sections",Role::ClusterSections},
+            {"cluster.state",Role::ClusterState},
+            {"cluster.controls",Role::ClusterControls},
+            {"cluster.metadata",Role::ClusterMetadata},
+            {"cluster.diagnostic",Role::ClusterDiagnostic},
+
             {"area_shadow.raw", Role::AreaShadowRaw},
             {"area_shadow.history_read", Role::AreaShadowHistoryRead},
             {"area_shadow.history_write", Role::AreaShadowHistoryWrite},
@@ -119,6 +132,13 @@ namespace kpengine::render
         for (const auto reason : kSceneBatchBreakMetricIds)
             c.metrics.push_back({std::string(reason), GraphMetricUnit::Count,
                                  GraphMetricAggregation::Sum, "SceneDrawListBuilder"});
+        for(const auto &[name,role,usage,stage]:std::array{
+            std::tuple{"cg4_commands",Role::ClusterCommands,Usage::IndirectArguments,Stage::DrawIndirect},
+            std::tuple{"cg4_instances_vs",Role::ClusterInstances,Usage::StorageRead,Stage::VertexShader},
+            std::tuple{"cg4_instances_fs",Role::ClusterInstances,Usage::StorageRead,Stage::FragmentShader},
+            std::tuple{"cg4_draws_vs",Role::ClusterDrawRecords,Usage::StorageRead,Stage::VertexShader},
+            std::tuple{"cg4_draws_fs",Role::ClusterDrawRecords,Usage::StorageRead,Stage::FragmentShader}})
+        {auto p=Group(role,Kind::Buffer,usage,stage);p.optional=true;c.inputs[name]=p;}
         c.outputs["gbuffer"] = Texture(Role::GBuffer, Usage::ColorAttachment); add(FixedRenderPassId::GBuffer, std::move(c));
         c = {}; c.type = "render.ssao_estimate"; c.owner = "Render/ScreenSpaceAoPass";
         c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(2, true));
@@ -464,6 +484,8 @@ namespace kpengine::render
             environment.features[names[i]] = conditions.*kRenderFrameConditionFields[i];
         environment.features["area_shadow"] = conditions.area_shadow_ready && conditions.ray_query_shadow;
         environment.features["gi_inputs"] = true;
+          environment.features["cluster_gpu"] = false;
+          environment.features["cluster_compare"] = false;
         environment.features["hiz_inputs"] = true;
         environment.features["ssgi_inputs"] = true;
         environment.features["ssgi_temporal_inputs"] = true;
@@ -475,7 +497,9 @@ namespace kpengine::render
         {
             PipelineImportProvider provider; const auto role = entry.role;
             provider.writable = role != Role::TemporalAaHistoryRead && role != Role::PathTraceHistory && role != Role::SceneGeometry && role != Role::SceneInstances;
-            if (role >= Role::AreaShadowRaw && role <= Role::AreaShadowHistoryWrite)
+            if(role>=Role::ClusterQueueA && role<=Role::ClusterMetadata){provider.kind=Kind::Buffer;provider.writable=role!=Role::ClusterInstances && role!=Role::ClusterSections && role!=Role::ClusterMetadata && role!=Role::ClusterControls;}
+            else if(role==Role::ClusterDiagnostic){graphics::RenderTargetDesc desc{1,1};desc.color_attachments={{TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM}};provider.texture=desc;}
+            else if (role >= Role::AreaShadowRaw && role <= Role::AreaShadowHistoryWrite)
             {
                 provider.frame_extent = true; provider.frame_extent_shift = 1;
                 provider.texture = AreaShadowPass::Describe(role != Role::AreaShadowRaw, 2, 2);

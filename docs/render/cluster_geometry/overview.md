@@ -1,9 +1,16 @@
 # Lightweight Cluster Geometry Overview
 
-**Status: CG0-CG3 complete, 2026-12-06. Offline hierarchy/cache, checked
-compute/indirect RHI, resident generations and independent CPU cut diagnostics
-are implemented. Editor V cycles Lit/Triangles/Clusters using actual cooked IDs.
-GPU valid-cut selection and production indirect submission remain CG4.**
+**Status: CG4 implemented; Animals baseline verified, 2026-12-06. Offline
+hierarchy/cache, residency, GPU valid-cut selection and indexed indirect bins
+work alongside independent CPU diagnostics. Editor V cycles Lit/Triangles/Clusters.
+CG5 integration and CG6 broader acceptance remain open.**
+
+[CG4 evidence](../../../.spec/journal/2026-12-06-render-cg4.md) records native
+oracle/failure checks and the CPU/load fixes. The
+[Animals comparison](../../../.spec/journal/2026-12-06-animals-traditional-lod.md)
+includes full mesh, conventional mesh LOD and Lightweight Nanite, with rendered
+and triangle views, PSNR/SSIM and optimized timing. Lower GPU timed-pass cost
+does not yet improve actual frame throughput; CPU recording costs more.
 
 Build a compatible cluster hierarchy offline, select a valid cut on the GPU,
 and efficiently rasterize the selected visible clusters. This is a bounded

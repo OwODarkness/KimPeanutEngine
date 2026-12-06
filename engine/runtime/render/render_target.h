@@ -60,6 +60,7 @@ namespace kpengine::render
         friend class WorldIrradiancePass;
         friend class AreaShadowPass;
         friend class ComputeIndirectFixture;
+        friend class ClusterGpuSelection;
 
         void Initialize(graphics::RenderBackend &backend, const graphics::RenderTargetDesc &desc);
         // Wraps a target another owner allocated, such as one taken from the

@@ -59,6 +59,7 @@ namespace kpengine::render
         void Clear();
 
         const std::vector<MeshProxy> &Snapshot() const noexcept { return snapshot_; }
+        const SubmittedTransformHistory &TransformHistory() const noexcept {return transform_history_;}
         const std::vector<VisibleMeshSection> &BuildSectionCandidates(
             const RenderResourceResolver &resource_resolver);
         std::vector<VisibleMeshSection> BuildVisibleSections(

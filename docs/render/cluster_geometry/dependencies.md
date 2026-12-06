@@ -1,6 +1,6 @@
 # Cluster Geometry Dependencies and Reuse
 
-**Status: CG0-CG3 owner map implemented; GPU selection remains planned.** [Architecture](PLANS.md) defines the data contract.
+**Status: CG0-CG4 owner map implemented; CG4 native acceptance in progress.** [Architecture](PLANS.md) defines the data contract.
 
 | Operation | Existing candidate inspected | Reuse/extension decision |
 | --- | --- | --- |
@@ -58,3 +58,14 @@ Runtime preparation and Render link the product library, not the simplifier.
 The new Asset cache reader and composed Render resident owner extend the
 existing transaction, resolver, material pipeline and scene recorder; neither
 frame orchestration nor Resource acquires native GPU ownership.
+
+CG4 composes `ClusterGpuSelection` beside residency in the same resolver.
+`cluster_gpu_pipeline` owns its immutable stage layouts and graph adapter;
+selection queues, instance/control tables, bins, delayed comparison and retirement
+stay with the selector. `DeferredRenderer` forwards the frame inputs and imports
+owned resources. `SceneDrawRecorder` reuses section packets/material bindings and
+records bounded indirect calls per bin. `FrameContext` retains binding caches;
+storage generation/range participates in GPU material binding keys. Frustum plane
+export and temporal identity packing extend their existing domain owners.
+No new runtime module, third-party dependency or native backend access is added.
+The GPU shader contract test explicitly links the existing `KP::Shaderc` target.

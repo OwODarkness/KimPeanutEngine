@@ -19,6 +19,12 @@ namespace kpengine::render
         // Returns false only when an AABB is definitely outside a plane. Invalid
         // bounds stay visible so bad producer data cannot make geometry disappear.
         bool Intersects(const spatial::AABB &bounds) const;
+        std::array<std::array<float,4>,6> PackedPlanes() const
+        {
+            std::array<std::array<float,4>,6> result{};
+            for(size_t i=0;i<6;++i)result[i]={planes_[i].normal.x_,planes_[i].normal.y_,planes_[i].normal.z_,planes_[i].distance};
+            return result;
+        }
 
     private:
         struct Plane

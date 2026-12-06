@@ -1,6 +1,7 @@
 # Cluster Geometry Architecture
 
-**Status: CG0-CG3 complete; resident CPU reference works, GPU cut selection pending.** Entry: [overview](overview.md); status: [TODO](TODO.md).
+**Status: CG4 GPU cut/indirect path implemented with Animals baseline evidence;
+CG5 integration and CG6 broader acceptance remain open.** Entry: [overview](overview.md); status: [TODO](TODO.md).
 
 ## Boundary and existing baseline
 

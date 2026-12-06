@@ -10,9 +10,9 @@ details and stage checklists belong in the linked submodule documents.
   concrete CG0-CG7 plans each include execution TODOs. ->
   [overview](cluster_geometry/overview.md),
   [planning evidence](../../.spec/journal/2026-12-06-render-cluster-geometry.md)
-- [ ] **Core implementation and acceptance:** CG0-CG3 baseline, cooker, RHI prerequisites and resident CPU oracle are complete;
-  next are GPU cut/indirect submission,
-  material/motion/fallback integration and CG6 acceptance. Stage authority:
+- [ ] **Core implementation and acceptance:** CG0-CG3 and the CG4 Animals GPU
+  cut/indirect baseline are implemented; next are material/motion/fallback
+  integration and CG6 broader acceptance. Stage authority:
   [roadmap](cluster_geometry/TODO.md). The early triangle diagnostic is separate from GPU cluster selection.
 - [ ] **Separate extensions:** CG7 conservative Hi-Z follows accepted core;
   streaming, software rasterization, visibility buffers and mesh shaders remain

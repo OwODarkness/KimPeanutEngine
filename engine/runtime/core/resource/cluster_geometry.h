@@ -78,8 +78,6 @@ namespace kpengine::resource
         const ClusterCookSettings &settings = {}, asset::ContentHash source = {});
     void ValidateClusterProduct(const ClusterProduct &product,
                                 const data::MeshData *source = nullptr);
-    // Reuse structural proof from deserialization; verify only source identity/coverage.
-    void ValidateClusterSourceCoverage(const ClusterProduct &validated_product, const data::MeshData &source);
     uint64_t ClusterProductByteCount(const ClusterProduct &product);
     std::vector<std::byte> SerializeClusterProduct(const ClusterProduct &product);
     ClusterProduct DeserializeClusterProduct(std::span<const std::byte> bytes);

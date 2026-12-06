@@ -39,6 +39,8 @@ light/clustered_lighting.cpp
 render_resource_resolver.cpp
 cluster_geometry/compute_indirect_fixture.cpp
 cluster_geometry/cluster_residency.cpp
+cluster_geometry/cluster_gpu_selection.cpp
+cluster_geometry/cluster_gpu_pipeline.cpp
 material/material_system.cpp
 material/material_asset_resolver.cpp
 render_world/render_world.cpp

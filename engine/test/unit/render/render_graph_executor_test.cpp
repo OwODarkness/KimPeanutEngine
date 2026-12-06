@@ -552,3 +552,22 @@ TEST(RenderGraphExecutorTest, PreservingMrtLoadUsesOneWholeTargetAndNeverSamples
     EXPECT_EQ(probe->color_load_overrides[0].second, graphics::RenderTargetLoadOp::Load);
     targets.Cleanup();
 }
+
+TEST(RenderGraphExecutorTest, PhysicalLookupPreservesKindsGraphsVersionsAndCopies)
+{
+    RenderGraphBindings bindings;
+    std::string error;
+    const GraphBufferHandle first{17, 3, 0}, next{17, 3, 1};
+    const std::array<kpengine::graphics::BufferHandle, 1> buffers{{{11, 1}}};
+    ASSERT_TRUE(bindings.AddBuffers(first, RenderFrameResourceRole::ClusterQueueA, buffers, error));
+    ASSERT_TRUE(bindings.AddBuffers(next, RenderFrameResourceRole::ClusterQueueA, buffers, error));
+    EXPECT_FALSE(bindings.AddBuffers(first, RenderFrameResourceRole::ClusterQueueA, buffers, error));
+    EXPECT_EQ(bindings.ResolveBuffers(next).front(), buffers.front());
+    EXPECT_TRUE(bindings.ResolveBuffers({17, 3, 2}).empty());
+    EXPECT_TRUE(bindings.ResolveBuffers({18, 3, 0}).empty());
+    EXPECT_TRUE(bindings.ResolveAccelerationStructures({17, 3, 0}).empty());
+    auto copy = bindings;
+    bindings.Clear();
+    EXPECT_TRUE(bindings.ResolveBuffers(first).empty());
+    EXPECT_EQ(copy.ResolveBuffers(first).front(), buffers.front());
+}

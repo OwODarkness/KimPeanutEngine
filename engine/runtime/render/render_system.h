@@ -33,6 +33,7 @@
 #include "path_trace_settings.h"
 #include "cluster_geometry/compute_indirect_fixture.h"
 #include "cluster_geometry/cluster_residency.h"
+#include "cluster_geometry/cluster_gpu_selection.h"
 #include "platform/gpu_stats_sampler.h"
 
 namespace kpengine::graphics
@@ -197,6 +198,7 @@ namespace kpengine::render
         void SetClusterReferenceSettings(ClusterReferenceSettings s) {cluster_settings_.store(std::make_shared<const ClusterReferenceSettings>(std::move(s)));}
         ClusterReferenceSettings GetClusterReferenceSettings() const {return *cluster_settings_.load();}
         ClusterReferenceStatus GetClusterReferenceStatus() const {return *cluster_status_.load();}
+        ClusterGpuStatus GetClusterGpuStatus() const {return *cluster_gpu_status_.load();}
         bool RequestComputeIndirectFixture(std::string mode) { return compute_fixture_.Request(std::move(mode)); }
         ComputeIndirectFixtureStatus GetComputeIndirectFixtureStatus() const { return compute_fixture_.Status(); }
         void SetDebugViewDemand(DebugViewConsumer consumer,
@@ -327,6 +329,7 @@ namespace kpengine::render
         ComputeIndirectFixture compute_fixture_;
         std::atomic<std::shared_ptr<const ClusterReferenceSettings>> cluster_settings_{std::make_shared<const ClusterReferenceSettings>()};
         std::atomic<std::shared_ptr<const ClusterReferenceStatus>> cluster_status_{std::make_shared<const ClusterReferenceStatus>()};
+        std::atomic<std::shared_ptr<const ClusterGpuStatus>> cluster_gpu_status_{std::make_shared<const ClusterGpuStatus>()};
         std::atomic<bool> triangle_view_available_{false};
         std::atomic<bool> cluster_view_available_{false};
         std::shared_ptr<const PreparedRenderAssetCatalog>

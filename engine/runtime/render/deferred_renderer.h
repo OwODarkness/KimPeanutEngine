@@ -185,7 +185,8 @@ namespace kpengine::render
         RendererFrameTargets frame_targets_;
         // One compiled plan per frame-start condition set, each compiled once.
         // The compiled plan is now the only authority for pass order.
-        std::array<std::optional<CompiledRenderFramePlan>, kRenderFrameVariantCount> frame_plans_;
+        std::vector<std::optional<CompiledRenderFramePlan>> frame_plans_ =
+            std::vector<std::optional<CompiledRenderFramePlan>>(kRenderFrameVariantCount * 4);
         NativePipelinePassCatalog pass_catalog_;
         std::shared_ptr<const data::PipelineArtifact> pipeline_artifact_;
         asset::AssetID selected_pipeline_;
@@ -232,6 +233,7 @@ namespace kpengine::render
         AreaShadowPass area_shadow_pass_;
         TemporalIrradiancePass temporal_irradiance_pass_;
         graphics::Extent2D compiled_frame_extent_{};
+        graphics::Extent2D compiled_cluster_diagnostic_extent_{};
         HeightFogSettings height_fog_settings_;
         CaptureViewPass capture_view_pass_;
         PathTracingPass path_tracing_pass_;

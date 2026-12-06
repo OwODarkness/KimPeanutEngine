@@ -39,8 +39,10 @@ namespace kpengine::render
         {
             constexpr const char *kinds[]{"texture", "buffer", "acceleration_structure"};
             constexpr const char *usages[]{"undefined", "sampled", "color_attachment", "depth_attachment", "transfer_source",
-                "transfer_destination", "as_build_input", "as_build_output", "as_read", "storage_read", "storage_write", "present"};
-            constexpr const char *stages[]{"none", "fragment_shader", "compute_shader", "ray_tracing_shader", "transfer"};
+                "transfer_destination", "as_build_input", "as_build_output", "as_read", "storage_read", "storage_write", "present", "indirect_arguments", "vertex_input", "index_input"};
+            constexpr const char *stages[]{"none", "fragment_shader", "compute_shader", "ray_tracing_shader", "transfer", "vertex_shader", "draw_indirect", "vertex_input"};
+            static_assert(std::size(usages)==static_cast<size_t>(RenderGraphUsage::IndexInput)+1);
+            static_assert(std::size(stages)==static_cast<size_t>(RenderGraphStage::VertexInput)+1);
             Json formats = Json::array();
             for (const auto format : port.formats)
             {

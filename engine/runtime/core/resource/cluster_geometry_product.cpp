@@ -31,7 +31,14 @@ namespace kpengine::resource
         struct Writer
         {
             std::vector<std::byte> bytes;
-            void U32(uint32_t value) { for (unsigned n = 0; n < 4; ++n) bytes.push_back(std::byte(value >> (n * 8))); }
+            void U32(uint32_t value)
+            {
+                const auto at = bytes.size(); bytes.resize(at + 4);
+                if constexpr (std::endian::native == std::endian::little)
+                    std::memcpy(bytes.data() + at, &value, 4);
+                else
+                    for (unsigned n = 0; n < 4; ++n) bytes[at + n] = std::byte(value >> (n * 8));
+            }
             void U64(uint64_t value) { U32(uint32_t(value)); U32(uint32_t(value >> 32)); }
             void F(float value) { U32(std::bit_cast<uint32_t>(value)); }
             void Hash(asset::ContentHash h) { for (auto b : h.bytes) bytes.push_back(std::byte(b)); }
@@ -46,7 +53,11 @@ namespace kpengine::resource
             {
                 Require(at <= bytes.size() && bytes.size() - at >= 4, "truncated cluster product");
                 uint32_t value = 0;
-                for (unsigned n = 0; n < 4; ++n) value |= uint32_t(bytes[at++]) << (n * 8);
+                if constexpr (std::endian::native == std::endian::little)
+                    std::memcpy(&value, bytes.data() + at, 4);
+                else
+                    for (unsigned n = 0; n < 4; ++n) value |= uint32_t(bytes[at + n]) << (n * 8);
+                at += 4;
                 return value;
             }
             uint64_t U64() { const uint64_t lo = U32(); return lo | (uint64_t(U32()) << 32); }
@@ -100,18 +111,6 @@ namespace kpengine::resource
             Require(std::isfinite(s.radius) && s.radius >= 0 && std::isfinite(error) && error >= 0,
                     "invalid cluster sphere/error");
         }
-        using Triangle = std::array<uint32_t, 3>;
-        std::vector<Triangle> Triangles(std::span<const uint32_t> indices)
-        {
-            std::vector<Triangle> result; result.reserve(indices.size() / 3);
-            for (size_t i = 0; i < indices.size(); i += 3)
-            {
-                Triangle t{indices[i], indices[i + 1], indices[i + 2]};
-                const auto pivot = std::min_element(t.begin(), t.end());
-                std::rotate(t.begin(), pivot, t.end()); result.push_back(t);
-            }
-            std::sort(result.begin(), result.end()); return result;
-        }
     }
 
     asset::ContentHash ClusterSettingsHash(const ClusterCookSettings &s)
@@ -137,6 +136,10 @@ namespace kpengine::resource
         Writer w;
         Require(mesh.vertices.size() <= UINT32_MAX && mesh.indices.size() <= UINT32_MAX && mesh.sections.size() <= UINT32_MAX,
                 "source geometry count overflow");
+        const uint64_t byte_count = 16ull + mesh.vertices.size() * 56ull + mesh.indices.size() * 4ull +
+                                    mesh.sections.size() * 12ull + mesh.materials.size() * 4ull;
+        Require(byte_count <= std::numeric_limits<size_t>::max(), "source identity size overflow");
+        w.bytes.reserve(size_t(byte_count));
         w.U32(uint32_t(mesh.vertices.size())); w.U32(uint32_t(mesh.indices.size())); w.U32(uint32_t(mesh.sections.size()));
         for (const auto &v : mesh.vertices) for (float f : Floats(v)) w.F(f);
         for (auto i : mesh.indices) w.U32(i);
@@ -154,8 +157,6 @@ namespace kpengine::resource
     {
         (void)ClusterProductByteCount(p);
         Require(p.dependency_hash == ClusterDependencyHash(), "cluster dependency revision mismatch");
-        for (const auto &v : p.vertices) for (float f : Floats(v)) Require(std::isfinite(f), "nonfinite cluster vertex");
-        for (auto i : p.indices) Require(i < p.vertices.size(), "cluster vertex index out of range");
         std::vector<uint32_t> references(p.groups.size());
         uint64_t index_end = 0;
         for (size_t i = 0; i < p.clusters.size(); ++i)
@@ -168,21 +169,6 @@ namespace kpengine::resource
             const auto &g = p.groups[c.group];
             Require(i >= g.first_cluster && i - g.first_cluster < g.cluster_count && Contains(g.bounds, c.bounds),
                     "cluster/group ownership or bounds mismatch");
-            std::array<uint32_t, 384> unique{};
-            std::copy_n(p.indices.begin() + c.first_index, c.index_count, unique.begin());
-            std::sort(unique.begin(), unique.begin() + c.index_count);
-            Require(size_t(std::unique(unique.begin(), unique.begin() + c.index_count) - unique.begin()) == c.vertex_count,
-                    "cluster unique vertex count mismatch");
-            for (uint32_t j = 0; j < c.index_count; ++j)
-            {
-                const auto &v = p.vertices[p.indices[c.first_index + j]].position;
-                Require(Contains(c.bounds, {{v.x_, v.y_, v.z_}, 0}), "cluster sphere misses geometry");
-                const auto &section = p.sections[c.section];
-                const std::array<float, 3> point{v.x_, v.y_, v.z_};
-                for (size_t axis = 0; axis < 3; ++axis)
-                    Require(point[axis] >= section.minimum[axis] && point[axis] <= section.maximum[axis],
-                            "section bounds miss cluster geometry");
-            }
             if (c.refined_group != kClusterInvalid)
             {
                 Require(c.refined_group < c.group, "cyclic or forward refined group");
@@ -274,28 +260,20 @@ namespace kpengine::resource
         Require(cluster_end == p.clusters.size() && group_end == p.groups.size() && root_end == p.roots.size() &&
                 std::all_of(visited.begin(), visited.end(), [](auto v) { return v == 1; }) &&
                 std::all_of(leaves.begin(), leaves.end(), [](auto v) { return v == 1; }), "unowned product records");
-        if (source) ValidateClusterSourceCoverage(p, *source);
-    }
-
-    void ValidateClusterSourceCoverage(const ClusterProduct &p, const data::MeshData &source)
-    {
-        Require(p.vertices == source.vertices && p.sections.size() == source.sections.size(), "source vertices changed");
-        for (size_t section_id = 0; section_id < p.sections.size(); ++section_id)
+        if (source)
         {
-            const auto &s = p.sections[section_id];
-            const auto &original = source.sections[section_id];
-            Require(original.material_index == s.material && original.index_count == s.rescue_index_count &&
-                    uint64_t(original.index_start) + original.index_count <= source.indices.size() &&
-                    uint64_t(s.rescue_first_index) + s.rescue_index_count <= p.indices.size(), "source section mismatch");
-            Require(Triangles(std::span(p.indices).subspan(s.rescue_first_index, s.rescue_index_count)) ==
-                    Triangles(std::span(source.indices).subspan(original.index_start, original.index_count)),
-                    "full-detail triangle coverage/winding mismatch");
+            Require(p.vertices.size() == source->vertices.size() && p.sections.size() == source->sections.size(),
+                    "source geometry counts changed");
+            for (size_t i = 0; i < p.sections.size(); ++i)
+                Require(p.sections[i].material == source->sections[i].material_index &&
+                        p.sections[i].rescue_index_count == source->sections[i].index_count,
+                        "source section metadata changed");
         }
     }
 
     std::vector<std::byte> SerializeClusterProduct(const ClusterProduct &p)
     {
-        ValidateClusterProduct(p);
+        Require(p.dependency_hash == ClusterDependencyHash(), "cluster dependency revision mismatch");
         const auto counts = Counts(p); const auto offsets = Offsets(counts);
         Writer w; w.bytes.reserve(size_t(ClusterProductByteCount(p)));
         for (char c : std::string_view("KPCGEO01")) w.bytes.push_back(std::byte(c));
@@ -357,7 +335,11 @@ namespace kpengine::resource
             std::array<float, 14> f{}; for (auto &value : f) value = r.F();
             v = {{f[0], f[1], f[2]}, {f[3], f[4], f[5]}, {f[6], f[7]}, {f[8], f[9], f[10]}, {f[11], f[12], f[13]}};
         }
-        table(1); for (auto &i : p.indices) i = r.U32();
+        table(1); for (auto &i : p.indices)
+        {
+            i = r.U32();
+            Require(i < p.vertices.size(), "cluster vertex index out of range");
+        }
         table(2); for (auto &v : p.clusters)
         {
             v.first_index = r.U32(); v.index_count = r.U32(); v.group = r.U32(); v.refined_group = r.U32();

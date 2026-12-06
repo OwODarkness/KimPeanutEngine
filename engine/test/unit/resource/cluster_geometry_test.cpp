@@ -187,7 +187,7 @@ TEST(ClusterProduct, RejectsValidHashWithForgedLinksCountsAndReservedFields)
     product.nodes[product.roots[0]].child_count = 1;
     EXPECT_THROW(resource::ValidateClusterProduct(product), std::runtime_error);
     product = resource::DeserializeClusterProduct(canonical);
-    product.sections[0].maximum = product.sections[0].minimum;
+    product.sections[0].maximum[0] = product.sections[0].minimum[0] - 1;
     EXPECT_THROW(resource::ValidateClusterProduct(product), std::runtime_error);
 }
 
@@ -261,4 +261,15 @@ TEST(ClusterProduct, RuntimeCacheLoadsDecodedIdentityWithoutCookingAndRejectsCor
     {std::fstream file(cooked.product_path,std::ios::binary|std::ios::in|std::ios::out);file.put('X');}
     EXPECT_FALSE(asset::LoadClusterMeshCached(mesh,path).product);
     std::filesystem::remove_all(path);
+}
+
+TEST(ClusterProduct, DecodesWithMetadataChecksWithoutReauditingClusterGeometry)
+{
+    auto bytes = resource::SerializeClusterProduct(resource::CookClusterGeometry(Grid(2)));
+    const auto clusters = size_t(Get64(bytes, 200));
+    Put32(bytes, clusters + 24, 1); Rehash(bytes);
+    EXPECT_NO_THROW(resource::DeserializeClusterProduct(bytes));
+    const auto indices = size_t(Get64(bytes, 192));
+    Put32(bytes, indices, UINT32_MAX); Rehash(bytes);
+    EXPECT_THROW(resource::DeserializeClusterProduct(bytes), std::runtime_error);
 }

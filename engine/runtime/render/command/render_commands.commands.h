@@ -97,7 +97,10 @@ KP_COMMAND(ClusterReference,
     Description("Query or select CG3 resident full-detail/CPU oracle diagnostics"),
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
-    Arguments(Arg(mode, Enum, Optional, Values("source", "full", "flat", "bvh")),
+    Arguments(Arg(mode, Enum, Optional, Values("source", "full", "flat", "bvh", "gpu")),
         Arg(threshold, Float, Optional), Arg(resident_mib, UnsignedInteger, Optional),
         Arg(scratch_mib, UnsignedInteger, Optional), Arg(reload, Boolean, Optional, Default(false)),
-        Arg(fail_upload, Boolean, Optional, Default(false))))
+        Arg(fail_upload, Boolean, Optional, Default(false)),
+        Arg(culling, Boolean, Optional), Arg(full_detail, Boolean, Optional),
+        Arg(compare, Boolean, Optional, Default(false)), Arg(queue_limit, UnsignedInteger, Optional),
+        Arg(command_limit, UnsignedInteger, Optional), Arg(fail_reset, Boolean, Optional)))

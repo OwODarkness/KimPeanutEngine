@@ -67,6 +67,17 @@ namespace kpengine::render
         AreaShadowRaw,
         AreaShadowHistoryRead,
         AreaShadowHistoryWrite,
+        ClusterQueueA,
+        ClusterQueueB,
+        ClusterDispatch,
+        ClusterCommands,
+        ClusterDrawRecords,
+        ClusterInstances,
+        ClusterSections,
+        ClusterState,
+        ClusterControls,
+        ClusterMetadata,
+        ClusterDiagnostic,
         Count,
     };
 

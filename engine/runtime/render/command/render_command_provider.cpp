@@ -393,7 +393,7 @@ namespace kpengine::render
                 if(const auto mode=call.arguments.find("mode");mode!=call.arguments.end())
                 {
                     const auto &name=std::get<std::string>(mode->second);
-                    s.mode=name=="full"?ClusterReferenceSettings::Mode::Full:name=="flat"?ClusterReferenceSettings::Mode::Flat:
+                    s.mode=name=="gpu"?ClusterReferenceSettings::Mode::Gpu:name=="full"?ClusterReferenceSettings::Mode::Full:name=="flat"?ClusterReferenceSettings::Mode::Flat:
                         name=="bvh"?ClusterReferenceSettings::Mode::Bvh:ClusterReferenceSettings::Mode::Source;
                     if(const auto a=call.arguments.find("threshold");a!=call.arguments.end())s.threshold=std::get<double>(a->second);
                     if(const auto a=call.arguments.find("resident_mib");a!=call.arguments.end())
@@ -403,11 +403,20 @@ namespace kpengine::render
                     if(!std::isfinite(s.threshold)||s.threshold<0||s.resident_budget>(512ull<<20)||s.scratch_budget>(64ull<<20))
                         return command::CommandResult{command::CommandStatus::Failed,"Cluster policy limit exceeded",context.request_id,{}};
                     s.reload=std::get<bool>(call.arguments.at("reload"));s.fail_upload=std::get<bool>(call.arguments.at("fail_upload"));
+                    for(const auto &[key,target]:std::array<std::pair<const char *,bool *>,3>{{{"culling",&s.frustum_culling},{"full_detail",&s.gpu_full_detail},{"fail_reset",&s.fail_reset}}})
+                        if(const auto a=call.arguments.find(key);a!=call.arguments.end())*target=std::get<bool>(a->second);
+                    for(const auto &[key,target]:std::array<std::pair<const char *,uint32_t *>,2>{{{"queue_limit",&s.queue_limit},{"command_limit",&s.command_limit}}})
+                        if(const auto a=call.arguments.find(key);a!=call.arguments.end()){const auto n=std::get<uint64_t>(a->second);if(n>UINT32_MAX)return command::CommandResult{command::CommandStatus::Failed,"GPU capacity limit exceeds ABI",context.request_id,{}};*target=uint32_t(n);}
+                    if(std::get<bool>(call.arguments.at("compare")))++s.comparison_request;
                     ++s.revision;system->SetClusterReferenceSettings(s);
                 }
                 const auto r=system->GetClusterReferenceStatus();
+                const auto gpu=system->GetClusterGpuStatus();
                 return command::CommandResult{command::CommandStatus::Success,r.diagnostic,context.request_id,
-                    {{"resident_bytes",r.resident_bytes},{"retired_bytes",r.retired_bytes},{"scratch_bytes",r.scratch_bytes},
+                    {{"gpu_ready",gpu.ready},{"gpu_scratch_bytes",gpu.scratch_bytes},{"gpu_instances",gpu.instances},{"gpu_bins",gpu.bins},
+                     {"gpu_comparison",gpu.comparison},{"gpu_diagnostic",gpu.diagnostic},{"gpu_comparison_request",gpu.comparison_request},{"gpu_comparison_frame",gpu.comparison_frame},
+                     {"gpu_selected_clusters",gpu.selected_clusters},{"gpu_selected_triangles",gpu.selected_triangles},{"gpu_rescue_instances",gpu.rescue_instances},
+                     {"gpu_compared_instances",gpu.compared_instances},{"gpu_indirect_calls",gpu.indirect_calls},{"resident_bytes",r.resident_bytes},{"retired_bytes",r.retired_bytes},{"scratch_bytes",r.scratch_bytes},
                      {"selected_clusters",r.selected_clusters},{"selected_triangles",r.selected_triangles},
                      {"admitted_instances",r.admitted_instances},{"fallback_instances",r.fallback_instances},
                      {"command_capacity",r.command_capacity},{"node_capacity",r.node_capacity},

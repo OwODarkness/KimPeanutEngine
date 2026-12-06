@@ -21,6 +21,7 @@
 #include "render_profile.h"
 #include "geometry_diagnostic_view.h"
 #include "cluster_geometry/cluster_residency.h"
+#include "cluster_geometry/cluster_gpu_selection.h"
 
 namespace kpengine::asset
 {
@@ -109,6 +110,8 @@ namespace kpengine::render
         graphics::PipelineHandle GetOrCreateComputePipeline(asset::AssetID program_id,
                                                             const graphics::ComputePipelineDesc &desc);
         uint32_t GetMeshTriangleCount(graphics::MeshHandle mesh) const;
+        uint32_t MaxIndirectDrawCount() const {return backend_->GetCapabilities().max_draw_indirect_count;}
+        graphics::PipelineHandle FindClusterGpuPipeline(MaterialTemplateHandle) const;
         // Render owns this API-neutral copy of the imported section ranges.
         // Callers use it to issue one indexed draw per section without
         // reaching into backend mesh resources.
@@ -145,6 +148,8 @@ namespace kpengine::render
         void Cleanup();
         ClusterResidency &Clusters() {return clusters_;}
         const ClusterResidency &Clusters() const {return clusters_;}
+        ClusterGpuSelection &GpuClusters() {return gpu_clusters_;}
+        const ClusterGpuSelection &GpuClusters() const {return gpu_clusters_;}
         ClusterReferenceSettings cluster_settings;
 
     private:
@@ -152,12 +157,13 @@ namespace kpengine::render
                                              graphics::PipelineDesc &out_desc,
                                              const MaterialPipelineState *material_state,
                                              bool bindless_texture_table_compatible,
-                                             MaterialPass pass);
+                                             MaterialPass pass, bool cluster_gpu=false);
         static graphics::TextureSettings DefaultTextureSettings();
         graphics::SamplerHandle GetOrCreateDefaultSampler();
         graphics::SamplerHandle GetOrCreateSampler(const MaterialSamplerDesc &desc);
 
         ClusterResidency clusters_;
+        ClusterGpuSelection gpu_clusters_;
         graphics::RenderBackend *backend_ = nullptr;
         const PreparedRenderAssetCatalog *prepared_assets_ = nullptr;
         std::unordered_map<PipelineCacheKey, graphics::PipelineHandle, PipelineCacheKeyHash>
@@ -180,6 +186,7 @@ namespace kpengine::render
         std::unordered_map<MaterialTemplateHandle,
                            std::unordered_map<MaterialPass, graphics::PipelineHandle>>
             cluster_pipelines_;
+        std::unordered_map<MaterialTemplateHandle,std::array<graphics::PipelineHandle,3>> cluster_gpu_pipelines_;
         GeometryDiagnosticView geometry_diagnostic_view_ = GeometryDiagnosticView::Lit;
         std::unordered_map<MaterialInstanceHandle, ResolvedMaterialTextureBindings>
             material_texture_bindings_;

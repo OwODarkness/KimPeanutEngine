@@ -1,6 +1,6 @@
 # CG4 — GPU Valid Cut and Indexed Indirect Rasterization
 
-- Status: proposed. Dependencies: [CG2](CG2.md), [CG3](CG3.md).
+- Status: implemented; native Animals baseline verified. Dependencies: [CG2](CG2.md), [CG3](CG3.md).
 - Owner: focused Render cluster-selection pass; graph schedules; Graphics encodes.
 - Exit status: [roadmap](../TODO.md).
 
@@ -56,19 +56,37 @@ opaque shader ABI; broader compatibility is [CG5](CG5.md).
 
 ## TODO and acceptance
 
-- [ ] Implement instance/product shader ABI and stable material bins.
-- [ ] Implement graph scratch/reset/seed/setup/breadth-first selection passes.
-- [ ] Implement exact paired predicate and conservative frustum filtering.
-- [ ] Implement indirect command packing, zero tails and per-bin raster recording.
-- [ ] Implement same-frame whole-instance rescue and stale-frame protection.
+- [x] Implement instance/product shader ABI and stable material bins.
+- [x] Implement graph scratch/reset/seed/setup/breadth-first selection passes.
+- [x] Implement exact paired predicate and conservative frustum filtering.
+- [x] Implement indirect command packing, zero tails and per-bin raster recording.
+- [x] Implement same-frame whole-instance rescue and stale-frame protection.
+- [x] Match Animals full/1 px/4 px GPU identities to both CPU oracles; exercise
+  threshold equality/offset, near plane, empty view and queue/command saturation.
+- [x] Capture matched Animals rendered/triangle/cluster views and measure
+  optimized costs, including a conventional whole-mesh LOD comparison.
 - [ ] Add synthetic GPU oracle comparisons for seams, terminal forests, ties,
   near-plane cases, empty views, threshold sweeps and forced saturation.
 - [ ] Capture Debug Vulkan textured dense/analytic fixtures with zero validation
   errors and source/CPU/GPU visualizations; retain conventional OpenGL output.
-- [ ] Inspect command traces/metrics to establish no normal-frame selection
+- [x] Inspect command traces/metrics to establish no normal-frame selection
   readback, CPU cut, or CPU loop over selected clusters.
 
 Validation: affected Graphics/graph/Render tests plus real Debug Vulkan MCP
 runtime. Measure preliminary RelWithDebInfo selection and zero-tail costs after
 correctness; CG6 owns performance acceptance. Same triangle counts alone do not
 establish oracle equivalence or coverage.
+
+Implementation: `ClusterGpuSelection` is composed in `RenderResourceResolver`.
+`cluster_gpu_pipeline` extends the existing compiled graph with 32 alternating
+setup/traversal levels and finalization before G-buffer indirect reads. Native
+work is recorded through CG2's checked interfaces. The compute ABI uses ten
+storage bindings, including read-only control storage; the PBR raster variants
+reuse instance/draw bindings 10/11. Unsupported materials remain conventional.
+See [execution evidence](../../../../.spec/journal/2026-12-06-render-cg4.md) for
+observed results and outstanding acceptance.
+
+The user scoped native work to Animals. Extra synthetic/textured/OpenGL cases
+above remain broader acceptance work; no new result is claimed for them.
+The [traditional LOD comparison](../../../../.spec/journal/2026-12-06-animals-traditional-lod.md)
+records matched render quality, PSNR/SSIM and measured performance limitations.

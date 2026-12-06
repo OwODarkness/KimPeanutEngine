@@ -1,6 +1,7 @@
 # Cluster Geometry Roadmap
 
-**Status: CG0-CG3 complete, 2026-12-06. CG4-CG6 remain pending.**
+**Status: CG0-CG3 complete; CG4 implemented and Animals baseline verified,
+2026-12-06. CG5 integration and CG6 broader acceptance remain pending.**
 Architecture: [PLANS](PLANS.md); entry: [overview](overview.md);
 contract: [spec](../../../.spec/specs/render-cluster-geometry.md).
 
@@ -30,9 +31,11 @@ Sponza remains a renderer regression fixture, not the primary geometry benchmark
 - [x] **[CG3](.plan/CG3.md):** prepared-product residency, admission, retirement,
   and a CPU cut oracle preserve source coverage and render full-detail parity.
   Real cluster-ID colors join the editor V cycle. [Evidence](../../../.spec/journal/2026-12-06-render-cg3.md).
-- [ ] **[CG4](.plan/CG4.md):** GPU search/cut equals the oracle away from documented
+- [x] **[CG4](.plan/CG4.md), Animals baseline:** GPU search/cut equals the oracle away from documented
   numeric ties, produces complete bounded indirect bins, and requires no CPU
   cut/readback for normal-frame submission.
+  [Evidence](../../../.spec/journal/2026-12-06-render-cg4.md).
+  Additional native/synthetic fixture coverage remains listed in the stage plan.
 - [ ] **[CG5](.plan/CG5.md):** supported materials, motion, picking, rigid updates,
   mixed fallback, shadows, and RT remain correct under the documented scope.
 - [ ] **[CG6](.plan/CG6.md):** textured Sponza, dense geometry, lifecycle/failure,

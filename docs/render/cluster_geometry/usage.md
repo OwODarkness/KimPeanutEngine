@@ -174,3 +174,24 @@ With source reference mode, cluster view temporarily displays full-detail
 clusters. Select a flat/BVH threshold first to inspect that simplified cut.
 Cluster shading is a diagnostic PBR alternate with emission colors; it does
 not change source materials or claim the CG4 instance-table shader ABI.
+
+## CG4 GPU controls
+
+Use `level/cg3_animals.level` for the dense, prepared-product fixture. Set
+`render.geometry.cluster` with `mode="gpu"`; `threshold` is the pixel error
+threshold. Normal GPU frames perform no CPU cut or selection readback.
+`culling=false` requests an unculled cut; `full_detail=true` selects original
+clusters. `compare=true` requests one delayed, frame-tagged comparison against
+both CPU oracles. Query the same command without arguments for `gpu_ready`,
+`gpu_comparison`, counts and diagnostics. Counts describe that comparison frame.
+
+`render.geometry.view` accepts `lit`, `triangles`, or `clusters`; the editor V
+cycle uses the same Render view enum. The GPU path requires compute/indirect
+support and nine simultaneous compute storage bindings. It admits canonical bound opaque PBR
+materials; unsupported instances keep their conventional geometry.
+
+For bounded failure checks, set `queue_limit=0` or `command_limit=0` together
+with `mode="gpu"` and `compare=true`. Finalization must replace the entire
+affected instance with its source section draws. Restore each limit to
+`4294967295`. `fail_reset=true` checks graph producer rejection; restore it to
+`false` before continuing. `mode="source"` leaves GPU selection.

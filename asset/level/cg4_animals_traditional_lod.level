@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "environment": {
+    "texture": "texture/hdr/qwantani_dusk_2_puresky_4k.hdr",
+    "ibl_intensity": 0.4
+  },
+  "objects": [
+    {
+      "id": "threedscans_animals",
+      "name": "Threedscans Animals - Traditional Mesh LOD",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_degrees": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "model": "model/threedscans_animals/cg4_traditional_lod",
+      "material": "material/cluster_geometry_clay.material",
+      "materials": [
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material",
+        "material/cluster_geometry_clay.material"
+      ],
+      "casts_shadow": true
+    },
+    {
+      "id": "main_camera",
+      "name": "Animals Overview Camera",
+      "kind": "camera",
+      "transform": {
+        "position": [
+          3.8,
+          2.6,
+          3.8
+        ],
+        "rotation_degrees": [
+          -26.65,
+          -123.83,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "projection": "perspective",
+      "near_plane": 0.02,
+      "far_plane": 100.0,
+      "field_of_view_degrees": 40.0,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "sun",
+      "name": "Animals Key Light",
+      "kind": "directional_light",
+      "direction": [
+        -0.4,
+        -1.0,
+        -0.3
+      ],
+      "color": [
+        1.0,
+        0.95,
+        0.86
+      ],
+      "intensity": 3.0,
+      "casts_shadow": true
+    }
+  ]
+}

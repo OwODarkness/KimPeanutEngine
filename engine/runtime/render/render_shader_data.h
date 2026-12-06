@@ -7,6 +7,11 @@
 
 namespace kpengine::render
 {
+    inline Vector4f PackTemporalIdentity(uint32_t value) noexcept
+    {
+        constexpr float scale=1.0f/255.0f;
+        return {float(value&255u)*scale,float((value>>8)&255u)*scale,float((value>>16)&255u)*scale,float(value>>24)*scale};
+    }
     struct PerPassData
     {
         CameraData camera_data;

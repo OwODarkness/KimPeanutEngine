@@ -34,6 +34,7 @@ layout(binding = 5) uniform sampler2D normal_texture;
 layout(binding = 6) uniform sampler2D metallic_texture;
 layout(binding = 7) uniform sampler2D roughness_texture;
 layout(binding = 8) uniform sampler2D occlusion_texture;
+#if !KP_CLUSTER_GPU
 layout(std140, binding = 9) uniform SelectionData
 {
 #if KP_SCENE_INSTANCING
@@ -42,6 +43,7 @@ layout(std140, binding = 9) uniform SelectionData
     vec4 selected;
 #endif
 } selection_data;
+#endif
 
 layout(binding = 0) uniform PerPassData
 {
@@ -52,7 +54,17 @@ layout(binding = 0) uniform PerPassData
     vec4 temporal_params;
     vec4 history_params;
 } pass_data;
-#if KP_SCENE_INSTANCING
+#if KP_CLUSTER_GPU
+struct ClusterInstanceData {
+    mat4 model; mat4 previous_submitted_model; vec4 temporal_state; vec4 temporal_identity;
+    uvec4 source; uvec4 ranges;
+};
+layout(std430,binding=10) readonly buffer ClusterInstances {ClusterInstanceData cluster_instances[];};
+layout(std430,binding=11) readonly buffer ClusterDraws {uvec4 cluster_draws[];};
+layout(location=5) flat in uint frag_instance_index;
+layout(location=7) flat in uint frag_triangle_base;
+#define object_data cluster_instances[frag_instance_index]
+#elif KP_SCENE_INSTANCING
 struct InstanceObjectData {
     mat4 model;
     mat4 previous_submitted_model;
@@ -172,7 +184,9 @@ void main()
     out_normal = vec4(normal, 1.0);
     out_material = vec4(metallic, roughness, occlusion, 1.0);
     out_emissive = vec4(max(material_data.emissive.rgb, vec3(0.0)), 1.0);
-#if KP_SCENE_INSTANCING
+#if KP_CLUSTER_GPU
+    out_selection=float(object_data.ranges.z&1u);
+#elif KP_SCENE_INSTANCING
     out_selection = selection_data.selected[frag_instance_index].x;
 #else
     out_selection = selection_data.selected.x;
@@ -206,6 +220,9 @@ void main()
     uint id = frag_cluster_id;
 #else
     uint id = uint(gl_PrimitiveID);
+#if KP_CLUSTER_GPU
+    id += frag_triangle_base;
+#endif
 #endif
     id ^= id >> 16;
     id *= 0x7feb352du;

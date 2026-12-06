@@ -1,0 +1,105 @@
+#version 450
+layout(local_size_x=64) in;
+layout(std430,binding=0) readonly buffer Metadata {uint meta[];};
+struct Instance {mat4 model;mat4 previous_model;vec4 temporal;vec4 identity;uvec4 source;uvec4 ranges;};
+layout(std430,binding=1) readonly buffer Instances {Instance instances[];};
+layout(std430,binding=2) readonly buffer Control {
+    vec4 camera_threshold;vec4 forward_near;vec4 projection;vec4 planes[6];
+    uvec4 counts;uvec4 tables;uvec4 ranges;uvec4 queues;uvec4 policy;uvec4 epoch;
+} c;
+layout(std430,binding=3) buffer QueueIn {uint qi[];};
+layout(std430,binding=4) buffer QueueOut {uint qo[];};
+layout(std430,binding=5) buffer Commands {uint args[];};
+layout(std430,binding=6) buffer Draws {uvec4 records[];};
+layout(std430,binding=7) buffer State {uint state[];};
+layout(std430,binding=8) readonly buffer Sections {uvec4 sections[];};
+layout(std430,binding=9) buffer Dispatch {uint dispatch_args[];};
+const uint INVALID=0xffffffffu;
+uint sb(){return c.counts.x*4u;}
+void fault(){atomicOr(state[sb()],1u);}
+vec4 sphere(uint word){return vec4(uintBitsToFloat(meta[word]),uintBitsToFloat(meta[word+1]),uintBitsToFloat(meta[word+2]),uintBitsToFloat(meta[word+3]));}
+bool refine(uint word){
+    if(c.policy.z!=0u || (meta[word+3]&1u)!=0u)return true;
+    vec4 b=sphere(word+4);vec3 d=(instances[c.counts.x].model*vec4(b.xyz,1)).xyz-c.camera_threshold.xyz;
+    float radius=b.w*c.projection.z;float distance=length(d)-radius;
+    if(dot(d,c.forward_near.xyz)-radius<=c.forward_near.w || distance<=c.forward_near.w)return true;
+    float error=uintBitsToFloat(meta[word+8])*c.projection.z*c.projection.x*c.projection.y*.5;
+    float projected=c.projection.w!=0.0?error:error/max(distance,c.forward_near.w);
+    return projected>c.camera_threshold.w;
+}
+void command(uint index,uint count,uint first,uint instance){
+    uint w=index*5u;args[w]=count;args[w+1]=count!=0u?1u:0u;args[w+2]=first;args[w+3]=0u;args[w+4]=instance;
+}
+bool visible(uint cluster){
+    if(c.policy.w==0u)return true;
+    vec4 b=sphere(cluster*16u+8u);vec3 center=(instances[c.counts.x].model*vec4(b.xyz,1)).xyz;
+    float radius=b.w*c.projection.z;
+    for(uint p=0u;p<6u;++p){float d=dot(c.planes[p].xyz,center)+c.planes[p].w;
+        if(d < -radius-1e-5*(abs(d)+radius+1.0))return false;}
+    return true;
+}
+void main(){
+    uint id=gl_GlobalInvocationID.x,base=c.queues.x;
+#if CG4_STAGE==0
+    if(id<c.queues.z){uint dst=c.ranges.w+id;command(dst,0u,0u,dst);records[dst]=uvec4(c.counts.x,INVALID,0u,0u);}
+    if(id<c.ranges.y)state[c.epoch.y*4u+c.ranges.z+id]=0u;
+    if(id==0u){
+        state[sb()]=0u;state[sb()+1]=c.epoch.x;state[sb()+2]=0u;state[sb()+3]=0u;
+        if(instances[c.counts.x].source.w!=c.epoch.z)state[sb()]=1u;
+        uint cap=min(c.queues.y,c.policy.x),roots=c.ranges.x;
+        qi[base]=min(roots,cap);qo[base]=0u;
+        if(roots>cap)state[sb()]=1u;
+        for(uint k=0u;k<min(roots,cap);++k){uint node=meta[c.tables.w+k];
+            if(node>=c.counts.y){state[sb()]=1u;node=0u;}
+            qi[base+4u+k*2u]=c.counts.x;qi[base+5u+k*2u]=node;}
+        dispatch_args[c.queues.w]=0u;dispatch_args[c.queues.w+1]=1u;dispatch_args[c.queues.w+2]=1u;
+    }
+#elif CG4_STAGE==1
+    if(id!=0u)return;
+    uint cap=min(c.queues.y,c.policy.x),count=min(qi[base],cap);
+    if(qi[base]>cap)fault();qo[base]=0u;
+    uint groups=(count+63u)/64u;if(groups>c.epoch.w){fault();groups=c.epoch.w;}
+    dispatch_args[c.queues.w]=groups;dispatch_args[c.queues.w+1]=1u;dispatch_args[c.queues.w+2]=1u;
+#elif CG4_STAGE==2
+    uint cap=min(c.queues.y,c.policy.x);
+    if(id>=min(qi[base],cap))return;
+    if(qi[base+4u+id*2u]!=c.counts.x){fault();return;}
+    uint node=qi[base+5u+id*2u];if(node>=c.counts.y){fault();return;}
+    uint n=c.tables.y+node*12u;if(!refine(n))return;
+    uint children=meta[n+1];
+    if(children!=0u){
+        uint first=meta[n];if(first>=c.counts.y || children>c.counts.y-first){fault();return;}
+        for(uint k=0u;k<children;++k){uint dst=atomicAdd(qo[base],1u);
+            if(dst>=cap){fault();continue;}qo[base+4u+dst*2u]=c.counts.x;qo[base+5u+dst*2u]=first+k;}
+        return;
+    }
+    uint group=meta[n+2];if(group>=c.counts.w){fault();return;}
+    uint g=c.tables.x+group*12u;if(!refine(g))return;
+    uint first=meta[g],count=meta[g+1];if(first>=c.counts.z || count>c.counts.z-first){fault();return;}
+    for(uint k=0u;k<count;++k){
+        uint cluster=first+k,w=cluster*16u,finer=meta[w+3];
+        if(finer!=INVALID){if(finer>=c.counts.w){fault();continue;}if(refine(c.tables.x+finer*12u))continue;}
+        uint section=meta[w+4];if(section>=c.ranges.y){fault();continue;}
+        if(!visible(cluster))continue;
+        uvec4 bin=sections[c.ranges.z+section];
+        uint slot=atomicAdd(state[c.epoch.y*4u+c.ranges.z+section],1u);
+        if(slot>=min(bin.y,c.policy.y)){fault();continue;}
+        uint dst=bin.x+slot;
+        if(dst<c.ranges.w || dst>=c.ranges.w+c.queues.z){fault();continue;}
+        command(dst,meta[w+1],meta[w],dst);
+        records[dst]=uvec4(c.counts.x,cluster,meta[w]/3u,0u);
+        atomicAdd(state[sb()+2],1u);atomicAdd(state[sb()+3],meta[w+1]/3u);
+    }
+#elif CG4_STAGE==3
+    uint section=gl_WorkGroupID.x;if(section>=c.ranges.y)return;
+    bool failed=(state[sb()]&1u)!=0u || state[sb()+1]!=c.epoch.x;
+    if(!failed)return;
+    uvec4 bin=sections[c.ranges.z+section];
+    for(uint slot=gl_LocalInvocationID.x;slot<=bin.y;slot+=64u){uint dst=bin.x+slot;
+        bool rescue=slot==bin.y && bin.w!=0u;
+        command(dst,rescue?bin.w:0u,rescue?bin.z:0u,dst);
+        records[dst]=uvec4(c.counts.x,INVALID,rescue?bin.z/3u:0u,rescue?1u:0u);
+    }
+    if(section==0u && gl_LocalInvocationID.x==0u){atomicOr(state[sb()],2u);state[sb()+2]=0u;state[sb()+3]=0u;}
+#endif
+}

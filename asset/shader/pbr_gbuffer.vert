@@ -14,7 +14,17 @@ layout(binding = 0) uniform PerPassData{
 	vec4 history_params;
 }pass_data;
 
-#if KP_SCENE_INSTANCING
+#if KP_CLUSTER_GPU
+struct ClusterInstanceData {
+    mat4 model; mat4 previous_submitted_model; vec4 temporal_state; vec4 temporal_identity;
+    uvec4 source; uvec4 ranges;
+};
+layout(std430,binding=10) readonly buffer ClusterInstances {ClusterInstanceData cluster_instances[];};
+layout(std430,binding=11) readonly buffer ClusterDraws {uvec4 cluster_draws[];};
+layout(location=5) flat out uint frag_instance_index;
+layout(location=7) flat out uint frag_triangle_base;
+#define object_data cluster_instances[frag_instance_index]
+#elif KP_SCENE_INSTANCING
 struct InstanceObjectData {
 	mat4 model;
 	mat4 previous_submitted_model;
@@ -53,8 +63,19 @@ layout(location = 6) flat out uint frag_cluster_id;
 #endif
 
 void main() {
-#if KP_CLUSTER_DIAGNOSTIC
+#if KP_CLUSTER_GPU
 #if KP_GRAPHICS_API_VULKAN
+    uvec4 draw_record=cluster_draws[uint(gl_InstanceIndex)];
+#else
+    uvec4 draw_record=cluster_draws[uint(gl_InstanceID)];
+#endif
+    frag_instance_index=draw_record.x;
+    frag_triangle_base=draw_record.z;
+#endif
+#if KP_CLUSTER_DIAGNOSTIC
+#if KP_CLUSTER_GPU
+    frag_cluster_id = draw_record.y==0xffffffffu?0u:draw_record.y+1u;
+#elif KP_GRAPHICS_API_VULKAN
     frag_cluster_id = uint(gl_InstanceIndex);
 #else
     frag_cluster_id = 0u;

@@ -246,6 +246,6 @@ namespace kpengine::resource
             BuildSearchForest(p, section); p.sections.push_back(section);
             Require(ClusterProductByteCount(p) <= settings.max_product_bytes, "cluster search forest exceeds product budget");
         }
-        ValidateClusterProduct(p, &mesh); return p;
+        return p;
     }
 }

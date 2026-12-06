@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "kind": "static per-mesh LOD comparison fixture",
+  "source": "asset\\model\\threedscans_animals\\animals.gltf",
+  "source_sha256": "d441257fe31e782a16a45f414e792cf6e01aea1feead4c5f0c5b392a8df16ddb",
+  "source_buffer_sha256": "4c0a66f1f4aa576204200fe7e834124613b9ac9b5c91346908f05999fa4b3d85",
+  "output": "asset\\model\\threedscans_animals\\cg4_traditional_lod.gltf",
+  "output_sha256": "0f750e44918509d93b5c05cac56277a43c6910040de0d724f1bfc2b2ec74b8e8",
+  "output_buffer_sha256": "669cd4b8b8b2f27c1084625035409bcbf37b2bf3252ae0765dcbd6d39eae3a38",
+  "source_triangles": 8267234,
+  "target_instantiated_triangles": 462750,
+  "instantiated_triangles": 462736,
+  "meshoptimizer": "a225a5772c29aef9fc8c182791dcaba048817cf9; unmodified shared C API",
+  "normal_weights": [
+    1,
+    1,
+    1
+  ],
+  "lock_open_borders": true,
+  "permissive": false,
+  "vertex_updates": false,
+  "rows": [
+    {
+      "mesh": 0,
+      "instances": 1,
+      "source_triangles": 2820810,
+      "target_triangles": 157891,
+      "triangles": 157890,
+      "vertices": 78909,
+      "combined_relative_error": 0.0010641799308359623
+    },
+    {
+      "mesh": 1,
+      "instances": 1,
+      "source_triangles": 2141606,
+      "target_triangles": 119874,
+      "triangles": 119874,
+      "vertices": 59940,
+      "combined_relative_error": 0.0030099384021013975
+    },
+    {
+      "mesh": 2,
+      "instances": 1,
+      "source_triangles": 2562504,
+      "target_triangles": 143433,
+      "triangles": 143432,
+      "vertices": 71682,
+      "combined_relative_error": 0.0017604713793843985
+    },
+    {
+      "mesh": 3,
+      "instances": 1,
+      "source_triangles": 222114,
+      "target_triangles": 12432,
+      "triangles": 12428,
+      "vertices": 6203,
+      "combined_relative_error": 0.010693889111280441
+    },
+    {
+      "mesh": 4,
+      "instances": 4,
+      "source_triangles": 130050,
+      "target_triangles": 7279,
+      "triangles": 7278,
+      "vertices": 4150,
+      "combined_relative_error": 0.0014647474745288491
+    }
+  ],
+  "limitations": "Equal aggregate triangle budget, not equal image error; no runtime distance LOD."
+}

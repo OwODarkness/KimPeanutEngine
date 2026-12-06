@@ -120,6 +120,15 @@ variants stay unchanged. These bindings follow the existing material 0..9 ABI.
 Triangle IDs are cluster-local primitive IDs plus a cooked triangle base, not
 `gl_VertexIndex / 3` on indexed geometry.
 
+### CG4 compute control binding (2026-12-06)
+
+The compute ABI uses ten scalar storage descriptors at set 0: immutable metadata,
+instances, read-only view control, input/output queues, indexed arguments, draw
+records, instance state, section mappings, and indirect dispatch arguments.
+View control is a 240-byte std430 record in a 256-byte instance slice. It uses
+safe-slot storage because the CG2 compute contract deliberately excludes uniform
+buffers. Raster tables remain bindings 10/11; product serialization is unchanged.
+
 Bin key: geometry/arena generation, material instance+binding revision,
 pipeline+layout+shader revision, vertex ABI, pass/order domain, raster/depth state.
 Only opaque reorderable work is admitted. A cluster never spans material slots.
@@ -251,3 +260,12 @@ outward, and propagates expanded bounds. Source geometry and ABI remain intact;
 the dependency fingerprint invalidates earlier derived caches. Runtime caches
 are cooked from decoded native vertices, whose compact precision differs from
 foreign-source imports. See [CG3 evidence](../../../../.spec/journal/2026-12-06-render-cg3.md).
+
+### Validation-cost correction (2026-12-06)
+
+The user explicitly rejects full geometry re-audits, including normal offline
+cook checks. Cook construction and focused fixtures establish the geometry;
+normal serialization/load retain identity, integrity, decoded index bounds and
+metadata/link checks. Do not re-walk every cluster's vertices, rebuild unique
+vertex sets or sort source triangles for coverage. Product bytes/schema/cache
+identity are unchanged. [CG4 evidence](../../../../.spec/journal/2026-12-06-render-cg4.md).

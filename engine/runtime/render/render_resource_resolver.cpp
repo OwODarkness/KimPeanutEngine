@@ -282,6 +282,24 @@ namespace kpengine::render
         {
             return {MaterialResourceState::Failed, "no compatible pass pipeline could be created"};
         }
+        cluster_gpu_pipelines_.erase(handle);
+        if(backend_->GetCapabilities().SupportsComputeIndirect() && desc.shader_program==prepared_assets_->GetBuiltIn(BuiltInRenderAsset::ClusterPbrSourceProgram) && desc.shading_model==MaterialShadingModel::StandardPbr &&
+            desc.pipeline_state.blend_mode==MaterialBlendMode::Opaque && !use_bindless_pipeline)
+        {
+            std::array<graphics::PipelineHandle,3> variants{};
+            const std::array roles{BuiltInRenderAsset::ClusterGpuRasterProgram,BuiltInRenderAsset::ClusterGpuClustersProgram,BuiltInRenderAsset::ClusterGpuTrianglesProgram};
+            for(size_t i=0;i<3;++i)
+            {
+                if(i==2&&!backend_->GetCapabilities().fragment_primitive_id)continue;
+                const auto id=prepared_assets_->GetBuiltIn(roles[i]);const auto program=prepared_assets_->Get<asset::ShaderProgramResource>(id);
+                if(!program)continue;
+                const PipelineCacheKey key{id.Pack(),backend_->GetGraphicsAPI(),0x4347340000000000ull|uint64_t(desc.pipeline_state.double_sided)|(uint64_t(desc.pipeline_state.cull_mode)<<8)};
+                if(const auto old=pipeline_cache_.find(key);old!=pipeline_cache_.end())variants[i]=old->second;
+                else{graphics::PipelineDesc gpu;if(BuildDefaultPipelineDesc(*program,gpu,&desc.pipeline_state,false,MaterialPass::GBuffer,true))
+                    {variants[i]=backend_->CreatePipelineResource(gpu);if(variants[i].IsValid())pipeline_cache_.emplace(key,variants[i]);}}
+            }
+            if(variants[0].IsValid())cluster_gpu_pipelines_.emplace(handle,variants);
+        }
         triangle_pipelines_.erase(handle);
         cluster_pipelines_.erase(handle);
         if (backend_->GetCapabilities().SupportsComputeIndirect() &&
@@ -419,9 +437,17 @@ namespace kpengine::render
         return {MaterialResourceState::Ready, {}};
     }
 
+    graphics::PipelineHandle RenderResourceResolver::FindClusterGpuPipeline(MaterialTemplateHandle handle) const
+    {
+        const auto i=cluster_gpu_pipelines_.find(handle);if(i==cluster_gpu_pipelines_.end())return {};
+        const auto mode=geometry_diagnostic_view_==GeometryDiagnosticView::Clusters?1:geometry_diagnostic_view_==GeometryDiagnosticView::Triangles?2:0;
+        return i->second[mode];
+    }
+
     void RenderResourceResolver::ReleaseTemplate(MaterialTemplateHandle handle)
     {
         material_pipelines_.erase(handle);
+        cluster_gpu_pipelines_.erase(handle);
         triangle_pipelines_.erase(handle);
         cluster_pipelines_.erase(handle);
     }
@@ -595,6 +621,7 @@ namespace kpengine::render
 
     void RenderResourceResolver::Cleanup()
     {
+        if(backend_)gpu_clusters_.Cleanup(*backend_);
         clusters_.Cleanup();
         if (!backend_)
         {
@@ -655,6 +682,7 @@ namespace kpengine::render
         material_pipelines_.clear();
         triangle_pipelines_.clear();
         cluster_pipelines_.clear();
+        cluster_gpu_pipelines_.clear();
         geometry_diagnostic_view_ = GeometryDiagnosticView::Lit;
         material_texture_bindings_.clear();
         tracked_texture_resources_.clear();
@@ -665,7 +693,7 @@ namespace kpengine::render
                                                            graphics::PipelineDesc &out_desc,
                                                            const MaterialPipelineState *material_state,
                                                            bool bindless_texture_table_compatible,
-                                                           MaterialPass pass)
+                                                           MaterialPass pass, bool cluster_gpu)
     {
         const asset::ShaderProgramVariant variant = pass == MaterialPass::GBufferInstanced
                                                         ? asset::ShaderProgramVariant::Instanced
@@ -766,6 +794,13 @@ namespace kpengine::render
                     {2, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
                      ShaderStage::SHADER_STAGE_FRAGMENT});
             }
+        }
+        if(cluster_gpu)
+        {
+            auto &bindings=desc.descriptor_binding_descs[0];
+            std::erase_if(bindings,[](const auto &b){return b.binding==1 || b.binding==9;});
+            for(uint32_t b:{10u,11u})bindings.push_back({b,1,graphics::DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                ShaderStage::SHADER_STAGE_VERTEX_FRAGMENT,graphics::StorageBindingAccess::ReadOnly});
         }
         desc.raster_state.front_face = graphics::FrontFace::FRONT_FACE_COUNTER_CLOCKWISE;
         if (material_state)

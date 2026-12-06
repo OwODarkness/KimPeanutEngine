@@ -532,6 +532,7 @@ namespace kpengine::render
         const DeferredRendererFrameResult result =
             deferred_renderer_->RecordFrame(*active_frame_context_, *scene_input);
         cluster_status_.store(std::make_shared<const ClusterReferenceStatus>(resource_resolver_->Clusters().Status()));
+        cluster_gpu_status_.store(std::make_shared<const ClusterGpuStatus>(resource_resolver_->GpuClusters().Status()));
         const double record_ms =
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - record_started)

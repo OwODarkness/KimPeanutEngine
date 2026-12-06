@@ -506,7 +506,7 @@ namespace kpengine::test
         }
 
         graphics::BufferHandle CreateBuffer(const graphics::BufferDesc &desc,
-                                            std::span<const std::byte>) override
+                                            std::span<const std::byte> initial_data) override
         {
             if (desc.role == graphics::BufferRole::Storage)
             {
@@ -517,7 +517,9 @@ namespace kpengine::test
                 }
                 ++probe_->storage_create_count;
             }
-            return MakeHandle<graphics::BufferHandle>();
+            const auto handle=MakeHandle<graphics::BufferHandle>();
+            probe_->storage_payloads[handle]={initial_data.begin(),initial_data.end()};
+            return handle;
         }
 
         bool WriteFrameBuffer(graphics::BufferHandle buffer, size_t offset,

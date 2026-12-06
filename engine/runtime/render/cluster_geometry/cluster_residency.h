@@ -16,12 +16,16 @@ namespace kpengine::render
             Source,
             Full,
             Flat,
-            Bvh
+            Bvh,
+            Gpu
         };
         Mode mode = Mode::Source;
         double threshold = 1;
         uint64_t resident_budget = 512ull << 20, scratch_budget = 64ull << 20, revision = 0;
         bool fail_upload = false, reload = false;
+        bool frustum_culling=true, gpu_full_detail=false, fail_reset=false;
+        uint32_t queue_limit=UINT32_MAX, command_limit=UINT32_MAX;
+        uint64_t comparison_request=0;
     };
     struct ClusterReferenceStatus
     {
@@ -34,6 +38,9 @@ namespace kpengine::render
     struct ClusterReferenceDraw
     {
         graphics::GeometryView geometry;
+        graphics::BufferHandle metadata;
+        uint64_t metadata_bytes=0;
+        std::array<uint32_t,4> metadata_words{};
         std::shared_ptr<const resource::ClusterProduct> product;
         std::vector<uint32_t> clusters;
         resource::ClusterCutView view;
@@ -71,6 +78,7 @@ namespace kpengine::render
             asset::ClusterCacheLoad source, pending;
             std::array<graphics::BufferHandle, 3> buffers{};
             uint64_t bytes = 0, generation = 0;
+            std::array<uint32_t,4> metadata_words{};
             uint64_t attempted_revision = UINT64_MAX;
         };
         struct Retired

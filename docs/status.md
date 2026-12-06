@@ -1,18 +1,20 @@
 # Project Status
 
-- **Lightweight cluster geometry (2026-12-06; CG0-CG3 complete)** — Offline
-  compatible cooking/cache, checked compute/indirect RHI and resident CPU
-  diagnostics are implemented. The native Animals full cut preserves all
-  8,267,234 source triangles with pixel-exact 1080p color/normal/depth PNGs;
-  independent flat/BVH cuts agree. Editor V cycles Lit/Triangles/Clusters using
-  actual cooked identities. Eighty-two focused checks pass; native Vulkan
-  Animals, textured Sponza, failure/reload/budget recovery and OpenGL fallback
-  are recorded. GPU valid-cut selection/production submission remain CG4;
-  material integration and complete quality/performance acceptance remain CG5/CG6.
+- **Lightweight cluster geometry (2026-12-06; CG4 Animals baseline verified)** —
+  GPU valid-cut selection, frustum filtering, bounded indirect bins and complete
+  instance rescue work alongside CPU oracles. The 1 px Animals cut selects
+  462,750 of 8,267,234 triangles in 3,970 clusters through eight API calls.
+  Optimized GPU timed-pass sum falls 53.8%, while CPU recording increases and
+  actual frame time remains about 9.5 ms. Matched full/traditional/cluster LOD
+  views include PSNR/SSIM. Indexed graph checks remove excessive Debug CPU cost;
+  normal cache paths no longer re-audit every cluster's geometry. Native Vulkan
+  oracle/fault/budget recovery and focused consumer tests pass. CG5 integration
+  and CG6 broader/cross-API acceptance remain open; native scope is Animals.
   The earlier forced Debug Editor presentation-recovery follow-up stays separate.
   -> [overview](render/cluster_geometry/overview.md),
   [roadmap](render/cluster_geometry/TODO.md),
-  [CG3 evidence](../.spec/journal/2026-12-06-render-cg3.md)
+  [CG4 evidence](../.spec/journal/2026-12-06-render-cg4.md),
+  [Animals comparison](../.spec/journal/2026-12-06-animals-traditional-lod.md)
 
 - **Real-time GI (2026-12-05; GI0–GI5 opt-in implementations)** — Authored
   emissive G-buffer, shared diffuse-source lighting, confidence composition,

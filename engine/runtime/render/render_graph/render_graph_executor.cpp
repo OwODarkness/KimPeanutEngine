@@ -1,6 +1,7 @@
 #include "render_graph_executor.h"
 
 #include <algorithm>
+#include <array>
 #include <exception>
 #include <chrono>
 #include <cmath>
@@ -71,6 +72,10 @@ namespace kpengine::render
             {
                 for (const auto &resource : bindings_.Resources())
                 {
+                    if (const auto *buffers = std::get_if<std::vector<graphics::BufferHandle>>(&resource.physical))
+                        for (auto handle : *buffers) buffer_permissions_.try_emplace(handle);
+                    if (const auto *structures = std::get_if<std::vector<graphics::AccelerationStructureHandle>>(&resource.physical))
+                        for (auto handle : *structures) structure_permissions_.try_emplace(handle);
                     for (uint32_t index = 0; index <= resource.color_textures.size(); ++index)
                     {
                         const bool depth = index == resource.color_textures.size();
@@ -90,6 +95,13 @@ namespace kpengine::render
                                 permissions |= 4u;
                         }
                     }
+                }
+                for (const auto &use : pass_.uses)
+                {
+                    if (const auto *buffer = std::get_if<GraphBufferHandle>(&use.handle))
+                        for (auto handle : bindings_.ResolveBuffers(*buffer)) buffer_permissions_[handle].Add(use);
+                    if (const auto *structure = std::get_if<GraphAccelerationStructureHandle>(&use.handle))
+                        for (auto handle : bindings_.ResolveAccelerationStructures(*structure)) structure_permissions_[handle].Add(use);
                 }
             }
 
@@ -253,19 +265,14 @@ namespace kpengine::render
                              RenderGraphUsage usage = RenderGraphUsage::Undefined,
                              RenderGraphStage stage = RenderGraphStage::None) const
             {
-                bool graph_owned = false;
-                for (const auto &resource : bindings_.Resources())
+                const auto &permissions = [&]() -> const auto &
                 {
-                    const auto *group = std::get_if<std::vector<Handle>>(&resource.physical);
-                    if (!group || std::find(group->begin(), group->end(), handle) == group->end()) continue;
-                    graph_owned = true;
-                    if (std::any_of(pass_.uses.begin(), pass_.uses.end(), [&](const auto &use) {
-                        return use.handle == resource.logical && use.access == access &&
-                            (usage == RenderGraphUsage::Undefined || use.usage == usage) &&
-                            (stage == RenderGraphStage::None || use.stage == stage);
-                    })) return true;
-                }
-                return !graph_owned && pass_.retained_external_reads && access == RenderGraphAccess::Read &&
+                    if constexpr (std::is_same_v<Handle, graphics::BufferHandle>) return buffer_permissions_;
+                    else return structure_permissions_;
+                }();
+                const auto found = permissions.find(handle);
+                if (found != permissions.end()) return found->second.Allows(access, usage, stage);
+                return pass_.retained_external_reads && access == RenderGraphAccess::Read &&
                     (usage == RenderGraphUsage::Undefined || usage == RenderGraphUsage::StorageRead ||
                      usage == RenderGraphUsage::VertexInput || usage == RenderGraphUsage::IndexInput);
             }
@@ -306,6 +313,28 @@ namespace kpengine::render
                     return std::visit([&](const auto &value) { return AllowsBinding(value); }, binding);
                 });
             }
+            struct GroupPermissions
+            {
+                static constexpr size_t usage_count = size_t(RenderGraphUsage::IndexInput) + 1;
+                static_assert(size_t(RenderGraphStage::VertexInput) < 8);
+                std::array<uint8_t, usage_count * 2> stages{};
+                void Add(const RenderGraphResourceUse &use)
+                {
+                    stages[size_t(use.access) * usage_count + size_t(use.usage)] |=
+                        uint8_t(1u << size_t(use.stage));
+                }
+                bool Allows(RenderGraphAccess access, RenderGraphUsage usage, RenderGraphStage stage) const
+                {
+                    const auto mask = stage == RenderGraphStage::None ? uint8_t{255} : uint8_t(1u << size_t(stage));
+                    const auto base = size_t(access) * usage_count;
+                    if (usage != RenderGraphUsage::Undefined) return (stages[base + size_t(usage)] & mask) != 0;
+                    for (size_t i = 0; i < usage_count; ++i)
+                        if (stages[base + i] & mask) return true;
+                    return false;
+                }
+            };
+            std::unordered_map<graphics::BufferHandle, GroupPermissions> buffer_permissions_;
+            std::unordered_map<graphics::AccelerationStructureHandle, GroupPermissions> structure_permissions_;
             const CompiledRenderGraph::Pass &pass_;
             const RenderGraphBindings &bindings_;
             graphics::CommandRecorder &recorder_;

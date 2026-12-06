@@ -186,7 +186,7 @@ namespace kpengine::render
         frame_prepared_ = false;
         profile_ = {};
         const auto diagnostic = resource_resolver_->SetGeometryDiagnosticView(input.geometry_diagnostic_view);
-        const bool geometry_view = diagnostic != GeometryDiagnosticView::Lit;
+        const bool geometry_view = diagnostic != GeometryDiagnosticView::Lit || (resource_resolver_->cluster_settings.mode==ClusterReferenceSettings::Mode::Gpu && backend_->GetCapabilities().SupportsComputeIndirect());
         profile_.geometry_diagnostic_view = static_cast<uint32_t>(diagnostic);
         profile_.geometry_triangles_available = backend_->GetCapabilities().fragment_primitive_id;
         material_system_->ResetProfileCounters();
@@ -452,7 +452,14 @@ namespace kpengine::render
         if(profile_.geometry_diagnostic_view==static_cast<uint32_t>(GeometryDiagnosticView::Clusters) &&
             cluster_settings.mode==ClusterReferenceSettings::Mode::Source)
             cluster_settings.mode=ClusterReferenceSettings::Mode::Full;
-        resource_resolver_->Clusters().Prepare(scene_draw_recorder_.Snapshot(),scene_camera_,frame_extent,cluster_settings);
+        resource_resolver_->GpuClusters().Prepare(*backend_,*prepared_assets_,*resource_resolver_,*material_system_,frame_context,
+            scene_draw_recorder_.Snapshot(),scene_camera_,cluster_settings,scene_draw_recorder_.TransformHistory());
+        if(cluster_settings.mode!=ClusterReferenceSettings::Mode::Gpu || !backend_->GetCapabilities().SupportsComputeIndirect())
+        {
+            const auto retiring=resource_resolver_->GpuClusters().Status().scratch_bytes;
+            cluster_settings.scratch_budget=retiring<cluster_settings.scratch_budget?cluster_settings.scratch_budget-retiring:0;
+            resource_resolver_->Clusters().Prepare(scene_draw_recorder_.Snapshot(),scene_camera_,frame_extent,cluster_settings);
+        }
         const bool temporal_aa_requested = frame_mode_.temporal_aa;
         current_temporal_jitter_ = temporal_aa_requested
             ? TemporalJitterUv(temporal_jitter_index_, frame_extent.width, frame_extent.height)
@@ -593,6 +600,7 @@ namespace kpengine::render
         }
         effective_path_trace_settings_.hybrid_ray_query_shadows_enabled =
             requested_path_trace_settings_.hybrid_ray_query_shadows_enabled &&
+            profile_.geometry_diagnostic_view==static_cast<uint32_t>(GeometryDiagnosticView::Lit) && cluster_settings.mode!=ClusterReferenceSettings::Mode::Gpu &&
             ray_query_capable && has_path_trace_tlas && has_path_trace_scene &&
             deferred_lighting_pass_.HasRayQueryPipeline();
         if (requested_path_trace_settings_.hybrid_ray_query_shadows_enabled &&
@@ -1198,6 +1206,7 @@ namespace kpengine::render
                 case RenderFrameResourceRole::CaptureOutput:
                     target = frame_targets_.GetTarget(RenderTargetName::CaptureOutput);
                     break;
+                case RenderFrameResourceRole::ClusterDiagnostic: target=resource_resolver_->GpuClusters().DiagnosticTarget();break;
                 case RenderFrameResourceRole::DebugViewOutput:
                     target = frame_targets_.GetTarget(RenderTargetName::DebugViewOutput);
                     break;
@@ -1217,7 +1226,9 @@ namespace kpengine::render
             if (std::holds_alternative<GraphBufferHandle>(import.handle))
             {
                 std::vector<graphics::BufferHandle> buffers;
-                if(import.role==RenderFrameResourceRole::WorldMetadata)buffers.push_back(world_irradiance_pass_.MetadataBuffer());
+                if(import.role>=RenderFrameResourceRole::ClusterQueueA && import.role<=RenderFrameResourceRole::ClusterMetadata)
+                {const auto group=resource_resolver_->GpuClusters().Buffers(import.role);buffers.assign(group.begin(),group.end());}
+                else if(import.role==RenderFrameResourceRole::WorldMetadata)buffers.push_back(world_irradiance_pass_.MetadataBuffer());
                 else if(import.role==RenderFrameResourceRole::WorldLights)buffers.push_back(world_irradiance_pass_.LightBuffer());
                 else if (import.role == RenderFrameResourceRole::SceneGeometry)
                 {
@@ -1403,6 +1414,7 @@ namespace kpengine::render
                 return record(context);
             };
         });
+        resource_resolver_->GpuClusters().RegisterPasses(pass_catalog_);
         const auto composed = ComposePipelineArtifact(pipeline_artifact_, pass_catalog_);
         if (!composed)
         {
@@ -1410,7 +1422,7 @@ namespace kpengine::render
                 KP_LOG("RenderLog", LOG_LEVEL_ERROR, "%s%s: %s", diagnostic.source.c_str(), diagnostic.pointer.c_str(), diagnostic.message.c_str());
             frame_plan_valid_ = false; return;
         }
-        pipeline_artifact_ = composed.artifact;
+        pipeline_artifact_ = ClusterGpuSelection::AugmentPipeline(composed.artifact);
         if(WorldIrradiancePass::Requested(*pipeline_artifact_->document) && ray_tracing_enabled_ &&
             backend_->GetCapabilities().SupportsRayTracingPipeline() && backend_->GetCapabilities().SupportsBindlessTextures() &&
             backend_->GetCapabilities().rg32f_render_targets && backend_->GetCapabilities().max_sampled_textures_per_shader_stage>=12)
@@ -1431,7 +1443,17 @@ namespace kpengine::render
             presentation_plan_ = nullptr;
             compiled_frame_extent_ = extent;
         }
-        auto &plan = frame_plans_[RenderFrameVariantIndex(conditions)];
+        const bool gpu=resource_resolver_->GpuClusters().Ready(),compare=resource_resolver_->GpuClusters().Comparing();
+        const auto diagnostic_desc = resource_resolver_->GpuClusters().DiagnosticDesc();
+        if (compare && (compiled_cluster_diagnostic_extent_.width != diagnostic_desc.width ||
+                        compiled_cluster_diagnostic_extent_.height != diagnostic_desc.height))
+        {
+            for (size_t i = kRenderFrameVariantCount * 2; i < frame_plans_.size(); ++i) frame_plans_[i].reset();
+            active_frame_plan_ = presentation_plan_ = nullptr;
+            compiled_cluster_diagnostic_extent_ = {diagnostic_desc.width, diagnostic_desc.height};
+        }
+        const size_t feature_variant = size_t(gpu) | (size_t(compare) << 1);
+        auto &plan = frame_plans_[RenderFrameVariantIndex(conditions) + feature_variant * kRenderFrameVariantCount];
         if (!plan)
         {
             auto environment = CreateRenderFrameEnvironment(conditions);
@@ -1441,6 +1463,8 @@ namespace kpengine::render
             environment.capabilities["hiz_rg32f"] = backend_->GetCapabilities().rg32f_render_targets && depth_levels != 0;
             for (uint32_t level = 0; level < HierarchicalDepth::MaxLevels; ++level)
                 environment.features["hiz_level_" + std::to_string(level)] = level < depth_levels;
+            environment.features["cluster_gpu"]=gpu;environment.features["cluster_compare"]=compare;
+            environment.providers["cluster.diagnostic"].texture=resource_resolver_->GpuClusters().DiagnosticDesc();
             environment.renderer_context_id = renderer_context_id_;
             environment.selected_root = pipeline_artifact_->document->source;
             environment.selection_provenance = pipeline_artifact_->overlay_source.empty()

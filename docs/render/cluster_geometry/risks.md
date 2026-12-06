@@ -1,6 +1,12 @@
 # Cluster Geometry Risks and Limits
 
-**Status: design risks; no runtime evidence yet.** [Roadmap](TODO.md).
+**Status: CG4 Animals baseline has native evidence; broader CG5/CG6 risks remain.** [Roadmap](TODO.md).
+
+Animals measurements show reduced GPU timed-pass cost but higher CPU recording
+cost and unchanged actual frame time. Fully resident geometry adds about 419 MiB.
+The conventional LOD baseline has nearly equal triangle count and lower CPU
+cost; the GPU cut preserves more image fidelity at the measured fixed camera.
+These observations do not establish a throughput win or arbitrary-input quality.
 
 | Risk | Required response / acceptance owner |
 | --- | --- |

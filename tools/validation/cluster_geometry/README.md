@@ -1,5 +1,47 @@
 # Cluster geometry validation fixtures
 
+## Traditional Animals LOD comparison
+
+Offline scripts use NumPy, Pillow, SciPy, scikit-image and Matplotlib; these
+are analysis-tool dependencies and add no Runtime dependency.
+
+The static whole-mesh fixture uses 462,736 instantiated triangles, compared
+with 462,750 in the GPU 1 px cut. It preserves the source scene hierarchy,
+material slots and vertex normals. It does not implement runtime distance LOD.
+Use the existing pinned meshoptimizer source without modifying it:
+
+```powershell
+cmake -S build/_deps/kp_meshoptimizer-src -B save/validation/cluster_geometry/traditional-lod/meshoptimizer-build -G "Visual Studio 17 2022" -A x64 -DMESHOPT_BUILD_SHARED_LIBS=ON -DMESHOPT_BUILD_DEMO=OFF -DMESHOPT_BUILD_GLTFPACK=OFF -DMESHOPT_INSTALL=OFF
+cmake --build save/validation/cluster_geometry/traditional-lod/meshoptimizer-build --config RelWithDebInfo --target meshoptimizer -- /m:1
+python tools/validation/cluster_geometry/prepare_traditional_lod.py --library save/validation/cluster_geometry/traditional-lod/meshoptimizer-build/RelWithDebInfo/meshoptimizer.dll
+tools/asset-import.bat import model\threedscans_animals\cg4_traditional_lod.gltf
+```
+
+Launch `level/cg4_animals_traditional_lod.level` through MCP. Select conventional
+`render.geometry.cluster mode=source`; V or `render.geometry.view` selects
+Lit/Triangles. Match the existing overview camera and 1920x1080 viewport.
+`cg4_compare.py --traditional-lod` samples this fixture only; all its other
+sampling arguments and visibility checks still apply. `cg4_quality.py --modes
+traditional_lod --output <path>` compares its captures with the original source.
+After the named captures exist, run `cg4_comparison_figure.py` for the three-column
+figure. [Manifest](traditional_lod_fixture.json) records settings and hashes;
+[evidence](../../../.spec/journal/2026-12-06-animals-traditional-lod.md) records
+actual native results and measurement limits. Generated meshes/captures remain local.
+
+For the PSNR/SSIM figure, generate its metrics first:
+
+```powershell
+python tools/validation/cluster_geometry/cg4_quality.py --modes traditional_lod gpu_1px --output save/validation/cluster_geometry/cg4/animals-lod-psnr-ssim.json
+python tools/validation/cluster_geometry/cg4_comparison_figure.py
+```
+
+Quality uses the original full-resolution `scene_color` PNG as baseline, without
+resizing or alignment. Full-image and common-foreground RGB PSNR/SSIM are both
+reported. Foreground is the union of all compared world-normal masks; SSIM is
+Gaussian 11x11, sigma 1.5, population covariance, range 255, averaged over RGB.
+Foreground SSIM averages the SSIM map at masked valid window centers. The figure
+uses these JSON values and saves a separate `*-comparison-psnr-ssim.png`.
+
 CG0 uses `level/threedscans_animals.level` as its primary scene. The isolated
 rhino and 256-instance fourth-animal levels use the same downloaded source;
 the analytic level is only a topology/cooker fixture. See the [frozen contract](../../../docs/render/cluster_geometry/.plan/CG0-contract.md).
@@ -66,7 +108,8 @@ window/layout for the final visible scene.
 The V shortcut is owned by SceneEditor, including focus/text capture
 and edge-triggered cycling. Render receives only per-frame diagnostic information
 (Lit/ClusterID/Triangles/LODLevel); it does not handle keyboard input. CG3 visualizes actual cooker IDs selected by explicit CPU diagnostic cuts.
-GPU-selected data and the production cut consumer remain CG4.
+CG4's GPU selection/raster path consumes the same Render diagnostic enum; V
+remains Editor-owned. The Animals baseline is recorded in the CG4 evidence.
 
 ## CG1 offline product
 
