@@ -112,6 +112,7 @@ target_include_directories(AssetImportRegistry PUBLIC
 # not running.
 add_library(AssetImport STATIC
     asset_import_adapters.cpp
+    cluster_geometry_import.cpp
     audio_importer.cpp
     audio_import_service.cpp
     native_material.cpp
@@ -124,7 +125,7 @@ target_include_directories(AssetImport PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../..
 )
 target_link_libraries(AssetImport PUBLIC AssetImportRegistry AssetArchive AssetNative AssetContent Data Base
-    PRIVATE Config ImageIO Log KP::NlohmannJson KP::Assimp AssetForeignDecode KP::Rgbcx KP::Miniaudio)
+    PRIVATE Config ImageIO Log KP::NlohmannJson KP::Assimp AssetForeignDecode KP::Rgbcx KP::Miniaudio ClusterGeometry)
 if(WIN32)
     target_link_libraries(AssetImport PRIVATE Psapi)
 endif()

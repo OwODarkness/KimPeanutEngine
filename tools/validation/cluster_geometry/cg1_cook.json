@@ -1,0 +1,80 @@
+{
+  "schema": "kimpeanut.cg1.cook.v1",
+  "baseline_commit": "4e5b49a",
+  "configuration": "RelWithDebInfo",
+  "adapter_revision": "kp-strict-adapter-v3",
+  "cpu": "Intel Core i7-12800HX",
+  "execution": "approved outside-sandbox offline tool",
+  "prior_attempts": [
+    {
+      "fixture": "model/threedscans_animals/animals.gltf",
+      "exit_code": 2,
+      "end_to_end_wall_seconds": 20.13102919999801,
+      "stderr": "error: nonmanifold source edge; conventional fallback required\n"
+    },
+    {
+      "fixture": "model/threedscans_animals/cg0_rhino.gltf",
+      "exit_code": 2,
+      "end_to_end_wall_seconds": 6.696419899992179,
+      "metrics": {},
+      "stderr": "error: nonmanifold source edge; conventional fallback required\n"
+    },
+    {
+      "adapter_revision": "kp-strict-adapter-v2",
+      "fixture": "model/threedscans_animals/animals.gltf",
+      "exit_code": 2,
+      "end_to_end_wall_seconds": 68.85220039999695,
+      "stderr": "error: degenerate source triangle\n"
+    },
+    {
+      "adapter_revision": "kp-strict-adapter-v3",
+      "fixture": "model/threedscans_animals/animals.gltf",
+      "exit_code": 2,
+      "end_to_end_wall_seconds": 99.11300009999832,
+      "stderr": "error: cannot open cluster cache product\n"
+    }
+  ],
+  "fixture": "model/threedscans_animals/animals.gltf",
+  "exit_code": 0,
+  "end_to_end_wall_seconds": 101.6134474999999,
+  "metrics": {
+    "cache_key": "61ed68c0e2cac2fa75e27e38c11fdca67f4175308c70436e36df8674ced99ba1",
+    "product": "D:\\C++Project\\KimPeanutEngine\\save/cluster_geometry\\61ed68c0e2cac2fa75e27e38c11fdca67f4175308c70436e36df8674ced99ba1.cgeo",
+    "cache_hit": "0",
+    "source_geometry_bytes": "330797536",
+    "source_file_bytes": "189067254",
+    "product_bytes": "439697048",
+    "source_vertices": "4135547",
+    "source_triangles": "8267234",
+    "clusters": "135183",
+    "groups": "8257",
+    "nodes": "16424",
+    "levels": "16",
+    "terminal_groups": "8",
+    "cook_seconds": "84.322",
+    "peak_process_working_set_bytes": "1719865344"
+  },
+  "stderr": "",
+  "cache_read": {
+    "exit_code": 0,
+    "end_to_end_wall_seconds": 25.932815199994366,
+    "metrics": {
+      "cache_key": "61ed68c0e2cac2fa75e27e38c11fdca67f4175308c70436e36df8674ced99ba1",
+      "product": "D:\\C++Project\\KimPeanutEngine\\save/cluster_geometry\\61ed68c0e2cac2fa75e27e38c11fdca67f4175308c70436e36df8674ced99ba1.cgeo",
+      "cache_hit": "1",
+      "source_geometry_bytes": "330797536",
+      "source_file_bytes": "189067254",
+      "product_bytes": "439697048",
+      "source_vertices": "4135547",
+      "source_triangles": "8267234",
+      "clusters": "135183",
+      "groups": "8257",
+      "nodes": "16424",
+      "levels": "16",
+      "terminal_groups": "8",
+      "cook_seconds": "9.41857",
+      "peak_process_working_set_bytes": "1708011520"
+    },
+    "stderr": ""
+  }
+}

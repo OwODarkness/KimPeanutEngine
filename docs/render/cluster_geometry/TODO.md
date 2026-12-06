@@ -1,6 +1,6 @@
 # Cluster Geometry Roadmap
 
-**Status: CG0 baseline complete, 2026-12-06. CG1-CG6 remain pending.**
+**Status: CG0 baseline and CG1 CPU cooker complete, 2026-12-06. CG2-CG6 remain pending.**
 Architecture: [PLANS](PLANS.md); entry: [overview](overview.md);
 contract: [spec](../../../.spec/specs/render-cluster-geometry.md).
 
@@ -21,9 +21,9 @@ Sponza remains a renderer regression fixture, not the primary geometry benchmark
 - [x] **[CG0](.plan/CG0.md):** freeze source-backed ABI/admission decisions,
   deterministic fixtures, baseline measurements, and numeric budgets before
   performance-driven implementation.
-- [ ] **[CG1](.plan/CG1.md):** deterministic offline cooking produces a validated,
+- [x] **[CG1](.plan/CG1.md):** deterministic offline cooking produces a validated,
   compatible cluster-group DAG plus search BVH, with seam/stall/invalid-input
-  coverage and a revisioned product cache.
+  coverage and a revisioned product cache. [Evidence](../../../.spec/journal/2026-12-06-render-cg1.md).
 - [ ] **[CG2](.plan/CG2.md):** checked compute/indirect RHI and graph contracts
   execute a bounded GPU-producer/indirect-consumer fixture on Debug Vulkan;
   unsupported OpenGL commands preserve conventional rendering.

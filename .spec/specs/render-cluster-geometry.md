@@ -1,6 +1,6 @@
 # Lightweight Cluster Geometry
 
-- Status: CG0 baseline complete (user accepted 2026-12-06); core cooker/GPU implementation remains pending.
+- Status: CG0 baseline and CG1 CPU cooker complete (2026-12-06); GPU implementation remains pending.
 - Owner: Render, with Asset/Resource and Graphics-owned prerequisites.
 - Parent TODO: [cluster geometry](../../docs/render/cluster_geometry/TODO.md).
 - Architecture: [PLANS](../../docs/render/cluster_geometry/PLANS.md).

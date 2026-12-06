@@ -67,3 +67,12 @@ The planned V shortcut is owned by SceneEditor, including focus/text capture
 and edge-triggered cycling. Render receives only per-frame diagnostic information
 (Lit/ClusterID/Triangles/LODLevel); it does not handle keyboard input. No cluster
 visualization is claimed before actual cooker IDs and GPU-selected data exist.
+
+## CG1 offline product
+
+`cg1_cook.json` records the original Animals cold cook and verified cache load,
+including rejected early admission/publication attempts. The landed command and
+cache policy are documented in [usage](../../../docs/render/cluster_geometry/usage.md#offline-cooking-cg1).
+Products remain ignored in `save/cluster_geometry/`; logs stay under
+`save/validation/cluster_geometry/cg1/`. This is CPU artifact evidence, not a
+GPU cut/cluster-raster performance result.

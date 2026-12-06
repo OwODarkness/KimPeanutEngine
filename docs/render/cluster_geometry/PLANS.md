@@ -1,6 +1,6 @@
 # Cluster Geometry Architecture
 
-**Status: proposed.** Entry: [overview](overview.md); status: [TODO](TODO.md).
+**Status: CG0/CG1 complete; GPU implementation pending.** Entry: [overview](overview.md); status: [TODO](TODO.md).
 
 ## Boundary and existing baseline
 

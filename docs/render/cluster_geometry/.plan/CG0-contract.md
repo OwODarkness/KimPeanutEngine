@@ -31,8 +31,9 @@ edges, attribute discontinuities and disconnected sheets remain distinct.
 Fallback reason precedence is: unsupported backend/capability, invalid source or
 product revision, unsupported topology/layout/deformation, unsupported transform,
 unsupported material/ABI, resident resource not ready, capacity/budget rejection,
-then GPU rescue. Nonuniform, shear, reflection, masked/blended, and nonmanifold
-inputs fall back in version 1. Singular/NaN transforms are rejected as invalid.
+then GPU rescue. Nonuniform, shear, reflection, and masked/blended inputs fall back in version 1.
+CG1's dated correction below admits finite nonmanifold edge fans only with
+incident-vertex locks, preserved source coverage and strict simplification. Singular/NaN transforms are rejected as invalid.
 No section is drawn by both conventional and cluster paths. Runtime receives
 immutable prepared products; no file decoding/cooking occurs in frame recording.
 
@@ -222,3 +223,22 @@ No mesh expansion or fabricated cluster IDs. Unsupported materials/capabilities
 retain their conventional pipeline. Cluster/LOD views remain unavailable until
 the cooker and cut consumer supply their actual IDs. Triangle mode temporarily
 uses raster without TAA/AO/fog; authored settings are restored on Lit return.
+
+### CG1 source-admission correction (2026-12-06)
+
+Both original Animals and isolated rhino contain nonmanifold edges. Blanket
+rejection prevents the chosen scanned workload from being cooked. The pinned
+regular simplifier supports explicit vertex locks. Adapter revision v2 locks
+vertices on all source edges with incidence other than two, plus seams and
+disconnected coincident vertices. It retains original geometry and terminal
+stalls, with no welding, repair or permissive/sloppy simplification. Failed
+coverage/structure/budget checks still reject the whole product. This changes
+source admission, not the binary layout or numeric budgets. CG3 still must
+establish geometric/cut/image correctness; no manifold-source guarantee is made.
+
+The same source also contains repeated-index (raster-degenerate) triangles.
+Adapter v3 preserves those triangles in full-detail/rescue coverage, locks all
+incident vertices, and permits clusters with 1/2 unique vertices. No source
+triangle filtering is performed. Invalid indices, nonfinite data and malformed
+section ranges remain rejected. The dependency fingerprint changes; the ABI
+stride/limits stay unchanged.

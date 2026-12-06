@@ -1,3 +1,11 @@
+include(Meshoptimizer)
+add_library(ClusterGeometry STATIC
+    cluster_geometry.cpp
+    cluster_geometry_product.cpp)
+target_include_directories(ClusterGeometry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_include_directories(ClusterGeometry PRIVATE ${kp_meshoptimizer_SOURCE_DIR}/demo)
+target_link_libraries(ClusterGeometry PUBLIC Data AssetProduct PRIVATE KP::Meshoptimizer)
+
 add_library(Resource STATIC 
     shader_compiler.cpp
     spirv_compiler.cpp

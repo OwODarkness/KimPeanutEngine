@@ -4,6 +4,14 @@
 stage plans. Current work belongs in [TODO.md](TODO.md). Detailed landed
 behavior remains in [asset_module.md](asset_module.md).
 
+## Offline cluster geometry
+
+[CG1](../render/cluster_geometry/.plan/CG1.md) adds an explicit AssetTool cook
+operation using the existing foreign decoder, Resource-owned CPU hierarchy/
+serialization, and Asset-owned immutable cache publication. It does not change
+AssetRuntime loading or the archive database. Runtime prepared consumption is
+CG3 work.
+
 ## Asset Browser architecture
 
 [Asset Browser Plans](asset-browser/PLANS.md) defines the proposed read-only

@@ -22,6 +22,7 @@
 #endif
 
 #include "asset/asset_import_adapters.h"
+#include "asset/cluster_geometry_import.h"
 #include "asset/audio_import_service.h"
 #include "asset/asset_import_registry.h"
 #include "asset/material_promotion.h"
@@ -60,6 +61,7 @@ namespace
     {
         std::cout
             << "KimPeanutAssetTool\n"
+            << "  cook-clusters --source <asset-relative-path> [--cache-root <path>] [--force] [--asset-root <path>]\n"
             << "  import|reimport --source <asset-relative-path> [--importer <id>] "
                "[--subtitle <asset-relative-srt-vtt-or-lrc>] [--subtitle-language <tag>] "
                "[--compression <portable|bc>] [--bc-encoder <reference|rgbcx>] "
@@ -105,9 +107,9 @@ namespace
         for (int index = 2; index < argc; ++index)
         {
             const std::string option{argv[index]};
-            if (option == "--clear-subtitle")
+            if (option == "--clear-subtitle" || (result.command == "cook-clusters" && option == "--force"))
             {
-                if (!result.flags.emplace("clear-subtitle").second)
+                if (!result.flags.emplace(option.substr(2)).second)
                     throw std::invalid_argument("duplicate option: " + option);
                 continue;
             }
@@ -821,10 +823,29 @@ namespace
     }
 #endif
 
+    int RunClusterCook(const CommandLine &command)
+    {
+        const auto root = AssetRoot(command);
+        const auto relative = kpengine::asset::NormalizeAssetRelativePath(Option(command, "source", true));
+        const auto cache = Option(command, "cache-root");
+        const auto report = kpengine::asset::CookClusterSource(root / PathFromUtf8(relative),
+            cache.empty() ? root.parent_path() / "save/cluster_geometry" : PathFromUtf8(cache), {}, HasFlag(command, "force"));
+        std::cout << "cache_key=" << report.cache_key.ToHex() << "\nproduct=" << report.product_path.string()
+                  << "\ncache_hit=" << report.cache_hit << "\nsource_geometry_bytes=" << report.source_bytes
+                  << "\nsource_file_bytes=" << report.source_file_bytes
+                  << "\nproduct_bytes=" << report.product_bytes << "\nsource_vertices=" << report.source_vertices
+                  << "\nsource_triangles=" << report.source_triangles << "\nclusters=" << report.clusters
+                  << "\ngroups=" << report.groups << "\nnodes=" << report.nodes << "\nlevels=" << report.levels
+                  << "\nterminal_groups=" << report.terminal_groups << "\ncook_seconds=" << report.cook_seconds
+                  << "\npeak_process_working_set_bytes=" << report.peak_working_set_bytes << '\n';
+        return 0;
+    }
+
     int Run(const CommandLine &command)
     {
         if (HasFlag(command, "clear-subtitle") && command.command != "reimport")
             throw std::invalid_argument("--clear-subtitle is valid only on reimport");
+        if (command.command == "cook-clusters") return RunClusterCook(command);
         if (command.command != "import" && command.command != "reimport" &&
             (command.options.contains("subtitle") ||
              command.options.contains("subtitle-language")))

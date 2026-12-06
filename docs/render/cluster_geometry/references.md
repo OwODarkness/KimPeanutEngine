@@ -74,3 +74,14 @@ not another engine's ownership graph or performance claims.
 
 Related local studies: [gkNextEngine](../../graphics/gknext_reference.md),
 [engine-reference index](../../engine-reference/README.md).
+
+## CG1 integration
+
+The pinned upstream source is acquired through `cmake/Meshoptimizer.cmake` with
+an archive SHA-256, static builds only and demo/gltfpack/install disabled. The
+private Resource adapter uses regular attribute-aware simplification, explicit
+vertex locks and callback copies. Open and nonmanifold edges plus coincident
+seams remain protected; source raster-degenerate triangles remain in full-detail
+coverage. Its dependency fingerprint includes `kp-strict-adapter-v3`. A
+Resource-owned spatial binary forest replaces the demo's public node types.
+The tool carries the upstream MIT notice under its `licenses/` directory.

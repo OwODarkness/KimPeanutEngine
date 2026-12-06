@@ -1,7 +1,7 @@
 # Cluster Geometry Usage and Validation
 
-Cluster selection/cooking controls below remain planned. The early triangle
-shader diagnostic is implemented independently of the future cluster consumer.
+GPU selection controls remain planned. CG1 implements offline cooking; the early
+triangle shader diagnostic is independent of the future cluster consumer.
 
 Hover the Scene viewport, then press **V** to switch **Lit ↔ Triangles**. Text
 entry, modified shortcuts, and repeated key events do not toggle the view.
@@ -43,13 +43,36 @@ fallback and overflow/rescue counts, product revisions, and submission identity.
 Do not compare just native draw-call counts: one multi-draw may contain many
 indexed commands. Delayed GPU metrics retain the producing frame identity.
 
-Offline cooking is an explicit Asset/Resource tool operation over existing mesh
-decoding. CG1 will document the actual command after tool integration is chosen;
-there is no invented `kp.ps1` cook command to run today.
+## Offline cooking (CG1)
+
+Build the CPU tool, then cook the existing source explicitly:
+
+```powershell
+cmake --build build --config RelWithDebInfo --target KimPeanutAssetTool -- /m:1
+.\build\engine\tool\asset\RelWithDebInfo\KimPeanutAssetTool.exe cook-clusters --source model/threedscans_animals/animals.gltf
+```
+
+`--asset-root <path>` changes the source root; `--cache-root <path>` changes the
+output directory. `--force` reruns cooking and verifies an identical existing
+winner. A normal repeat validates and reuses the cached product. The tool prints
+its cache key/path, source and product bytes, cluster/group/node counts, levels,
+terminal count, cook seconds and peak process working-set bytes on Windows.
+`source_geometry_bytes` is the canonical vertex/index/section payload size;
+`source_file_bytes` counts package dependency files. Cook time excludes source
+decode/fingerprinting; the recorded end-to-end wall time includes them.
+
+The pinned MIT dependency is fetched into the build tree and its license is
+copied beside the tool. Nothing under `third_party/` is modified. Cooking uses
+strict attribute-aware, index-only simplification with locked boundaries/seams,
+nonmanifold fan endpoints and raster-degenerate incident vertices. It preserves
+source data and terminal stalls. Invalid ranges/indices/nonfinite data, unsupported
+materials and policy overruns fail without publishing a partial hierarchy.
+Products stay local/ignored under `save/cluster_geometry/`; no runtime cooking,
+GPU cut selection or cluster rendering is enabled by this command.
 
 ## Targeted build and test recipe
 
-The existing relevant targets are `ResourceUnitTest`, `ModelDecoderTest`,
+The existing relevant targets are `ClusterGeometryTest`, `ResourceUnitTest`, `ModelDecoderTest`,
 `GraphicsContractTest`, `RenderGraphTest`, `RenderSystemTest`,
 `RenderPassScheduleTest`, `GraphicsSmoke`, and `KimPeanutEngine`. Each stage maps
 changed behavior to its affected target/consumer closure. Proposed new test

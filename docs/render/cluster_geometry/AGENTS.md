@@ -6,7 +6,7 @@ specific stage plan before implementation. Source-backed decisions live in
 [references](references.md); actual execution evidence belongs in the central
 [journal](../../../.spec/journal/2026-12-06-render-cluster-geometry.md).
 
-- This is a proposed Render feature with Asset/Resource and RHI prerequisites,
+- CG0/CG1 establish the baseline and CPU product for a Render feature with RHI prerequisites,
   not a new top-level runtime module or a renderer replacement.
 - Preserve the distinction between the replacement DAG, search BVH, cut
   selection, and visibility tests. Do not substitute per-mesh discrete LOD for

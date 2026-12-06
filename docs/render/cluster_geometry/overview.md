@@ -1,8 +1,8 @@
 # Lightweight Cluster Geometry Overview
 
-**Status: CG0 baseline complete, 2026-12-06. Early triangle shading and Editor/
-command controls are implemented; no cooker, GPU cut selection or indirect
-geometry consumer has been implemented.**
+**Status: CG0/CG1 complete, 2026-12-06. Offline compatible hierarchy, checked CPU
+product/cache and early triangle controls are implemented. GPU cut selection
+and indirect geometry rendering remain pending.**
 
 Build a compatible cluster hierarchy offline, select a valid cut on the GPU,
 and efficiently rasterize the selected visible clusters. This is a bounded
