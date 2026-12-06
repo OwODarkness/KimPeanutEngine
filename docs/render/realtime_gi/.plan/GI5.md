@@ -5,6 +5,9 @@ GI1–GI4 screen tier for combined resolve. This is the concrete endpoint of the
 current plan. It includes a small independent Vulkan BVH tracing path from the
 user's Stage 6; a general SDF system remains deferred.
 Execution: [GI5 journal](../../../../.spec/journal/2026-12-05-render-gi5.md).
+Current [quality/performance validation](../../../../.spec/journal/2026-12-06-render-gi5-validation.md)
+closes controlled PT-off shadow/isolation and 1080p measurements. Full-quality
+Sponza GPU/CPU budgets and the area-tier payload budget fail; GI5 stays opt-in.
 
 ## Initial implementation boundary
 

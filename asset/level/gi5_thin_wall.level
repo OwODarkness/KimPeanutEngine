@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "objects": [
+    {
+      "id": "floor",
+      "name": "floor",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -1
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.8571428571428571,
+          1,
+          0.5714285714285714
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi2_white.material",
+      "casts_shadow": true
+    },
+    {
+      "id": "ceiling",
+      "name": "ceiling",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          0,
+          3,
+          -1
+        ],
+        "rotation_degrees": [
+          180,
+          0,
+          0
+        ],
+        "scale": [
+          0.8571428571428571,
+          1,
+          0.5714285714285714
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi2_white.material",
+      "casts_shadow": true
+    },
+    {
+      "id": "left",
+      "name": "left",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          -3,
+          1.5,
+          -1
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          -90
+        ],
+        "scale": [
+          0.42857142857142855,
+          1,
+          0.5714285714285714
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi2_white.material",
+      "casts_shadow": true
+    },
+    {
+      "id": "right",
+      "name": "right",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          3,
+          1.5,
+          -1
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          90
+        ],
+        "scale": [
+          0.42857142857142855,
+          1,
+          0.5714285714285714
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi2_white.material",
+      "casts_shadow": true
+    },
+    {
+      "id": "back",
+      "name": "back",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          0,
+          1.5,
+          -3
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          0.8571428571428571,
+          1,
+          0.42857142857142855
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi2_white.material",
+      "casts_shadow": true
+    },
+    {
+      "id": "front",
+      "name": "front",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          0,
+          1.5,
+          1
+        ],
+        "rotation_degrees": [
+          -90,
+          0,
+          0
+        ],
+        "scale": [
+          0.8571428571428571,
+          1,
+          0.42857142857142855
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi2_white.material",
+      "casts_shadow": true
+    },
+    {
+      "id": "partition_lit",
+      "name": "partition_lit",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          -0.025,
+          1.5,
+          -1
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          90
+        ],
+        "scale": [
+          0.42857142857142855,
+          1,
+          0.5714285714285714
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi2_white.material",
+      "casts_shadow": true
+    },
+    {
+      "id": "partition_dark",
+      "name": "partition_dark",
+      "kind": "static_mesh",
+      "transform": {
+        "position": [
+          0.025,
+          1.5,
+          -1
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          -90
+        ],
+        "scale": [
+          0.42857142857142855,
+          1,
+          0.5714285714285714
+        ]
+      },
+      "model": "model/brickwall/floor.obj",
+      "material": "material/gi2_white.material",
+      "casts_shadow": true
+    },
+    {
+      "id": "isolation_camera",
+      "name": "Isolation Camera",
+      "kind": "camera",
+      "transform": {
+        "position": [
+          1.5,
+          1.5,
+          0.5
+        ],
+        "rotation_degrees": [
+          -10,
+          -90,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "projection": "perspective",
+      "near_plane": 0.05,
+      "far_plane": 100,
+      "field_of_view_degrees": 60,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "left_point",
+      "name": "Left Room Point",
+      "kind": "point_light",
+      "position": [
+        -1.5,
+        2.3,
+        -1
+      ],
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 40,
+      "range": 6,
+      "enabled": true,
+      "casts_shadow": true
+    }
+  ]
+}

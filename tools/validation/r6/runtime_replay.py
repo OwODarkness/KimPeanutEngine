@@ -24,9 +24,9 @@ PRESETS = {
 
 
 class RuntimeClient:
-    def __init__(self, host: str, port: int) -> None:
+    def __init__(self, host: str, port: int, buffering: int = 0) -> None:
         self.socket = socket.create_connection((host, port), timeout=10.0)
-        self.file = self.socket.makefile("rwb", buffering=0)
+        self.file = self.socket.makefile("rwb", buffering=buffering)
 
     def close(self) -> None:
         self.file.close()
@@ -34,6 +34,7 @@ class RuntimeClient:
 
     def request(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.file.write((json.dumps(payload, separators=(",", ":")) + "\n").encode())
+        self.file.flush()
         line = self.file.readline()
         if not line:
             raise RuntimeError("Runtime closed the command connection")

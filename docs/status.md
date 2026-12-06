@@ -30,6 +30,11 @@
   Sponza-259 admits the full light list. Current optimization adds bounded shared
   ray loops and independent half-resolution area visibility reconstruction;
   [checks and remaining acceptance](../.spec/journal/2026-12-05-render-rtgi-optimization.md).
+  [1080p validation](../.spec/journal/2026-12-06-render-gi5-validation.md) confirms
+  controlled shadow/isolation behavior and a 39% Cornell graph-GPU reduction
+  versus original 64-query raster shadows. Matched Cornell GI5 costs 23% less
+  graph GPU time than PT4, while PT1 remains cheaper and shading still differs;
+  full-quality Sponza cost and area-tier payload still exceed proposed budgets.
   GI4/GI5 acceptance, full motion/response and
   physical thin-wall/reference quality remain open. SDF/multi-bounce are deferred. →
   [overview](render/realtime_gi/overview.md),

@@ -12,7 +12,7 @@ Current [GI4 review](.review/GI4.md): F1–F3 corrected with scoped evidence; br
 | [GI2](.plan/GI2.md) | Implemented; scoped checks passed | One-bounce color bleed, off identity on both APIs, bounded traversal oracle and 3×300-frame pairs; 8-ray cost exceeds the proposed GI3 budget; [evidence](../../../.spec/journal/2026-12-05-render-gi2.md) |
 | [GI3](.plan/GI3.md) | Implemented; scoped checks passed | Submitted history, motion/revision rejection, local RMS noise −75.8%, three matched 300-frame pairs; proposed cost/memory and full motion-quality gates remain open; [evidence](../../../.spec/journal/2026-12-05-render-gi3.md) |
 | [GI4](.plan/GI4.md) | Opt-in implementation; acceptance open | Directional probes, masked fallback, recurrent filtered history and Vulkan area shadows; local noise improves, first optimized pair regresses; [evidence](../../../.spec/journal/2026-12-05-render-gi4.md) |
-| [GI5](.plan/GI5.md) | Opt-in implementation; acceptance open | Independent PT-off Vulkan updates, visibility-aware atlases, fixed-camera off-screen bounce, camera retention, OpenGL fallback and isolated rollback; [evidence](../../../.spec/journal/2026-12-05-render-gi5.md) |
+| [GI5](.plan/GI5.md) | Opt-in implementation; measured budget failures | Controlled shadow/isolation/motion checks and 1080p timings completed with PT off; full-quality Sponza GPU/CPU and area-tier memory budgets fail; [validation](../../../.spec/journal/2026-12-06-render-gi5-validation.md), [implementation](../../../.spec/journal/2026-12-05-render-gi5.md) |
 | GI6 | Deferred; overview only | Decide wider BVH miss fallback and optional software/SDF path from coverage/capability evidence |
 | GI7 | Deferred; overview only | Separate multi-bounce transport/convergence design and energy/staleness acceptance |
 
@@ -34,11 +34,20 @@ for parallel agents or concurrent builds.
 - [x] Implement bounded shared traversal and independent area-shadow reconstruction;
   retain screen budgets and 64-sample fallback. The 16-sample half-resolution
   shadow tier includes a noise correction; [implementation/checks](../../../.spec/journal/2026-12-05-render-rtgi-optimization.md).
-- [ ] Close optimization acceptance: frozen traversal parity, matched 64-sample
-  shadow quality/motion checks and three optimized performance pairs. Live tests
-  were closed at user request before these final measurements.
-- [ ] Close GI5 quantitative thin-wall/edge/motion quality, dirty-response latency,
-  three matched 1080p performance pairs, GPU failure injection and live shader reload.
+- [x] Complete scoped optimization validation: exact frozen traversal parity,
+  matched 64-sample shadow/motion captures and three optimized 1080p windows per
+  condition; [results](../../../.spec/journal/2026-12-06-render-gi5-validation.md).
+- [x] Validate analytic thin-wall isolation, moving-partition recovery, off-screen
+  light mean response, camera retention, volume-edge fallback and both API paths.
+- [x] Compare static Cornell GI5 with matched PT at 1/4 spp and an >8k-sample
+  quality reference: GI5 GPU median 9.46 ms versus 3.88/12.25 ms; brighter box
+  fronts and different contact shading remain; [comparison](../../../.spec/journal/2026-12-06-render-gi5-validation.md#final-cornell-box-ptgi5-comparison).
+- [ ] Meet full-quality GI5 budgets: Sponza adds 16.42–20.20 ms in matched window
+  GPU p95 differences versus GI off; GI-pass CPU p95 is not consistently <=0.75 ms.
+  The reconstructed-area tier's conservative payload is about 273.38 MiB (>256).
+- [ ] Close broader continuous/deformed-motion and per-pixel dirty convergence,
+  physical-reference accuracy, GPU failure injection, live shader reload and
+  resource-lifetime stress. The selected ROI mean response is not full convergence.
 - [x] Resolve [GI4 review F1–F3](.review/GI4.md): dynamic history invalidation,
   consistent known-energy/coverage bounds and actual RT-consumer demand.
 - [ ] Close GI4 moving-camera/reference bias, three matched optimized pairs,
