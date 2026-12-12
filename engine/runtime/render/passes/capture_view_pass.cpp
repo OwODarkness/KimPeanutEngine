@@ -170,19 +170,29 @@ namespace kpengine::render
         const UniformAllocation point_constants = frame_context.AllocateUniform(point_shadow);
         if (!constants.IsValid() || !point_constants.IsValid())
             return false;
+        const auto current_color = inputs.temporal_current
+            ? inputs.temporal_current->GetColorAttachmentTexture(0) : inputs.gbuffer.GetColorAttachmentTexture(0);
+        const auto previous_color = inputs.temporal_previous
+            ? inputs.temporal_previous->GetColorAttachmentTexture(0) : inputs.gbuffer.GetColorAttachmentTexture(0);
+        const auto current_identity = inputs.gbuffer.GetColorAttachmentTexture(5);
+        const auto previous_identity = inputs.temporal_previous
+            ? inputs.temporal_previous->GetColorAttachmentTexture(2) : current_identity;
+        const auto previous_metadata = inputs.temporal_previous
+            ? inputs.temporal_previous->GetColorAttachmentTexture(1) : inputs.gbuffer.GetColorAttachmentTexture(1);
+        const bool temporal = view == CaptureView::TemporalDifference;
         const graphics::DescriptorSetHandle bindings = frame_context.AllocateResourceBindingSet(
             pipeline_, {0, {
                 graphics::SampledTextureBinding{0, 2,
-                    inputs.gbuffer.GetColorAttachmentTexture(0), inputs.linear_sampler},
+                    temporal ? current_color : inputs.gbuffer.GetColorAttachmentTexture(0), inputs.linear_sampler},
                 graphics::SampledTextureBinding{0, 3,
                     inputs.gbuffer.GetColorAttachmentTexture(1), inputs.linear_sampler},
                 graphics::SampledTextureBinding{0, 4,
-                    inputs.gbuffer.GetColorAttachmentTexture(2), inputs.linear_sampler},
+                    temporal ? previous_color : inputs.gbuffer.GetColorAttachmentTexture(2), inputs.linear_sampler},
                 graphics::SampledTextureBinding{0, 5,
                     inputs.gbuffer.GetSampledDepthTexture(), inputs.linear_sampler},
                 graphics::SampledTextureBinding{0, 6,
-                    inputs.directional_shadow_target.GetSampledDepthTexture(),
-                    inputs.directional_shadow_sampler},
+                    temporal ? previous_metadata : inputs.directional_shadow_target.GetSampledDepthTexture(),
+                    temporal ? inputs.linear_sampler : inputs.directional_shadow_sampler},
                 graphics::UniformBufferBinding{0, 7, constants.buffer,
                     constants.offset, constants.range},
                 graphics::SampledTextureBinding{0, 8,
@@ -194,9 +204,9 @@ namespace kpengine::render
                 graphics::UniformBufferBinding{0, 10, point_constants.buffer,
                     point_constants.offset, point_constants.range},
                 graphics::SampledTextureBinding{0, 11,
-                    inputs.gbuffer.GetColorAttachmentTexture(3), inputs.linear_sampler},
-                graphics::SampledTextureBinding{0, 12, inputs.diagnostic_texture,
-                    inputs.diagnostic_sampler.IsValid() ? inputs.diagnostic_sampler : inputs.linear_sampler},
+                    temporal ? current_identity : inputs.gbuffer.GetColorAttachmentTexture(3), inputs.linear_sampler},
+                graphics::SampledTextureBinding{0, 12, temporal ? previous_identity : inputs.diagnostic_texture,
+                    !temporal && inputs.diagnostic_sampler.IsValid() ? inputs.diagnostic_sampler : inputs.linear_sampler},
                 graphics::SampledTextureBinding{0, 13,
                     inputs.gbuffer.GetColorAttachmentTexture(4), inputs.linear_sampler},
             }});

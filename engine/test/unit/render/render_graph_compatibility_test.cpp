@@ -17,12 +17,15 @@ namespace
     using namespace kpengine::render;
     using Json = nlohmann::json;
 
-    Json NativeSemantics(const CompiledRenderFramePlan &plan)
+    Json NativeSemantics(const CompiledRenderFramePlan &plan, bool ray_query)
     {
         Json passes = Json::array();
         for (const auto &pass : plan.compilation.graph->Passes())
         {
             Json uses = Json::array();
+            const bool taa = plan.pipeline->instances.at(*pass.user_key).contract->native_key ==
+                static_cast<uint64_t>(FixedRenderPassId::TemporalAaResolve);
+            size_t coverage_reads = 0;
             for (const auto &use : pass.uses)
             {
                 auto role = std::find_if(plan.resources.begin(), plan.resources.end(), [&](const auto &r) { return r.handle == use.handle; })->role;
@@ -35,6 +38,15 @@ namespace
                             if ((name == "$resources.ao_filtered" || name.ends_with("/ao_filtered"))) role = RenderFrameResourceRole::ScreenSpaceAoFiltered;
                         }
                 auto mask = use.scope.color_mask;
+                if (taa && role == RenderFrameResourceRole::SceneTlas)
+                {
+                    // Validate local visibility separately from the pre-coverage access corpus.
+                    EXPECT_EQ(use.access, RenderGraphAccess::Read);
+                    EXPECT_EQ(use.usage, RenderGraphUsage::AccelerationStructureRead);
+                    EXPECT_EQ(use.stage, RenderGraphStage::FragmentShader);
+                    ++coverage_reads;
+                    continue;
+                }
                 if (role == RenderFrameResourceRole::GBuffer &&
                     plan.pipeline->instances.at(*pass.user_key).contract->native_key == static_cast<uint64_t>(FixedRenderPassId::DeferredLighting))
                 {
@@ -45,6 +57,7 @@ namespace
                 uses.push_back({static_cast<int>(role), static_cast<int>(use.access), static_cast<int>(use.usage),
                     static_cast<int>(use.stage), use.scope.all, mask, use.scope.depth, static_cast<int>(use.attachment_op)});
             }
+            EXPECT_EQ(coverage_reads, taa && ray_query ? 1u : 0u);
             std::sort(uses.begin(), uses.end());
             passes.push_back({{"native", *plan.pipeline->instances.at(*pass.user_key).contract->native_key},
                 {"uses", uses}, {"owner", pass.owner}, {"terminal", pass.terminal}, {"failure", pass.failure_policy}});
@@ -69,14 +82,39 @@ TEST(RenderGraphCompatibilityTest, AllConditionVariantsRetainLegacyNativeAccessS
     std::ifstream input(std::string(KPENGINE_TEST_SOURCE_DIR) + "/engine/test/unit/render/fixtures/production_legacy_access_hashes.json");
     const auto expected = Json::parse(input);
     // World and area-shadow readiness leave the legacy raster root unchanged.
-    ASSERT_EQ(expected.size()*4, kRenderFrameVariantCount);
+    ASSERT_EQ(expected.size()*8, kRenderFrameVariantCount);
     for (size_t bits = 0; bits < kRenderFrameVariantCount; ++bits)
     {
+        // The new opt-in diagnostic has its own binding contract below.
+        if (DecodeRenderFrameVariant(bits).temporal_difference) continue;
         const auto plan = CompileRenderFramePlan(artifact, catalog, CreateRenderFrameEnvironment(DecodeRenderFrameVariant(bits)));
         ASSERT_TRUE(plan.Succeeded()) << bits << ": " << (plan.compilation.diagnostics.empty() ? "" : plan.compilation.diagnostics.front().message);
-        const auto semantics = NativeSemantics(plan);
+        const auto semantics = NativeSemantics(plan, DecodeRenderFrameVariant(bits).ray_query_shadow);
         ASSERT_EQ(data::PipelineContentHash(semantics.dump()), expected[bits%expected.size()].get<std::string>()) << bits << ": " << semantics.dump();
     }
+}
+
+TEST(RenderGraphCompatibilityTest, TemporalCaptureDeclaresHistoryIdentityAndCurrentColorReads)
+{
+    const auto catalog = CreateRenderFramePassCatalog();
+    for (const auto type : {"render.capture_view", "render.debug_view"})
+    {
+        const auto contract = catalog.Find(type);
+        ASSERT_NE(contract, nullptr);
+        EXPECT_EQ(contract->inputs.at("gbuffer").scope.color_mask, 0b11111u);
+        EXPECT_EQ(contract->inputs.at("temporal_identity").scope.color_mask, 0b100000u);
+        EXPECT_EQ(contract->inputs.at("taa_current").scope.color_mask, 1u);
+        EXPECT_EQ(contract->inputs.at("taa_previous").scope.color_mask, 7u);
+        EXPECT_TRUE(contract->inputs.at("taa_current").optional);
+        EXPECT_TRUE(contract->inputs.at("taa_previous").optional);
+    }
+    auto conditions = RenderFrameConditions{};
+    conditions.diagnostic_capture = true;
+    conditions.temporal_difference = true;
+    const auto composed = ComposePipelineArtifact(test::LoadProductionPipeline(), catalog);
+    ASSERT_TRUE(composed);
+    const auto plan = CompileRenderFramePlan(composed.artifact, catalog, CreateRenderFrameEnvironment(conditions));
+    ASSERT_TRUE(plan.Succeeded());
 }
 
 TEST(RenderGraphCompatibilityTest, DeclaredRouteAndSourceOrderDriveCompilation)
@@ -209,14 +247,23 @@ TEST(RenderGraphModularTest, ModularDependencyExportsAndLifetimeContractsMatchBa
     ASSERT_TRUE(modular);
     const auto baseline = test::LoadLegacyProductionPipeline();
     // The full access matrix covers 1024 variants; exercise each dependency branch and export here.
-    for (const auto bits : {0U, 1U, 2U, 4U, 8U, 16U, 31U, 63U, 127U, 255U, 511U, 1023U, 768U, 896U})
+    for (const auto bits : {0U, 1U, 2U, 4U, 8U, 16U, 31U, 63U, 127U, 255U, 266U, 511U, 1023U, 768U, 896U})
     {
         const auto environment = CreateRenderFrameEnvironment(DecodeRenderFrameVariant(bits));
         const auto left = CompileRenderFramePlan(modular.artifact, catalog, environment);
         const auto right = CompileRenderFramePlan(baseline, catalog, environment);
         ASSERT_TRUE(left.Succeeded()) << bits << (left.compilation.diagnostics.empty() ? "" : left.compilation.diagnostics.front().message);
         ASSERT_TRUE(right.Succeeded());
-        EXPECT_EQ(Edges(left), Edges(right)) << bits;
+        auto expected_edges = Edges(right);
+        const auto conditions = DecodeRenderFrameVariant(bits);
+        if (conditions.ray_query_shadow && conditions.ray_tracing_tlas_build &&
+            conditions.temporal_aa && !conditions.ray_tracing_path_trace)
+        {
+            expected_edges.push_back({static_cast<uint64_t>(FixedRenderPassId::TemporalAaResolve),
+                static_cast<uint64_t>(FixedRenderPassId::RayTracingTlasBuild), RenderGraphDependencyKind::ContentRead});
+            std::sort(expected_edges.begin(), expected_edges.end());
+        }
+        EXPECT_EQ(Edges(left), expected_edges) << bits;
         EXPECT_EQ(ExportProducers(left), ExportProducers(right)) << bits;
         EXPECT_EQ(left.compilation.graph->Transients().size(), right.compilation.graph->Transients().size());
         CheckLifetimeCoverage(left); CheckLifetimeCoverage(right);

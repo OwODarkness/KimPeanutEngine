@@ -60,6 +60,14 @@
       "probe_acceptance": {
         "kind": "texture",
         "optional": true
+      },
+      "taa_current": {
+        "kind": "texture",
+        "optional": true
+      },
+      "taa_previous": {
+        "kind": "texture",
+        "optional": true
       }
     },
     "targets": {
@@ -222,6 +230,60 @@
           "when": {
             "feature": "screen_probe_inputs"
           }
+        },
+        "taa_current": {
+          "source": "$inputs.taa_current",
+          "when": {
+            "all": [
+              {
+                "feature": "taa"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "temporal_difference"
+              }
+            ]
+          }
+        },
+        "taa_previous": {
+          "source": "$inputs.taa_previous",
+          "when": {
+            "all": [
+              {
+                "feature": "taa"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "temporal_difference"
+              }
+            ]
+          }
+        },
+        "temporal_identity": {
+          "source": "$inputs.gbuffer",
+          "when": {
+            "all": [
+              {
+                "feature": "taa"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "temporal_difference"
+              }
+            ]
+          }
         }
       },
       "outputs": {
@@ -372,6 +434,60 @@
           "source": "$inputs.probe_acceptance",
           "when": {
             "feature": "screen_probe_inputs"
+          }
+        },
+        "taa_current": {
+          "source": "$inputs.taa_current",
+          "when": {
+            "all": [
+              {
+                "feature": "taa"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "temporal_difference"
+              }
+            ]
+          }
+        },
+        "taa_previous": {
+          "source": "$inputs.taa_previous",
+          "when": {
+            "all": [
+              {
+                "feature": "taa"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "temporal_difference"
+              }
+            ]
+          }
+        },
+        "temporal_identity": {
+          "source": "$inputs.gbuffer",
+          "when": {
+            "all": [
+              {
+                "feature": "taa"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "temporal_difference"
+              }
+            ]
           }
         }
       },

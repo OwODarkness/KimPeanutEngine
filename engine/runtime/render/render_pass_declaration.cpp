@@ -325,10 +325,13 @@ namespace kpengine::render
         c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment); c.outputs["hdr"].loads = {RenderGraphAttachmentOp::Load};
         add(FixedRenderPassId::HeightFog, std::move(c));
         c = {}; c.type = "render.temporal_aa"; c.owner = "Render/TemporalAaPass";
+        c.inputs["tlas"] = Group(Role::SceneTlas, Kind::AccelerationStructure, Usage::AccelerationStructureRead, Stage::FragmentShader);
+        c.inputs["tlas"].optional = true;
         c.inputs["hdr"] = Texture(Role::SceneHdr); c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b110010));
         c.inputs["history"] = Texture(Role::TemporalAaHistoryRead); c.outputs["color"] = Texture(Role::TemporalAaOutput, Usage::ColorAttachment);
         c.parameters["history_weight_scale"] = {PipelineParameterContract::Kind::Number, data::PipelineParameter{1.0}, 0.0, 1.0};
         c.parameters["history_weight_scale"].impact = PipelineParameterContract::Impact::History;
+        c.metrics.push_back({"stationary_samples", GraphMetricUnit::Count, GraphMetricAggregation::Sum, "TemporalAaPass"});
         add(FixedRenderPassId::TemporalAaResolve, std::move(c));
         c = {}; c.type = "render.path_trace"; c.owner = "Render/PathTracingPass"; c.required_capabilities = {"path_tracing"}; c.tags = {"render", "path_tracing"};
         c.inputs["history"] = Texture(Role::PathTraceHistory, Usage::StorageRead); c.inputs["history"].stage = Stage::RayTracingShader;
@@ -350,6 +353,11 @@ namespace kpengine::render
         {
             c = {}; c.type = debug ? "render.debug_view" : "render.capture_view"; c.owner = "Render/CaptureViewPass";
             c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b11111, true));
+            c.inputs["temporal_identity"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b100000));
+            c.inputs["temporal_identity"].optional = true;
+            c.inputs["taa_current"] = Texture(Role::TemporalAaOutput, Usage::Sampled, Scope::Colors(1));
+            c.inputs["taa_previous"] = Texture(Role::TemporalAaHistoryRead, Usage::Sampled, Scope::Colors(7));
+            c.inputs["taa_current"].optional = c.inputs["taa_previous"].optional = true;
             c.inputs["directional"] = Texture(Role::DirectionalShadow); c.inputs["spot"] = Texture(Role::SpotShadow); c.inputs["point"] = Texture(Role::PointShadow);
             c.inputs["ao_raw"] = Texture(Role::ScreenSpaceAoRaw); c.inputs["ao_filtered"] = Texture(Role::ScreenSpaceAoFiltered); c.inputs["hdr"] = Texture(Role::SceneHdr);
             c.inputs["gi_lighting"] = Texture(Role::GiLighting, Usage::Sampled, Scope::Colors(2));
@@ -479,7 +487,7 @@ namespace kpengine::render
     PipelineCompileEnvironment CreateRenderFrameEnvironment(RenderFrameConditions conditions)
     {
         PipelineCompileEnvironment environment;
-        constexpr const char *names[]{"diagnostic_capture", "ray_query_shadow", "blas_build", "tlas_build", "path_trace", "debug_view", "ssao", "ssao_diagnostic", "taa", "height_fog", "world_updates", "area_shadow"};
+        constexpr const char *names[]{"diagnostic_capture", "ray_query_shadow", "blas_build", "tlas_build", "path_trace", "debug_view", "ssao", "ssao_diagnostic", "taa", "height_fog", "world_updates", "area_shadow", "temporal_difference"};
         for (size_t i = 0; i < kRenderFrameConditionFields.size(); ++i)
             environment.features[names[i]] = conditions.*kRenderFrameConditionFields[i];
         environment.features["area_shadow"] = conditions.area_shadow_ready && conditions.ray_query_shadow;

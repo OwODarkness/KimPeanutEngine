@@ -67,7 +67,8 @@ namespace kpengine::runtime
         const command::CommandResult pending = registry.Execute(
             {"render.screenshot", {{"path", std::string{output_path}},
                                     {"view", std::string{"scene_color"}},
-                                    {"max_dimension", uint64_t{1}}}},
+                                    {"max_dimension", uint64_t{1}},
+                                    {"delay_frames", uint64_t{1}}}},
             {command::CommandOrigin::Agent, command::CommandThread::Immediate},
             [&callback_result](const command::CommandResult &result)
             { callback_result = result; });
@@ -76,6 +77,7 @@ namespace kpengine::runtime
         ASSERT_NE(pending.request_id, 0U);
         EXPECT_EQ(registry.PumpGameThread(), 1U);
         EXPECT_FALSE(callback_result.has_value());
+        EXPECT_EQ(capture_service.last_request.delay_frames, 1U);
 
         capture_service.Complete();
 

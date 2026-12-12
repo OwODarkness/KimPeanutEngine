@@ -269,7 +269,8 @@ namespace kpengine::runtime
                 return;
             }
 
-            on_completed({ScreenshotResultStatus::Exported, output_path->string(), {}});
+            on_completed({ScreenshotResultStatus::Exported, output_path->string(), {},
+                          capture_result.image.frame_number, capture_result.image.submission_serial});
         }
     }
 
@@ -293,6 +294,12 @@ namespace kpengine::runtime
             return false;
         }
 
+        if (request.capture.view == render::CaptureView::TemporalDifference && request.max_dimension != 0)
+        {
+            on_completed({ScreenshotResultStatus::InvalidDimensions, {},
+                          "Packed temporal_difference captures require native resolution"});
+            return true;
+        }
         if (request.max_dimension > 8192)
         {
             on_completed({ScreenshotResultStatus::InvalidDimensions, {},

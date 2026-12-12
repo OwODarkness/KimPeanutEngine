@@ -26,7 +26,7 @@ namespace kpengine::render
     {
         if (width == 0 || height == 0)
             return {};
-        const uint32_t sample = submitted_frame % 8u + 1u;
+        const uint32_t sample = submitted_frame % 64u + 1u;
         return {(TemporalHalton(sample, 2u) - 0.5f) / static_cast<float>(width),
                 (TemporalHalton(sample, 3u) - 0.5f) / static_cast<float>(height)};
     }

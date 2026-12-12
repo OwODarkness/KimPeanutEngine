@@ -229,6 +229,42 @@
           "when": {
             "feature": "screen_probe_inputs"
           }
+        },
+        "taa_current": {
+          "source": "raster.taa_current",
+          "when": {
+            "all": [
+              {
+                "feature": "taa"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "temporal_difference"
+              }
+            ]
+          }
+        },
+        "taa_previous": {
+          "source": "$imports.taa_history",
+          "when": {
+            "all": [
+              {
+                "feature": "taa"
+              },
+              {
+                "not": {
+                  "feature": "path_trace"
+                }
+              },
+              {
+                "feature": "temporal_difference"
+              }
+            ]
+          }
         }
       },
       "targets": {

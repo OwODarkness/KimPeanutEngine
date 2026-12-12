@@ -1926,6 +1926,56 @@ TEST(TemporalAaPassTest, SubmitsHistoryOnlyAfterAcceptanceAndPassesCurrentRecons
     pass.Cleanup(backend); fullscreen.Cleanup(backend); targets.Cleanup();
 }
 
+TEST(TemporalAaPassTest, StationaryUniformRequiresAcceptedCameraAndGeometry)
+{
+    using namespace kpengine::render;
+    auto probe = std::make_shared<BackendProbe>();
+    FakeBackend backend(probe);
+    TemporalAaPass pass;
+    ASSERT_TRUE(pass.PrepareResources(backend, *BuildPreparedCatalog()));
+    ASSERT_TRUE(pass.EnsureHistoryTargets(backend, 320, 200));
+    FullscreenPassResources fullscreen;
+    ASSERT_TRUE(fullscreen.Initialize(backend));
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    FrameContext frame;
+    frame.Initialize(backend, 4096);
+    frame.Begin(0, {}, {320, 200});
+    CameraData camera{};
+    auto read_stationary = [&](uint64_t revision)
+    {
+        EXPECT_TRUE(pass.Record(frame, *targets.GetTarget(RenderTargetName::SceneColor),
+            *targets.GetTarget(RenderTargetName::GBuffer), *pass.HistoryTarget(pass.ReadIndex()),
+            fullscreen, *backend.GetCommandRecorder(), true, {}, 1.0f, camera, revision));
+        const auto &binding = probe->resource_binding_snapshots.back().bindings.back();
+        const auto &uniform = std::get<graphics::UniformBufferBinding>(binding);
+        EXPECT_GE(uniform.range, 2 * sizeof(Vector4f));
+        Vector4f stationary;
+        const auto *bytes = static_cast<const std::byte *>(
+            backend.MapUniformBuffer(uniform.buffer, frame.GetUniformCapacity()));
+        std::memcpy(&stationary, bytes + uniform.offset + sizeof(Vector4f), sizeof(stationary));
+        return stationary;
+    };
+    EXPECT_FLOAT_EQ(read_stationary(1).x_, 0.0f);
+    pass.CommitSubmittedFrame(true);
+    auto stationary = read_stationary(1);
+    EXPECT_FLOAT_EQ(stationary.x_, 1.0f);
+    EXPECT_FLOAT_EQ(stationary.y_, 0.5f);
+    pass.CommitSubmittedFrame(false);
+    EXPECT_FLOAT_EQ(read_stationary(1).y_, 0.5f);
+    pass.CommitSubmittedFrame(true);
+    camera.view[3][0] += 0.001f;
+    EXPECT_FLOAT_EQ(read_stationary(1).x_, 0.0f);
+    pass.CommitSubmittedFrame(false);
+    camera.view[3][0] -= 0.001f;
+    EXPECT_FLOAT_EQ(read_stationary(2).x_, 0.0f);
+    pass.Invalidate("scene_material_or_lighting_change");
+    pass.CommitSubmittedFrame(true);
+    EXPECT_FLOAT_EQ(read_stationary(1).x_, 0.0f);
+    frame.End(); frame.Cleanup();
+    pass.Cleanup(backend); fullscreen.Cleanup(backend); targets.Cleanup();
+}
+
 TEST(TemporalAaPassTest, RollsBackPartialHistoryAllocationAndRetiresResize)
 {
     using namespace kpengine::render;
@@ -2354,6 +2404,33 @@ TEST_F(SceneInstanceRecordingTest, StaticFramesKeepSelectionResetAndGenerational
     EXPECT_FLOAT_EQ(object.temporal_state.x_, 0);
     EXPECT_EQ(object.model, Matrix4f::MakeTransformMatrix(items[0].proxy.world_transform).Transpose());
     EXPECT_EQ(object.previous_submitted_model, object.model);
+}
+
+TEST_F(SceneInstanceRecordingTest, ShadowRefreshPreservesRecordedScalarMotionAndIdentity)
+{
+    auto &item = items.front();
+    const auto previous = item.proxy.world_transform;
+    recorder.CommitSubmittedFrame(true);
+    frame.End();
+    item.proxy.flags.casts_shadow = true;
+    item.proxy.world_transform.position_.x_ = 3.0f;
+    Begin(2);
+
+    ASSERT_TRUE(recorder.RecordMeshProxy(item.proxy, pass, frame, materials, *resolver,
+        *backend.GetCommandRecorder(), render::MaterialPass::GBuffer, item.section_index).succeeded);
+    const auto uploaded = frame.GetProfileCounters().uniform_write_bytes;
+    const auto offsets = probe->last_dynamic_offsets;
+    ASSERT_TRUE(recorder.RecordShadowCaster(item.proxy, pass, item.pipeline, frame, *resolver,
+        *backend.GetCommandRecorder(), item.section_index).succeeded);
+    EXPECT_EQ(frame.GetProfileCounters().uniform_write_bytes, uploaded);
+    ASSERT_GE(offsets.size(), 2u);
+    ASSERT_GE(probe->last_dynamic_offsets.size(), 2u);
+    EXPECT_EQ(probe->last_dynamic_offsets[1], offsets[1]);
+    const auto object = Read<render::PerObjectData>(1);
+    EXPECT_EQ(object.model, Matrix4f::MakeTransformMatrix(item.proxy.world_transform).Transpose());
+    EXPECT_EQ(object.previous_submitted_model, Matrix4f::MakeTransformMatrix(previous).Transpose());
+    EXPECT_FLOAT_EQ(object.temporal_state.x_, 1.0f);
+    EXPECT_FLOAT_EQ(object.temporal_identity.x_, 11.0f / 255.0f);
 }
 
 TEST_F(SceneInstanceRecordingTest, BatchAllocationFailureLeavesSpaceForCompleteScalarFallback)

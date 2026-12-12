@@ -260,6 +260,49 @@ void main()
     // therefore already cancels this flip.
     source_uv.y = 1.0 - source_uv.y;
 #endif
+    if (view == 45u)
+    {
+        const ivec2 extent = textureSize(gbuffer_motion, 0);
+        const ivec2 guide = clamp(ivec2(source_uv * vec2(extent)), ivec2(0), extent - 1);
+        // This diagnostic reuses the capture bindings for submitted TAA inputs.
+        const vec4 identity = texelFetch(selection_mask, guide, 0);
+        const uvec4 bytes = uvec4(round(identity * 255.0));
+        const uint id = bytes.x | (bytes.y << 8u) | (bytes.z << 16u) | (bytes.w << 24u);
+        if (id == 0u || id >= 16384u)
+        {
+            out_color = vec4(0.0);
+            return;
+        }
+        const vec4 motion = texelFetch(gbuffer_motion, guide, 0);
+        const vec2 previous_uv = frag_texcoord + vec2(motion.x, -motion.y);
+        bool retained = motion.w > 0.5 && all(greaterThanEqual(previous_uv, vec2(0))) &&
+                        all(lessThanEqual(previous_uv, vec2(1)));
+        float delta = 0.0;
+        if (retained)
+        {
+            const ivec2 prior = clamp(ivec2(previous_uv * vec2(extent)), ivec2(0), extent - 1);
+            const vec4 previous_identity = texelFetch(diagnostic_texture, prior, 0);
+            const vec4 metadata = texelFetch(directional_shadow_depth, prior, 0);
+            const float packed_depth = round(metadata.z * 255.0) * 256.0 + round(metadata.w * 255.0);
+            const float previous_depth = exp2(packed_depth / 65535.0 * log2(65505.0)) - 1.0;
+            const float expected_depth = texelFetch(gbuffer_normal, guide, 0).w;
+            retained = all(equal(identity, previous_identity)) && expected_depth > 0.0 &&
+                       abs(previous_depth - expected_depth) <= max(0.02, expected_depth * 0.02);
+            const vec3 current = max(texture(gbuffer_albedo, frag_texcoord).rgb, vec3(0));
+            const vec3 previous = max(texture(gbuffer_material, previous_uv).rgb, vec3(0));
+            const float a = dot(current, vec3(0.2126, 0.7152, 0.0722));
+            const float b = dot(previous, vec3(0.2126, 0.7152, 0.0722));
+            delta = a / (1.0 + a) - b / (1.0 + b);
+        }
+        const uint error = uint(round(clamp(delta * 0.5 + 0.5, 0.0, 1.0) * 65535.0));
+        const uint status = retained ? 1u : 2u;
+        const vec3 encoded = vec3(error & 255u, error >> 8u, id & 255u) / 255.0;
+        // Preserve data bytes through CaptureOutput's sRGB attachment conversion.
+        const vec3 linear = mix(encoded / 12.92, pow((encoded + 0.055) / 1.055, vec3(2.4)),
+                                greaterThan(encoded, vec3(0.04045)));
+        out_color = vec4(linear, float((status << 6u) | (id >> 8u)) / 255.0);
+        return;
+    }
     if (view == CAPTURE_SELECTION_MASK)
     {
         out_color = vec4(vec3(texture(selection_mask, source_uv).r), 1.0);

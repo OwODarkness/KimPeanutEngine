@@ -124,6 +124,53 @@ TEST(RenderCaptureServiceTest, DefersResolvedViewReadbackUntilRenderRecordsItsPa
     EXPECT_FALSE(service.EnqueuePendingReadback());
 }
 
+TEST(RenderCaptureServiceTest, DelaysReadbackByRenderedOpportunitiesAndKeepsOnePendingRequest)
+{
+    FakeReadback readback;
+    uint64_t frame = 40;
+    RenderCaptureService service{&readback,
+        [](CaptureView) { return kpengine::graphics::RenderTargetHandle{7, 2}; },
+        [&frame] { return frame; }};
+    ASSERT_TRUE(service.RequestCapture({CaptureView::SceneColor, 2}, [](CaptureResult) {}));
+    EXPECT_FALSE(service.EnqueuePendingReadback());
+    ++frame;
+    EXPECT_FALSE(service.EnqueuePendingReadback());
+    EXPECT_FALSE(readback.request.has_value());
+    EXPECT_TRUE(service.HasPendingCapture());
+    EXPECT_FALSE(service.RequestCapture({CaptureView::SceneColor}, [](CaptureResult) {}));
+    ++frame;
+    EXPECT_TRUE(service.EnqueuePendingReadback());
+    ASSERT_TRUE(readback.request.has_value());
+    EXPECT_EQ(readback.request->frame_number, 42U);
+    EXPECT_FALSE(service.EnqueuePendingReadback());
+}
+
+TEST(RenderCaptureServiceTest, RejectsUnboundedAndWindowCaptureDelays)
+{
+    RenderCaptureService service;
+    for (const CaptureRequest request : {CaptureRequest{CaptureView::SceneColor, 121},
+                                         CaptureRequest{CaptureView::EngineWindow, 1}})
+    {
+        CaptureResult result;
+        EXPECT_TRUE(service.RequestCapture(request,
+            [&result](CaptureResult value) { result = std::move(value); }));
+        EXPECT_EQ(result.status, CaptureResultStatus::Unavailable);
+        EXPECT_FALSE(service.HasPendingCapture());
+    }
+}
+
+TEST(RenderCaptureServiceTest, AcceptsTemporalDifferenceAsConvertedDiagnostic)
+{
+    EXPECT_TRUE(RequiresCaptureViewConversionPass(CaptureView::TemporalDifference));
+    FakeReadback readback;
+    CaptureView observed = CaptureView::SceneColor;
+    RenderCaptureService service{&readback, [&observed](CaptureView requested)
+        { observed = requested; return kpengine::graphics::RenderTargetHandle{9, 3}; }, [] { return 7U; }};
+    EXPECT_TRUE(service.RequestCapture({CaptureView::TemporalDifference}, [](CaptureResult) {}));
+    EXPECT_TRUE(service.EnqueuePendingReadback());
+    EXPECT_EQ(observed, CaptureView::TemporalDifference);
+}
+
 TEST(RenderCaptureServiceTest, AcceptsSpotShadowDiagnosticViews)
 {
     for (const CaptureView view : {CaptureView::SpotShadowDepth,

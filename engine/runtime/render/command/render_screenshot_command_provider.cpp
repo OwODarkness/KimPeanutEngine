@@ -52,6 +52,7 @@ namespace kpengine::render
             if (view == "hiz_validity") return CaptureView::HiZValidity;
             if (view == "gi_confidence") return CaptureView::GiConfidence;
             if (view == "motion_vectors") return CaptureView::MotionVectors;
+            if (view == "temporal_difference") return CaptureView::TemporalDifference;
             // Preserve the existing host-output spelling used by Live2D workflows.
             if (view == "host_output") return CaptureView::HostOutput;
             if (view == "live2d") return CaptureView::HostOutput;

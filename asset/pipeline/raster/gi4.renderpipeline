@@ -120,6 +120,9 @@
       },
       "probe_acceptance": {
         "kind": "texture"
+      },
+      "taa_current": {
+        "kind": "texture"
       }
     }
   },
@@ -196,6 +199,7 @@
           "source": "fog.hdr",
           "fallback": "lighting.hdr"
         },
+        "tlas": "$inputs.tlas",
         "history": "$inputs.taa_history"
       },
       "targets": {
@@ -263,6 +267,21 @@
     "ssgi_temporal": "lighting.ssgi_temporal",
     "probe_anchors": "lighting.probe_anchors",
     "probe_radiance": "lighting.probe_radiance",
-    "probe_acceptance": "lighting.probe_acceptance"
+    "probe_acceptance": "lighting.probe_acceptance",
+    "taa_current": {
+      "source": "taa.color",
+      "when": {
+        "all": [
+          {
+            "feature": "taa"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      }
+    }
   }
 }

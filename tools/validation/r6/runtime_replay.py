@@ -24,9 +24,10 @@ PRESETS = {
 
 
 class RuntimeClient:
-    def __init__(self, host: str, port: int, buffering: int = 0) -> None:
+    def __init__(self, host: str, port: int, buffering: int = 0, poll_seconds: float = 0.025) -> None:
         self.socket = socket.create_connection((host, port), timeout=10.0)
         self.file = self.socket.makefile("rwb", buffering=buffering)
+        self.poll_seconds = poll_seconds
 
     def close(self) -> None:
         self.file.close()
@@ -46,7 +47,7 @@ class RuntimeClient:
         while result.get("status") == "pending":
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Runtime command timed out: {name}")
-            time.sleep(0.025)
+            time.sleep(self.poll_seconds)
             result = self.request({"op": "poll", "request_id": result["request_id"]})
         if result.get("status") != "success":
             raise RuntimeError(f"{name} failed: {result}")

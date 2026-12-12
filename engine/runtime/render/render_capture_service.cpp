@@ -58,6 +58,7 @@ namespace kpengine::render
         case CaptureView::AreaShadowRaw:
         case CaptureView::AreaShadowVisibility:
         case CaptureView::AreaShadowHistoryLength:
+        case CaptureView::TemporalDifference:
 
 
             case CaptureView::HostOutput:
@@ -94,6 +95,14 @@ namespace kpengine::render
         if (!IsSupported(request.view))
         {
             on_completed({CaptureResultStatus::Unavailable, {}, kUnavailableViewDiagnostic});
+            return true;
+        }
+
+        if (request.delay_frames > 120 ||
+            (request.view == CaptureView::EngineWindow && request.delay_frames != 0))
+        {
+            on_completed({CaptureResultStatus::Unavailable, {},
+                          "Render-frame capture delay must be at most 120 and requires a rendered target"});
             return true;
         }
 
@@ -146,6 +155,11 @@ namespace kpengine::render
             }
             if (pending_capture_->request.view == CaptureView::EngineWindow)
             {
+                return false;
+            }
+            if (pending_capture_->request.delay_frames != 0)
+            {
+                --pending_capture_->request.delay_frames;
                 return false;
             }
             pending_capture_->readback_enqueued = true;

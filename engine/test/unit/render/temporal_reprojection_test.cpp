@@ -1,10 +1,76 @@
 #include "render/temporal_reprojection.h"
 #include "render/submitted_transform_history.h"
+#include "render/temporal_aa_stationary_history.h"
+#include "render/temporal_jitter.h"
 
 #include "gtest/gtest.h"
 
 using namespace kpengine;
 using namespace kpengine::render;
+
+TEST(TemporalAaStationaryHistoryTest, AccumulatesOnlyUnchangedSubmittedInputs)
+{
+    TemporalAaStationaryHistory history;
+    CameraData camera{};
+    EXPECT_EQ(history.BeginFrame(camera, 7, false), 0u);
+    history.CommitFrame(true);
+    EXPECT_EQ(history.BeginFrame(camera, 7, true), 1u);
+    history.CommitFrame(true);
+    EXPECT_EQ(history.BeginFrame(camera, 7, true), 2u);
+    history.CommitFrame(false);
+    EXPECT_EQ(history.BeginFrame(camera, 7, true), 2u);
+    history.CommitFrame(true);
+    auto moved = camera;
+    moved.view[3][0] += 0.00001f;
+    EXPECT_EQ(history.BeginFrame(moved, 7, true), 0u);
+    history.CommitFrame(false);
+    auto projection = camera;
+    projection.proj[0][0] += 0.00001f;
+    EXPECT_EQ(history.BeginFrame(projection, 7, true), 0u);
+    history.CommitFrame(false);
+    EXPECT_EQ(history.BeginFrame(camera, 8, true), 0u);
+    history.CommitFrame(false);
+    EXPECT_EQ(history.BeginFrame(camera, 0, true), 0u);
+    history.CommitFrame(false);
+    EXPECT_EQ(history.BeginFrame(camera, 7, true), 3u);
+}
+
+TEST(TemporalAaStationaryHistoryTest, InvalidationDropsPendingCoverageAndBoundsAccumulation)
+{
+    TemporalAaStationaryHistory history;
+    CameraData camera{};
+    history.BeginFrame(camera, 1, false);
+    history.CommitFrame(true);
+    for (uint32_t frame = 1; frame < 100; ++frame)
+    {
+        EXPECT_EQ(history.BeginFrame(camera, 1, true), std::min(frame, 64u));
+        history.CommitFrame(true);
+    }
+    history.BeginFrame(camera, 1, true);
+    history.Reset();
+    history.CommitFrame(true);
+    EXPECT_EQ(history.BeginFrame(camera, 1, true), 0u);
+    history.CommitFrame(true);
+    EXPECT_EQ(history.BeginFrame(camera, 1, false), 0u);
+}
+
+TEST(TemporalAaStationaryHistoryTest, JitterCovers64DistinctSubpixelSamples)
+{
+    for (uint32_t frame = 0; frame < 64; ++frame)
+    {
+        const auto jitter = TemporalJitterUv(frame, 100, 100);
+        EXPECT_LE(std::abs(jitter.x_), 0.005f);
+        EXPECT_LE(std::abs(jitter.y_), 0.005f);
+        for (uint32_t prior = 0; prior < frame; ++prior)
+        {
+            const auto earlier = TemporalJitterUv(prior, 100, 100);
+            EXPECT_TRUE(jitter.x_ != earlier.x_ || jitter.y_ != earlier.y_);
+        }
+        const auto repeat = TemporalJitterUv(frame + 64, 100, 100);
+        EXPECT_FLOAT_EQ(jitter.x_, repeat.x_);
+        EXPECT_FLOAT_EQ(jitter.y_, repeat.y_);
+    }
+}
 
 TEST(TemporalReprojectionTest, StaticSurfaceHasZeroMotionOnBothClipConventions)
 {

@@ -483,6 +483,11 @@ validation; R5/R6 and R7.1 acceptance remain independent. See the
 [acceptance review](.review/R7.3.md) and
 [dated evidence](../../.spec/journal/2026-10-03-render-r7-raster-image-quality.md#r73-acceptance--2026-10-22).
 
+2026-12-11: Added the [24-conveyor RTGI/motion baseline](../../.spec/journal/2026-12-11-conveyor-baseline.md)
+with three slat widths and the user-approved high camera. Submitted stationary
+coverage accumulation improves static aliasing; moving moiré and the short-hold
+settle gate remain open. [Static implementation/evidence](../../.spec/journal/2026-12-11-conveyor-static-taa.md).
+
 - [x] **R7.0:** record raster fixtures, deterministic replay, disabled baseline, and quality/GPU/memory budgets.
 - [ ] **R7.1:** spatial SSAO plus edge-aware filtering and ambient-diffuse
   integration; accept AO-material overlap, silhouettes, both APIs, and off parity.
@@ -497,6 +502,17 @@ validation; R5/R6 and R7.1 acceptance remain independent. See the
   3.45 ms worst Vulkan GPU p95. Core sign-off still requires R7.1 focused
   acceptance. Reflection probes, SSR, and volumetric fog have separate design
   gates. → [review](.review/R7.5.md)
+
+The [conveyor metric baseline](../../.spec/journal/2026-12-11-conveyor-alias-metrics.md)
+includes native per-object motion diagnostics and a verified same-pose pilot.
+The larger repeated reference sweep remains open.
+
+- [x] Implement hybrid moving TAA and validate against the conveyor pilot and continuous replay. [Plan and TODO](../../.spec/specs/2026-12-12-hybrid-moving-taa.md)
+- [x] Add local subpixel visibility sampling for moving thin geometry on ray-query pipelines. [Fast-motion experiments](../../.spec/journal/2026-12-12-fast-conveyor-taa.md#local-visibility-experiments)
+- [x] Filter distant moving bands, measure near contrast and isolate local AA GPU cost at both camera distances. [Distance comparison](../../.spec/journal/2026-12-12-fast-conveyor-taa.md#distance-aware-moving-taa)
+- [x] Preserve submitted object motion during scalar shadow redraws and compare moving TAA against the same settled poses along the camera approach. [Approach correction](../../.spec/journal/2026-12-12-fast-conveyor-taa.md#approach-correction)
+- [ ] Reduce continuous edge shimmer with a fixed-cadence camera replay and preserve front-row contrast.
+- [ ] Extend moving-TAA acceptance to independent object motion and disocclusion.
 
 ## Document ownership
 

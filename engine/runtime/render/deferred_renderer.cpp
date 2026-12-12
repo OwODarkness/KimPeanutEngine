@@ -235,11 +235,17 @@ namespace kpengine::render
             prepare_world && scene.top_level.IsValid() && !scene.geometries.empty()};
         prepared_conditions_.area_shadow_ready = prepared_conditions_.ray_query_shadow &&
             area_shadow_pass_.HasLight() && AreaShadowPass::Available(backend_->GetCapabilities());
+        prepared_conditions_.temporal_difference = frame_mode_.temporal_aa &&
+            (input.pending_capture == CaptureView::TemporalDifference || input.debug_view == CaptureView::TemporalDifference);
         const auto *prepared_plan = GetCompiledFramePlan(prepared_conditions_);
         if (!prepared_plan) return false;
-        const auto live = [&](FixedRenderPassId id) {
+        const auto live = [&](FixedRenderPassId id, const char *input_name = nullptr) {
             for (const auto &pass : prepared_plan->compilation.graph->Passes())
-                if (prepared_plan->pipeline->instances.at(*pass.user_key).contract->native_key == static_cast<uint64_t>(id)) return true;
+            {
+                const auto &instance = prepared_plan->pipeline->instances.at(*pass.user_key);
+                if (instance.contract->native_key == static_cast<uint64_t>(id))
+                    return !input_name || instance.bindings.inputs.contains(input_name);
+            }
             return false;
         };
         frame_mode_.path_tracing = live(FixedRenderPassId::RayTracingPathTrace);
@@ -260,7 +266,8 @@ namespace kpengine::render
         if (ready && frame_mode_.temporal_aa)
         {
             ready = fullscreen_pass_resources_.Initialize(*backend_) &&
-                temporal_aa_pass_.PrepareResources(*backend_, *prepared_assets_) &&
+                temporal_aa_pass_.PrepareResources(*backend_, *prepared_assets_,
+                    live(FixedRenderPassId::TemporalAaResolve, "tlas")) &&
                 temporal_aa_pass_.EnsureHistoryTargets(
                     *backend_, target->GetWidth(), target->GetHeight());
         }
@@ -1921,12 +1928,22 @@ namespace kpengine::render
             ResolveFrameTexture(RenderFrameResourceRole::TemporalAaHistoryRead) == nullptr ||
             !fullscreen_pass_resources_.Initialize(*backend_))
             return false;
+        graphics::AccelerationStructureHandle scene_tlas{};
+        if (active_instance_->inputs.contains("tlas"))
+        {
+            const auto handles = active_pass_context_->ResolveAccelerationStructures(
+                RenderFrameResourceRole::SceneTlas, RenderGraphAccess::Read);
+            if (handles.size() != 1) return false;
+            scene_tlas = handles.front();
+        }
         const bool recorded = temporal_aa_pass_.Record(
             *active_frame_context_, *hdr_target, *gbuffer_target,
             *ResolveFrameTexture(RenderFrameResourceRole::TemporalAaHistoryRead),
             fullscreen_pass_resources_, active_pass_context_->GetRecorder(),
             profile_.temporal_aa_history_valid,
-            current_temporal_jitter_, static_cast<float>(std::get<double>(active_instance_->parameters.at("history_weight_scale"))));
+            current_temporal_jitter_, static_cast<float>(std::get<double>(active_instance_->parameters.at("history_weight_scale"))),
+            scene_camera_.GetCameraData(), render_world_->GetRevision(), scene_tlas);
+        active_pass_context_->RecordMetric("stationary_samples", temporal_aa_pass_.StationarySamples());
         if (recorded)
             AddProfileDraws(1, 1);
         return recorded;
@@ -2076,7 +2093,13 @@ namespace kpengine::render
             shadow_pass_.SpotSampler(), shadow_pass_.PointSampler(),
             diagnostic ? diagnostic->GetColorAttachmentTexture(diagnostic_attachment) : gbuffer->GetColorAttachmentTexture(2),
             diagnostic != nullptr, area_view || world_view ? fullscreen_pass_resources_.LinearSampler() : ssgi_view || temporal_view || probe_view ? screen_space_gi_pass_.Sampler() : hiz ? hierarchical_depth_pass_.Sampler() : graphics::SamplerHandle{},
-            {world_irradiance_pass_.State().Settings().origin,world_irradiance_pass_.State().Settings().spacing}};
+            {world_irradiance_pass_.State().Settings().origin,world_irradiance_pass_.State().Settings().spacing},
+            view == CaptureView::TemporalDifference ? ResolveFrameTexture(RenderFrameResourceRole::TemporalAaOutput) : nullptr,
+            view == CaptureView::TemporalDifference ? ResolveFrameTexture(RenderFrameResourceRole::TemporalAaHistoryRead) : nullptr};
+        if (view == CaptureView::TemporalDifference &&
+            (!profile_.temporal_aa_effective || !profile_.temporal_aa_history_valid ||
+             !inputs.temporal_current || !inputs.temporal_previous))
+            return false;
         const bool recorded = capture_view_pass_.Record(
             *active_frame_context_, scene_camera_, view, inputs, fullscreen_pass_resources_,
             active_pass_context_->GetRecorder());

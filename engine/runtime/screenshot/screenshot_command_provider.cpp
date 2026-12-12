@@ -58,6 +58,8 @@ namespace kpengine::runtime
                 {{"status", status},
                  {"success", result.IsSuccess()},
                  {"output_path", result.output_path},
+                 {"render_frame_number", result.frame_number},
+                 {"submission_serial", result.submission_serial},
                  {"diagnostic", result.diagnostic}}};
             return command_result;
         }
@@ -71,6 +73,14 @@ namespace kpengine::runtime
                         "Screenshot command requires deferred completion", context.request_id, {}};
             ScreenshotRequest request{};
             request.capture.view = view;
+            if (const auto delay = call.arguments.find("delay_frames"); delay != call.arguments.end())
+            {
+                const uint64_t value = std::get<uint64_t>(delay->second);
+                if (value > 120)
+                    return {command::CommandStatus::InvalidArguments,
+                            "delay_frames must be at most 120", context.request_id, {}};
+                request.capture.delay_frames = static_cast<uint32_t>(value);
+            }
             if (const auto path = call.arguments.find("path"); path != call.arguments.end())
                 request.output_path = std::get<std::string>(path->second);
             if (const auto size = call.arguments.find("max_dimension"); size != call.arguments.end())

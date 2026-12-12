@@ -4,6 +4,9 @@
   "id": "temporal_aa",
   "interface": {
     "inputs": {
+      "tlas": {
+        "kind": "acceleration_structure"
+      },
       "hdr": {
         "kind": "texture"
       },
@@ -52,6 +55,10 @@
       },
       "inputs": {
         "hdr": "$inputs.hdr",
+        "tlas": {
+          "source": "$inputs.tlas",
+          "when": { "feature": "ray_query_shadow" }
+        },
         "gbuffer": "$inputs.gbuffer",
         "history": "$inputs.history"
       },

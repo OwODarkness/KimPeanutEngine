@@ -176,6 +176,9 @@
       "area_visibility": {
         "kind": "texture",
         "optional": true
+      },
+      "taa_current": {
+        "kind": "texture"
       }
     }
   },
@@ -267,6 +270,7 @@
           "source": "fog.hdr",
           "fallback": "lighting.hdr"
         },
+        "tlas": "$inputs.tlas",
         "history": "$inputs.taa_history"
       },
       "targets": {
@@ -369,6 +373,21 @@
       "source": "lighting.area_visibility",
       "when": {
         "feature": "area_shadow"
+      }
+    },
+    "taa_current": {
+      "source": "taa.color",
+      "when": {
+        "all": [
+          {
+            "feature": "taa"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
       }
     }
   }

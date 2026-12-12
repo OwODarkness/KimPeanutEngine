@@ -63,6 +63,9 @@
       "gi_irradiance": {
         "kind": "texture",
         "optional": true
+      },
+      "taa_current": {
+        "kind": "texture"
       }
     }
   },
@@ -132,6 +135,7 @@
           "source": "fog.hdr",
           "fallback": "lighting.hdr"
         },
+        "tlas": "$inputs.tlas",
         "history": "$inputs.taa_history"
       },
       "targets": {
@@ -190,6 +194,21 @@
           },
           {
             "feature": "gi_inputs"
+          }
+        ]
+      }
+    },
+    "taa_current": {
+      "source": "taa.color",
+      "when": {
+        "all": [
+          {
+            "feature": "taa"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
           }
         ]
       }

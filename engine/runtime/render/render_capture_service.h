@@ -67,6 +67,7 @@ namespace kpengine::render
         AreaShadowRaw,
         AreaShadowVisibility,
         AreaShadowHistoryLength,
+        TemporalDifference,
 
 
     };
@@ -125,6 +126,7 @@ namespace kpengine::render
         case CaptureView::AreaShadowRaw:
         case CaptureView::AreaShadowVisibility:
         case CaptureView::AreaShadowHistoryLength:
+        case CaptureView::TemporalDifference:
 
 
             return true;
@@ -139,6 +141,8 @@ namespace kpengine::render
     struct CaptureRequest
     {
         CaptureView view = CaptureView::SceneColor;
+        // Skip this many rendered readback opportunities before capture.
+        uint32_t delay_frames = 0;
     };
 
     // Render keeps the semantic name used by the tooling API, while Graphics

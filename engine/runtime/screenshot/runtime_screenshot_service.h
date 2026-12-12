@@ -36,6 +36,8 @@ namespace kpengine::runtime
         ScreenshotResultStatus status = ScreenshotResultStatus::WriteFailed;
         std::string output_path;
         std::string diagnostic;
+        uint64_t frame_number = 0;
+        uint64_t submission_serial = 0;
 
         bool IsSuccess() const { return status == ScreenshotResultStatus::Exported; }
     };

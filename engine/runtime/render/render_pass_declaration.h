@@ -166,6 +166,7 @@ namespace kpengine::render
         bool height_fog = false;
         bool world_irradiance_ready = true;
         bool area_shadow_ready = false;
+        bool temporal_difference = false;
 
         friend bool operator==(const RenderFrameConditions &,
                                const RenderFrameConditions &) = default;
@@ -179,6 +180,7 @@ namespace kpengine::render
         &RenderFrameConditions::temporal_aa, &RenderFrameConditions::height_fog,
         &RenderFrameConditions::world_irradiance_ready,
         &RenderFrameConditions::area_shadow_ready,
+        &RenderFrameConditions::temporal_difference,
     };
     inline constexpr std::size_t kRenderFrameVariantCount =
         std::size_t{1} << kRenderFrameConditionFields.size();

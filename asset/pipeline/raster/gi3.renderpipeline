@@ -90,6 +90,9 @@
       },
       "ssgi_temporal": {
         "kind": "texture"
+      },
+      "taa_current": {
+        "kind": "texture"
       }
     }
   },
@@ -159,6 +162,7 @@
           "source": "fog.hdr",
           "fallback": "lighting.hdr"
         },
+        "tlas": "$inputs.tlas",
         "history": "$inputs.taa_history"
       },
       "targets": {
@@ -223,6 +227,21 @@
     },
     "ssgi_raw": "lighting.ssgi_raw",
     "ssgi_filtered": "lighting.ssgi_filtered",
-    "ssgi_temporal": "lighting.ssgi_temporal"
+    "ssgi_temporal": "lighting.ssgi_temporal",
+    "taa_current": {
+      "source": "taa.color",
+      "when": {
+        "all": [
+          {
+            "feature": "taa"
+          },
+          {
+            "not": {
+              "feature": "path_trace"
+            }
+          }
+        ]
+      }
+    }
   }
 }

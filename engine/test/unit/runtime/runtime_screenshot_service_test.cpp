@@ -124,6 +124,8 @@ namespace kpengine::runtime
 
         const ScreenshotResult result = Request(service, path, 2);
         ASSERT_TRUE(result.IsSuccess()) << result.diagnostic;
+        EXPECT_EQ(result.frame_number, capture_service.result.image.frame_number);
+        EXPECT_EQ(result.submission_serial, capture_service.result.image.submission_serial);
 
         std::array<uint8_t, 24> header{};
         std::ifstream input{result.output_path, std::ios::binary};
@@ -150,6 +152,18 @@ namespace kpengine::runtime
         EXPECT_TRUE(service.RequestScreenshot({{}, {}, 8193},
                                               [&result](ScreenshotResult completed)
                                               { result = std::move(completed); }));
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->status, ScreenshotResultStatus::InvalidDimensions);
+        EXPECT_EQ(capture_service.request_count, 0u);
+    }
+
+    TEST(RuntimeScreenshotServiceTest, RejectsPackedTemporalResizingBeforeCapture)
+    {
+        FakeCaptureService capture_service;
+        RuntimeScreenshotService service{capture_service};
+        std::optional<ScreenshotResult> result;
+        EXPECT_TRUE(service.RequestScreenshot({{render::CaptureView::TemporalDifference}, {}, 800},
+            [&result](ScreenshotResult completed) { result = std::move(completed); }));
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(result->status, ScreenshotResultStatus::InvalidDimensions);
         EXPECT_EQ(capture_service.request_count, 0u);

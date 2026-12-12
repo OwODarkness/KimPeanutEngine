@@ -20,6 +20,20 @@ namespace kpengine::render
             Vector4f selected{};
         };
 
+        // Shadow and G-buffer draws share a mapped slot until submission.
+        PerObjectData BuildObjectData(const MeshProxy &proxy, const SubmittedTransformHistory &history)
+        {
+            PerObjectData object{};
+            object.model = Matrix4f::MakeTransformMatrix(proxy.world_transform).Transpose();
+            const auto previous = history.FindPrevious(proxy.handle);
+            object.previous_submitted_model = previous
+                ? Matrix4f::MakeTransformMatrix(*previous).Transpose() : object.model;
+            object.temporal_state = {previous ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+            // Zero is reserved for pixels without a renderable.
+            object.temporal_identity = PackTemporalIdentity(proxy.handle.id + 1u);
+            return object;
+        }
+
         uint64_t GetObjectUniformKey(RenderableHandle handle)
         {
             return (uint64_t{0x4b01} << 48u) |
@@ -188,11 +202,9 @@ namespace kpengine::render
             return {};
         }
 
-        PerObjectData per_object_data{};
-        per_object_data.model = Matrix4f::MakeTransformMatrix(proxy.world_transform).Transpose();
         const UniformAllocation per_object =
             frame_context.UpdateStableUniform(GetObjectUniformKey(proxy.handle),
-                                              per_object_data);
+                                              BuildObjectData(proxy, transform_history_));
         if (!per_pass.IsValid() || !per_object.IsValid())
         {
             return {};
@@ -258,21 +270,8 @@ namespace kpengine::render
         if (object_it == frame_object_states_.end())
         {
             FrameObjectState state{};
-            PerObjectData per_object_data{};
-            per_object_data.model =
-                Matrix4f::MakeTransformMatrix(proxy.world_transform).Transpose();
-            const std::optional<Transform3f> previous =
-                transform_history_.FindPrevious(proxy.handle);
-            const bool history_valid = previous.has_value();
-            per_object_data.previous_submitted_model = history_valid
-                ? Matrix4f::MakeTransformMatrix(*previous).Transpose()
-                : per_object_data.model;
-            per_object_data.temporal_state =
-                Vector4f{history_valid ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
-            // Reserve zero as the clear value for shaders without identity outputs.
-            per_object_data.temporal_identity = PackTemporalIdentity(proxy.handle.id + 1u);
             state.per_object = frame_context.UpdateStableUniform(
-                GetObjectUniformKey(proxy.handle), per_object_data);
+                GetObjectUniformKey(proxy.handle), BuildObjectData(proxy, transform_history_));
             if (pass == MaterialPass::GBuffer)
             {
                 const SelectionGpuData selection_value{
@@ -394,13 +393,7 @@ namespace kpengine::render
         {
             if (!SceneDrawListBuilder::CanInstanceTogether(items.front(), items[i])) return std::nullopt;
             const auto &proxy = items[i].proxy;
-            auto &object = data.objects[i];
-            object.model = Matrix4f::MakeTransformMatrix(proxy.world_transform).Transpose();
-            const auto previous = transform_history_.FindPrevious(proxy.handle);
-            object.previous_submitted_model = previous
-                ? Matrix4f::MakeTransformMatrix(*previous).Transpose() : object.model;
-            object.temporal_state = {previous ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
-            object.temporal_identity = PackTemporalIdentity(proxy.handle.id + 1u);
+            data.objects[i] = BuildObjectData(proxy, transform_history_);
             data.selections[i].selected = {proxy.flags.selected ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
         }
         static_assert(sizeof(data.objects) <= 16384 && sizeof(data.selections) <= 16384);

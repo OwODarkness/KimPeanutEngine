@@ -11,23 +11,24 @@
 namespace kpengine::render
 {
     bool TemporalAaPass::PrepareResources(
-        graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets)
+        graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool ray_query)
     {
         const auto program = assets.Get<asset::ShaderProgramResource>(
             assets.GetBuiltIn(BuiltInRenderAsset::TemporalAaProgram));
         if (!program)
             return false;
 
+        const auto variant = ray_query ? asset::ShaderProgramVariant::RayQuery : asset::ShaderProgramVariant::Bound;
         const auto vertex = assets.Get<asset::ShaderResource>(program->GetData(
-            ShaderStage::SHADER_STAGE_VERTEX, ShaderFormat::SHADER_FORMAT_GLSL));
+            ShaderStage::SHADER_STAGE_VERTEX, ShaderFormat::SHADER_FORMAT_GLSL, variant));
         const auto fragment = assets.Get<asset::ShaderResource>(program->GetData(
-            ShaderStage::SHADER_STAGE_FRAGMENT, ShaderFormat::SHADER_FORMAT_GLSL));
+            ShaderStage::SHADER_STAGE_FRAGMENT, ShaderFormat::SHADER_FORMAT_GLSL, variant));
         if (!vertex || !fragment || !vertex->data || !fragment->data ||
             vertex->status != asset::ShaderStatus::Ready ||
             fragment->status != asset::ShaderStatus::Ready)
             return false;
 
-        if (pipeline_.IsValid() && vertex_artifact_ == vertex->data &&
+        if (pipeline_.IsValid() && ray_query_ == ray_query && vertex_artifact_ == vertex->data &&
             fragment_artifact_ == fragment->data)
             return true;
 
@@ -53,6 +54,10 @@ namespace kpengine::render
             {7, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM,
              ShaderStage::SHADER_STAGE_FRAGMENT},
         }};
+        if (ray_query)
+            desc.descriptor_binding_descs[0].push_back({
+                8, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE,
+                ShaderStage::SHADER_STAGE_FRAGMENT});
         const auto replacement = backend.CreatePipelineResource(desc);
         if (!replacement.IsValid()) return false;
         if (pipeline_.IsValid())
@@ -62,6 +67,7 @@ namespace kpengine::render
             Invalidate("shader_reloaded");
         }
         pipeline_ = replacement;
+        ray_query_ = ray_query;
         vertex_artifact_ = vertex->data;
         fragment_artifact_ = fragment->data;
         return true;
@@ -124,6 +130,8 @@ namespace kpengine::render
         if (history_valid_ || pending_commit_) ++reset_count_;
         history_valid_ = false;
         pending_commit_ = false;
+        stationary_history_.Reset();
+        stationary_samples_ = 0;
         reset_reason_ = reason != nullptr ? reason : "explicit_reset";
     }
 
@@ -143,6 +151,7 @@ namespace kpengine::render
 
     void TemporalAaPass::CommitSubmittedFrame(bool submitted) noexcept
     {
+        stationary_history_.CommitFrame(submitted && pending_commit_);
         if (!submitted || !pending_commit_)
         {
             pending_commit_ = false;
@@ -165,21 +174,40 @@ namespace kpengine::render
     bool TemporalAaPass::Record(
         FrameContext &frame_context, RenderTarget &scene_hdr, RenderTarget &gbuffer, RenderTarget &history_input,
         const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder,
-        bool camera_history_valid, Vector2f current_jitter, float history_weight_scale)
+        bool camera_history_valid, Vector2f current_jitter, float history_weight_scale,
+        const CameraData &camera, uint64_t geometry_revision, graphics::AccelerationStructureHandle scene_tlas)
     {
         RenderTarget *const history = &history_input;
-        if (!pipeline_.IsValid() || !scene_hdr.IsValid() || !gbuffer.IsValid() ||
+        if (!pipeline_.IsValid() || ray_query_ != scene_tlas.IsValid() || !scene_hdr.IsValid() || !gbuffer.IsValid() ||
             history == nullptr || !history->IsValid() || !fullscreen.Mesh().IsValid() ||
             !fullscreen.LinearSampler().IsValid())
             return false;
-        const Vector4f options{history_valid_ && camera_history_valid ? 1.0f : 0.0f,
-                               settings_.history_weight * history_weight_scale,
-                               current_jitter.x_, current_jitter.y_};
+        stationary_samples_ = stationary_history_.BeginFrame(
+            camera, geometry_revision, history_valid_ && camera_history_valid);
+        struct alignas(16) Options
+        {
+            Vector4f values;
+            Vector4f stationary;
+            Matrix4f inverse_view_projection;
+            Matrix4f view;
+        };
+        const float stationary_weight = stationary_samples_ /
+            (stationary_samples_ + 1.0f) *
+            std::clamp(settings_.history_weight / 0.9f, 0.0f, 1.0f) * history_weight_scale;
+        Options options{
+            {history_valid_ && camera_history_valid ? 1.0f : 0.0f,
+             settings_.history_weight * history_weight_scale, current_jitter.x_, current_jitter.y_},
+            {stationary_samples_ > 0 ? 1.0f : 0.0f, stationary_weight, 0.0f, 0.0f},
+            {}, camera.view};
+        // Camera matrices are already transposed for GPU upload. Trace from
+        // the stable output grid, independent of the current raster jitter.
+        if (ray_query_ && stationary_samples_ == 0)
+            options.inverse_view_projection = (camera.view * camera.proj).Inverse();
         const UniformAllocation allocation = frame_context.AllocateUniform(options);
         if (!allocation.IsValid())
             return false;
-        const graphics::DescriptorSetHandle bindings = frame_context.AllocateResourceBindingSet(
-            pipeline_, {0, {
+        graphics::ResourceBindingSetDesc resources{
+            0, {
                 graphics::SampledTextureBinding{0, 0,
                     scene_hdr.GetColorAttachmentTexture(0), fullscreen.LinearSampler()},
                 graphics::SampledTextureBinding{0, 1,
@@ -196,7 +224,10 @@ namespace kpengine::render
                     history->GetColorAttachmentTexture(2), fullscreen.LinearSampler()},
                 graphics::UniformBufferBinding{0, 7, allocation.buffer,
                     allocation.offset, allocation.range},
-            }});
+            }};
+        if (ray_query_)
+            resources.bindings.emplace_back(graphics::AccelerationStructureBinding{0, 8, scene_tlas});
+        const auto bindings = frame_context.AllocateResourceBindingSet(pipeline_, resources);
         if (!bindings.IsValid())
             return false;
         if (!recorder.BindPipeline(pipeline_)) return false;

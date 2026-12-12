@@ -8,6 +8,7 @@
 #include "graphics/backend/common/render_backend.h"
 #include "render/render_target.h"
 #include "render/temporal_aa_settings.h"
+#include "render/temporal_aa_stationary_history.h"
 
 namespace kpengine::render
 {
@@ -41,7 +42,7 @@ namespace kpengine::render
         }
 
         bool PrepareResources(graphics::RenderBackend &backend,
-                              const PreparedRenderAssetCatalog &assets);
+                              const PreparedRenderAssetCatalog &assets, bool ray_query = false);
         bool EnsureHistoryTargets(graphics::RenderBackend &backend,
                                   uint32_t width, uint32_t height);
         void Cleanup(graphics::RenderBackend &backend);
@@ -52,7 +53,9 @@ namespace kpengine::render
         bool Record(FrameContext &frame_context, RenderTarget &scene_hdr,
                     RenderTarget &gbuffer, RenderTarget &history_input, const FullscreenPassResources &fullscreen,
                     graphics::CommandRecorder &recorder, bool camera_history_valid,
-                      Vector2f current_jitter, float history_weight_scale = 1.0f);
+                    Vector2f current_jitter, float history_weight_scale = 1.0f,
+                    const CameraData &camera = {}, uint64_t geometry_revision = 0,
+                    graphics::AccelerationStructureHandle scene_tlas = {});
 
         bool HistoryValid() const noexcept { return history_valid_; }
         uint32_t ReadIndex() const noexcept { return read_index_; }
@@ -62,9 +65,11 @@ namespace kpengine::render
         const char *ResetReason() const noexcept { return reset_reason_; }
         uint64_t ResetCount() const noexcept { return reset_count_; }
         TextureFootprint HistoryFootprint() const;
+        uint32_t StationarySamples() const noexcept { return stationary_samples_; }
 
     private:
         graphics::PipelineHandle pipeline_{};
+        bool ray_query_ = false;
         std::shared_ptr<const data::ShaderData> vertex_artifact_;
         std::shared_ptr<const data::ShaderData> fragment_artifact_;
         std::array<std::unique_ptr<RenderTarget>, 2> history_targets_;
@@ -75,6 +80,8 @@ namespace kpengine::render
         const char *reset_reason_ = "uninitialized";
         uint64_t history_signature_ = 0;
         uint64_t reset_count_ = 0;
+        TemporalAaStationaryHistory stationary_history_;
+        uint32_t stationary_samples_ = 0;
     };
 }
 

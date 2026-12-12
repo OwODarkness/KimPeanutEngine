@@ -1,5 +1,25 @@
 # Project Status
 
+- **Camera approach and TAA history (2026-12-12)** — Shadow refreshes now preserve object IDs and submitted transforms in the shared uniform slot. Local AA refreshes coverage as surfaces approach. In the stepped 58° conveyor replay, moving band error fell 78% across five poses. Two of the four nearest decks still fell below the contrast target. [Evidence and corrected zoom measurements](../.spec/journal/2026-12-12-fast-conveyor-taa.md#approach-correction)
+
+- **Distance-aware moving TAA (2026-12-12)** — Local filtering cut far-camera band fluctuation by 66%. Near slat contrast rose from 79% to 83% of the settled reference, with 3.8% more fluctuation across the overview. [Quality and GPU cost](../.spec/journal/2026-12-12-fast-conveyor-taa.md#distance-aware-moving-taa)
+
+- **Local geometry coverage for moving TAA (2026-12-12)** — With ray queries active, moving thin geometry uses eight subpixel visibility samples. Tracking alternating faces also stabilizes same-object shading. Compared with the preceding fast TAA, matched error fell 28% and the interior banding measure fell 50%. Near-row softness remains. [Results and limitations](../.spec/journal/2026-12-12-fast-conveyor-taa.md#alternating-faces-at-full-resolution)
+
+- **Fast conveyor TAA (2026-12-12)** — At a 0.24 m lateral camera step, mean per-conveyor error against the settled reference fell 16.5%. Five of 24 conveyors regressed and visible moiré remains. [Fast-motion measurements](../.spec/journal/2026-12-12-fast-conveyor-taa.md).
+
+- **Moving conveyor TAA (2026-12-12)** — Motion-weighted local filtering and subpixel history validation reduced matched moving RMS on all 24 conveyors in the one-pose pilot. [Plan](../.spec/specs/2026-12-12-hybrid-moving-taa.md), [measurements](../.spec/journal/2026-12-12-hybrid-moving-taa.md).
+
+- **Conveyor TAA/RTGI baseline (2026-12-11)** — Three parallel-slat models,
+  24 conveyors and the accepted high camera provide a repeatable motion-shimmer
+  fixture. Submitted unchanged-scene coverage accumulation improves static
+  reconstruction; moving moiré/jagging is retained as a recorded baseline.
+  [Fixture/motion evidence](../.spec/journal/2026-12-11-conveyor-baseline.md),
+  [static investigation](../.spec/journal/2026-12-11-conveyor-static-taa.md),
+  [per-object metrics and reference controls](../.spec/journal/2026-12-11-conveyor-alias-metrics.md).
+  Native motion diagnostics and a frame-verified same-pose reference pilot are
+  saved; the larger repeated reference sweep was interrupted and is not accepted.
+
 - **Lightweight cluster geometry (2026-12-06; CG4 Animals baseline verified)** —
   GPU valid-cut selection, frustum filtering, bounded indirect bins and complete
   instance rescue work alongside CPU oracles. The 1 px Animals cut selects
