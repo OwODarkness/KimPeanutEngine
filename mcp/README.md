@@ -111,6 +111,22 @@ Compare with `raster` or `ray_query_shadows` on the same level. Check
 sampling variant and a dense grid reports active. A sparse scene can
 correctly fail this profile check while rendering exactly.
 
+The [Candle Dungeon generator](../tools/validation/many_lights/prepare_dungeon.py)
+owns the scene and its procedural PBR maps. From the repo root run
+`python -B tools/validation/many_lights/prepare_dungeon.py --check --surfaces --json`
+with NumPy and Pillow to identify the inputs to a Shader Lab comparison.
+Match the camera and light records (`rig_sha256`), models, materials and level
+(`scene_sha256`), and decoded maps (`texels_sha256`) before comparing two
+lighting paths. Omitting `--surfaces` checks map presence only and leaves
+`texels_sha256` null. Omit `--check` to regenerate the specified assets.
+
+For the original `crypt_view` pose, capture `scene_color` with matched
+resolution, TAA state, shadow mode and settled residency. Run
+`python tools/validation/many_lights/compare_dungeon.py exact.png sampled.png --crypt-view --max-p95 8`.
+This checks the frame, chandelier, pier, gate, floor and candle group in
+8-bit RGB codes. Omit `--crypt-view` for other poses. The tool measures
+one pair of images. Motion validation needs frame-matched sequences.
+
 The `raster/lighting` parameter `many_lights` selects exact (0), sampled (1)
 or diagnostic (2). With TAA disabled, sampling uses a fixed phase. For
 the diagnostic view use TAA off and capture `scene_color`. Green denotes

@@ -9,12 +9,12 @@
   },
   "parameters": {
     "base_color": [
-      0.73,
-      0.354,
-      0.073,
+      0.76,
+      0.393,
+      0.11,
       1
     ],
-    "metallic": 0.75,
+    "metallic": 0.67,
     "roughness": 0.28,
     "occlusion": 1,
     "emissive": [
@@ -22,6 +22,20 @@
       0,
       0,
       1
-    ]
+    ],
+    "base_color_texture": {
+      "path": "../model/candle_dungeon/gold_albedo.png",
+      "color_space": "srgb"
+    },
+    "normal_texture": {
+      "path": "../model/candle_dungeon/patina_normal.png",
+      "color_space": "linear"
+    },
+    "roughness_texture": {
+      "path": "../model/candle_dungeon/patina_roughness.png",
+      "color_space": "linear",
+      "channel": "r"
+    },
+    "normal_scale": 0.82
   }
 }

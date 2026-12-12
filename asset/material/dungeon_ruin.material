@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "shader": "../shader/pbr_gbuffer.shader",
+  "surface": {
+    "shading_model": "standard_pbr",
+    "blend_mode": "opaque",
+    "cull_mode": "back",
+    "double_sided": false
+  },
+  "parameters": {
+    "base_color": [
+      0.402,
+      0.362,
+      0.28,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.79,
+    "occlusion": 1,
+    "emissive": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "base_color_texture": {
+      "path": "../model/candle_dungeon/ruin_albedo.png",
+      "color_space": "srgb"
+    },
+    "normal_texture": {
+      "path": "../model/candle_dungeon/limestone_normal.png",
+      "color_space": "linear"
+    },
+    "roughness_texture": {
+      "path": "../model/candle_dungeon/limestone_roughness.png",
+      "color_space": "linear",
+      "channel": "r"
+    },
+    "normal_scale": 0.82
+  }
+}

@@ -9,12 +9,12 @@
   },
   "parameters": {
     "base_color": [
-      0.097,
-      0.108,
-      0.135,
+      0.165,
+      0.186,
+      0.195,
       1
     ],
-    "metallic": 0.14,
+    "metallic": 0.035,
     "roughness": 0.39,
     "occlusion": 1,
     "emissive": [
@@ -22,6 +22,20 @@
       0,
       0,
       1
-    ]
+    ],
+    "base_color_texture": {
+      "path": "../model/candle_dungeon/slate_albedo.png",
+      "color_space": "srgb"
+    },
+    "normal_texture": {
+      "path": "../model/candle_dungeon/slate_normal.png",
+      "color_space": "linear"
+    },
+    "roughness_texture": {
+      "path": "../model/candle_dungeon/slate_roughness.png",
+      "color_space": "linear",
+      "channel": "r"
+    },
+    "normal_scale": 0.82
   }
 }

@@ -158,3 +158,73 @@ including 443 slice fallbacks in fullscreen. Window captures from PIDs
 18152 (Vulkan) and 31408 (OpenGL) verify the editor overlays disappeared.
 Live checks used the command path. Keyboard shortcuts and multi-monitor
 placement were not exercised interactively.
+
+## Candle Dungeon art pass
+
+An additional Debug Vulkan check on textured Sponza captured the original
+raster base and scene color after full residency. The second launch closed
+during startup. The user prioritized Candle Dungeon. No paired Sponza result.
+
+The fixture generator and its rose-window kit already own the hall, lights,
+camera and materials. Inspection of the OBJ importer, material resolver and
+PBR G-buffer showed that the original mesh kit omitted UVs. Keep surface
+authoring, carvings, metalwork and set dressing local to the offline kit.
+Use ordinary material maps with the existing renderer. Preserve all light
+and camera records, including their seed and order, and check the new view
+at native resolution with ray-query shadows before assessing appearance.
+The timing table above measures the original kit.
+
+For repeatable scene comparisons, the native HDR unit covers shader
+energy. The Live2D comparator classifies alpha edges and the conveyor
+runner owns its own camera replay. Keep the five existing Candle Dungeon
+regions next to this fixture and measure the engine's final RGB captures
+offline, after MCP verifies the live camera, residency and lighting mode.
+Re-use the same region coordinates and 8-code p95 target as above.
+
+The final generator emits 57 OBJ meshes, 14 materials and 17 algorithmic
+maps. The 1,000 points, moon and camera compare equal to the original
+level. Chipped paving, inlays, wax, carvings, fittings and maps use
+independent deterministic sequences. The map baker requires NumPy and
+Pillow only offline. Runtime continues to use Asset, PBR and the standard
+texture residency path. No new shader or runtime dependency for the art.
+
+`python -B tools/validation/many_lights/prepare_dungeon.py --check --surfaces --json`
+passed after regenerating one stale arcade mesh. The SHA-256 prefixes are
+`4d7f55648a7f` for lights and camera, `42bd712412d2` for scene data and
+`564a602ed29b` for decoded texels. Use the [comparison recipe](../../mcp/README.md#render-profiles)
+to repeat the controlled check.
+
+Final Debug Vulkan with validation, TAA, point ray queries and no path
+tracing verified both live profiles after warm-up at 1275 × 724, 1,001
+lights resident in the scene. The two roots use their normal cluster caps.
+`compare_dungeon.py --crypt-view --max-p95 8` on the exact frame 142
+(PID 28216) and sampled frame 155 (PID 4924) gave p95 4 and max 100 at
+(278, 667). Regional p95 was 5, 6, 5, 1 and 5 respectively. The test
+rejected the first pair after 12 commands moving the camera to
+(1.08, 1.68, 7.82), yaw −75°, at p95 20. P95 returned to 4 after at
+least 54 frames. Earlier the initial move measured 18. Command cadence and
+jitter are not frame locked. This is a noise diagnostic, not the ML3
+motion gate. The sampled profile also verified at 2560 × 1600 with the
+new kit. The separate mist capture used an optional height fog command.
+
+### Revised dungeon timing
+
+Rebuilt KimPeanutEngine RelWithDebInfo on `d238d33f` plus this working tree.
+The linker emitted LNK4098 for MSVCRTD. Vulkan mailbox, VSync and validation
+off, RTX 4070 Laptop driver 617.42, static crypt_view, 1920 × 1080 viewport,
+TAA on, point ray queries, no PT. Both paths use the 1,024 cell cap, 1,001
+admitted lights and full residency. Each warmed for at least 180 frames.
+Discarded an earlier exact run after the viewport changed. The matched
+pair below includes 120 distinct GPU timestamp samples each and separate
+six-second quiet FPS windows. No builds or tests during sampling.
+
+| Path | GPU frames | Lighting p50 / p95 ms | Total GPU p50 ms | FPS |
+| --- | --- | ---: | ---: | ---: |
+| Sampled | 1133–1365 | 2.65 / 2.67 | 5.10 | 96.84 |
+| Exact | 459–578 | 49.82 / 50.14 | 52.55 | 17.94 |
+
+Median lighting time decreased 94.7% in this single pair. No repeated
+motion performance claim. Placement, Ruff, generated asset checks, a
+known-region comparison, size mismatch rejection, and a winding and UV
+orientation audit of the 51,422 kit triangles passed. Temporary benchmark
+controls and PNG captures are excluded from the source changes.

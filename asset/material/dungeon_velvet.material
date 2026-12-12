@@ -22,6 +22,20 @@
       0,
       0,
       1
-    ]
+    ],
+    "base_color_texture": {
+      "path": "../model/candle_dungeon/velvet_albedo.png",
+      "color_space": "srgb"
+    },
+    "normal_texture": {
+      "path": "../model/candle_dungeon/brocade_normal.png",
+      "color_space": "linear"
+    },
+    "roughness_texture": {
+      "path": "../model/candle_dungeon/brocade_roughness.png",
+      "color_space": "linear",
+      "channel": "r"
+    },
+    "normal_scale": 0.82
   }
 }

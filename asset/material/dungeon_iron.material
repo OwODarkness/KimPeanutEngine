@@ -22,6 +22,20 @@
       0,
       0,
       1
-    ]
+    ],
+    "base_color_texture": {
+      "path": "../model/candle_dungeon/iron_albedo.png",
+      "color_space": "srgb"
+    },
+    "normal_texture": {
+      "path": "../model/candle_dungeon/patina_normal.png",
+      "color_space": "linear"
+    },
+    "roughness_texture": {
+      "path": "../model/candle_dungeon/patina_roughness.png",
+      "color_space": "linear",
+      "channel": "r"
+    },
+    "normal_scale": 0.82
   }
 }

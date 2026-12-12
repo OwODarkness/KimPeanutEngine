@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from math import cos, sin, pi, tau, hypot
 from pathlib import Path
 from random import Random
 
+from crypt_carvings import build_carvings
+from crypt_floor import build_floor, paving
+from dungeon_surfaces import bake_surfaces, surface_maps
 from rose_window import build_window
+from votive_fittings import build_fittings, build_standards
 
 ASSET = Path(__file__).resolve().parents[3] / "asset"
 ORIGIN = (0, 0, 0)
@@ -28,6 +33,9 @@ class Mesh:
         self.name = name
         self.positions = {}
         self.normals = {}
+        self.uvs = {}
+        self.uv_shift = (0, 0)
+        self.textured = False
         self.faces = []
 
     def face(self, *points):
@@ -43,14 +51,27 @@ class Mesh:
         ids = [self.positions.setdefault(rounded(p), len(self.positions) + 1) for p in points]
         if len(set(ids)) != len(ids):
             raise ValueError(f"Collapsed vertices in {self.name}")
+        # Per-face planar projections keep UV seams separate from position indices.
+        axis = max(range(3), key=lambda k: abs(normal[k]))
+        sign = 1 if normal[axis] > 0 else -1
+        shift_u, shift_v = self.uv_shift
+        corners = []
+        for idx, (x, y, z) in zip(ids, points):
+            u, v = ((-sign * z, y), (x, -sign * z), (sign * x, y))[axis]
+            uv = rounded((u * 0.66 + shift_u, v * 0.66 + shift_v))
+            corners.append((idx, self.uvs.setdefault(uv, len(self.uvs) + 1)))
         for ix in range(1, len(ids) - 1):
-            self.faces.append(f"f {ids[0]}//{ni} {ids[ix]}//{ni} {ids[ix + 1]}//{ni}")
+            self.faces.append((ni, corners[0], corners[ix], corners[ix + 1]))
 
     def obj(self):
         lines = [f"o {self.name}"]
         lines.extend("v " + vector(p) for p in self.positions)
+        if self.textured:
+            lines.extend("vt " + vector(t) for t in self.uvs)
         lines.extend("vn " + vector(n) for n in self.normals)
-        return "\n".join(lines + self.faces) + "\n"
+        for ni, *corners in self.faces:
+            lines.append("f " + " ".join(f"{i}/{t if self.textured else ''}/{ni}" for i, t in corners))
+        return "\n".join(lines) + "\n"
 
     def loft(self, rings):
         self.face(*rings[0])
@@ -100,12 +121,14 @@ class Mesh:
 
 # Linear albedo, roughness, metallic, emissive.
 MATERIALS = {
-    "stone": ((0.22, 0.21, 0.215), 0.76, 0, ORIGIN),
-    "slate": ((0.097, 0.108, 0.135), 0.39, 0.14, ORIGIN),
-    "wall": ((0.134, 0.152, 0.19), 0.82, 0, ORIGIN),
-    "trim": ((0.335, 0.318, 0.28), 0.65, 0, ORIGIN),
+    "stone": ((0.273, 0.254, 0.233), 0.76, 0, ORIGIN),
+    "ruin": ((0.402, 0.362, 0.28), 0.79, 0, ORIGIN),
+    "slate": ((0.165, 0.186, 0.195), 0.39, 0.035, ORIGIN),
+    "wall": ((0.158, 0.174, 0.189), 0.82, 0, ORIGIN),
+    "trim": ((0.373, 0.329, 0.259), 0.65, 0, ORIGIN),
+    "bronze": ((0.34, 0.177, 0.062), 0.41, 0.63, ORIGIN),
     "iron": ((0.061, 0.049, 0.042), 0.34, 0.64, ORIGIN),
-    "gold": ((0.73, 0.354, 0.073), 0.28, 0.75, ORIGIN),
+    "gold": ((0.76, 0.393, 0.11), 0.28, 0.67, ORIGIN),
     "velvet": ((0.30, 0.012, 0.018), 0.9, 0, ORIGIN),
     "wax": ((0.76, 0.58, 0.315), 0.51, 0, ORIGIN),
     "flame": ((1, 0.61, 0.1), 0.83, 0, (20, 5.5, 0.51)),
@@ -117,6 +140,16 @@ MATERIALS = {
 
 def material(key):
     color, roughness, metallic, emission = MATERIALS[key]
+    maps = {
+        param: {
+            "path": f"../model/candle_dungeon/{filename}",
+            "color_space": "srgb" if param == "base_color_texture" else "linear",
+        }
+        for param, filename in surface_maps(key).items()
+    }
+    if maps:
+        maps["roughness_texture"]["channel"] = "r"
+        maps["normal_scale"] = 0.82
     return {
         "version": 2,
         "shader": "../shader/pbr_gbuffer.shader",
@@ -132,6 +165,7 @@ def material(key):
             "roughness": roughness,
             "occlusion": 1,
             "emissive": [*emission, 1],
+            **maps,
         },
     }
 
@@ -151,6 +185,7 @@ class Hall:
         return self.meshes[name]
 
     def place(self, name, surface, pos, scale=ONE, yaw=0):
+        self.meshes[name].textured |= bool(surface_maps(surface))
         path = f"material/dungeon_{surface}.material"
         key = f"{name}_{len(self.objects)}"
         self.objects.append(
@@ -172,13 +207,25 @@ class Hall:
     def candle_set(self, name, locations):
         wax = self.mesh(name + "_wax")
         fire = self.mesh(name + "_fire")
+        detail = Random("wax-" + name)
         centers = []
         for x, z in locations:
             r = self.rng.uniform(0.038, 0.063)
             h = self.rng.uniform(0.123, 0.393)
             wax.lathe(x, z, [(0, r), (h - 0.014, r), (h, r * 0.77)], 8)
+            for _ in range(2):
+                angle = detail.random() * tau
+                base = h * detail.uniform(0.25, 0.81)
+                wax.lathe(x + r * 0.93 * cos(angle), z + r * 0.93 * sin(angle),
+                          [(base, 0.004), (base + 0.011, 0.009), (h - 0.012, 0.007)], 5)
             height = self.rng.uniform(0.108, 0.177)
-            fire.lathe(x, z, [(h, 0.008), (h + 0.038, 0.029), (h + 0.072, 0.023), (h + height, 0.002)], 7)
+            lean = detail.uniform(-0.024, 0.024)
+            fire.loft([
+                [(x + u + radius * cos(i * tau / 7), h + y, z + radius * sin(i * tau / 7))
+                 for i in range(7)]
+                for u, y, radius in ((0, 0, 0.008), (0, 0.034, 0.03), (-lean * 0.22, 0.067, 0.022),
+                                     (lean * 0.46, height * 0.78, 0.01), (lean, height, 0.002))
+            ])
             # An opaque flame enclosing a point light would block its visibility rays.
             centers.append((x, h + height + 0.025, z))
         self.flames[name] = centers
@@ -207,14 +254,12 @@ class Hall:
 
     def prepare_kit(self):
         self.mesh("block").box(ORIGIN, ONE)
-        floor = self.mesh("paving")
-        for row in range(4):
-            for col in range(8):
-                floor.box((col - 3.5, -0.076, row - 1.5), (0.994, 0.15, 0.993), 0.017)
+        paving(self.mesh("paving"))
         wall = self.mesh("masonry")
         for row in range(8):
-            for col in range(5):
-                wall.box((0, row * 0.4 + 0.2, col * 0.8 - 1.6), (0.41, 0.395, 0.795), 0.015)
+            joints = [-2.0, *(-1.6 + i * 0.8 for i in range(5)), 2.0] if row % 2 else [-2 + i * 0.8 for i in range(6)]
+            for start, end in zip(joints, joints[1:]):
+                wall.box((0, row * 0.4 + 0.2, (start + end) / 2), (0.41, 0.395, end - start - 0.005), 0.015)
         self.mesh("roof").vault(4, 4.25, 1.98, 30, 0.0013)
         self.mesh("rib").vault(3.49, 4.06, 0.57, 24, 0.003)
         self.mesh("arch_trim").vault(3.405, 3.6, 0.69, 24, 0.0026)
@@ -295,39 +340,6 @@ class Hall:
                 )
         support.lathe(0, 0, [(-0.48, 0.015), (-0.26, 0.125), (-0.14, 0.074), (-0.082, 0.24), (0.01, 0.24)])
 
-    def standards(self):
-        cloth = self.mesh("banner")
-        heraldry = self.mesh("crest")
-
-        def fold(x, y):
-            return (x, y, 0.035 * cos(17 * x) + 0.017 * cos(27 * x))
-
-        for i in range(20):
-            a, b = (i - 10) * 0.05, (i - 9) * 0.05
-            cloth.face(fold(a, abs(a) * 0.8), fold(b, abs(b) * 0.8), fold(b, 1.83), fold(a, 1.83))
-            for y in (0.074, 0.112):
-                heraldry.face(
-                    fold(a, abs(a) * 0.8 + y),
-                    fold(b, abs(b) * 0.8 + y),
-                    fold(b, abs(b) * 0.8 + y + 0.018),
-                    fold(a, abs(a) * 0.8 + y + 0.018),
-                )
-        for side in (-1, 1):
-            heraldry.box((side * 0.44, 1.105, 0.025), (0.021, 1.43, 0.012))
-        for a, b in ((0, 1), (1, 0), (0, -1), (-1, 0)):
-            heraldry.face(
-                (0.082 * b + 0.06 * a, 0.97 - 0.14 * a + 0.09 * b, 0.07),
-                (0.29 * a, 0.97 + 0.54 * b, 0.07),
-                (-0.082 * b + 0.06 * a, 0.97 + 0.14 * a + 0.09 * b, 0.07),
-                (0, 0.97, 0.07),
-            )
-        for z in (-1.52, -9.52):
-            for side in (-1, 1):
-                x = side * 2.53
-                self.block("iron", (side * 2.7, 4.36, z), (1.83, 0.047, 0.045))
-                self.place("banner", "velvet", (x, 2.52, z))
-                self.place("crest", "gold", (x, 2.52, z + 0.009))
-
     def nave(self):
         for z in (4, 0, -4, -8, -12, -16):
             self.place("paving", "slate", (0, 0, z))
@@ -396,8 +408,11 @@ class Hall:
     def generate(self):
         self.prepare_kit()
         self.nave()
-        self.standards()
+        build_standards(self)
         self.sanctuary()
+        build_fittings(self)
+        build_carvings(self)
+        build_floor(self)
         self.objects.append(
             {
                 "id": "moon",
@@ -446,16 +461,41 @@ class Hall:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Check generated assets without writing")
+    parser.add_argument("--surfaces", action="store_true", help="Also bake or check PBR maps (NumPy and Pillow)")
+    parser.add_argument("--json", action="store_true", help="Print fixture identifiers for Shader Lab comparisons")
     args = parser.parse_args()
+    texels = bake_surfaces(MATERIALS, args.check) if args.surfaces else None
+    maps = {filename for key in MATERIALS for filename in surface_maps(key).values()}
+    for filename in sorted(maps):
+        if not (ASSET / "model" / "candle_dungeon" / filename).is_file():
+            raise SystemExit(f"Missing map {filename}. Rebuild with --surfaces.")
     hall = Hall()
+    scene = hashlib.sha256()
     for path, data in hall.generate():
+        scene.update(path.relative_to(ASSET).as_posix().encode())
+        scene.update(data.encode())
         if path.is_file() and path.read_text(encoding="utf-8") == data:
             continue
         if args.check:
             raise SystemExit(f"Missing or stale dungeon asset: {path}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(data, encoding="utf-8", newline="\n")
-    print(f"{hall.lights} lights, {len(hall.meshes)} meshes, {len(hall.objects)} objects")
+    if args.json:
+        rig = [obj for obj in hall.objects if obj["kind"] != "static_mesh"]
+        print(json.dumps({
+            "level": "level/candle_dungeon.level",
+            "point_lights": hall.lights,
+            "directional_lights": sum(obj["kind"] == "directional_light" for obj in rig),
+            "meshes": len(hall.meshes),
+            "materials": len(MATERIALS),
+            "maps": len(maps),
+            "objects": len(hall.objects),
+            "rig_sha256": hashlib.sha256(json.dumps(rig, sort_keys=True).encode()).hexdigest(),
+            "scene_sha256": scene.hexdigest(),
+            "texels_sha256": texels,
+        }))
+    else:
+        print(f"{hall.lights} point lights, {len(hall.meshes)} meshes, {len(maps)} maps, {len(hall.objects)} objects")
 
 
 if __name__ == "__main__":
