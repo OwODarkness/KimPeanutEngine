@@ -10,6 +10,12 @@
         "minimum": 0,
         "maximum": 2
       },
+      "cluster_tile_size": {
+        "type": "integer",
+        "default": 64,
+        "minimum": 16,
+        "maximum": 256
+      },
       "cluster_max_lights": {
         "type": "integer",
         "default": 128,
@@ -115,6 +121,7 @@
       "asset": "../features/lighting/lighting.renderpipeline",
       "parameters": {
         "many_lights": {"parameter": "many_lights"},
+        "cluster_tile_size": {"parameter": "cluster_tile_size"},
         "cluster_max_lights": {"parameter": "cluster_max_lights"}
       },
       "inputs": {

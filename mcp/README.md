@@ -111,6 +111,13 @@ Compare with `raster` or `ray_query_shadows` on the same level. Check
 sampling variant and a dense grid reports active. A sparse scene can
 correctly fail this profile check while rendering exactly.
 
+Both sampled profiles use 128 px tiles and a limit of 1,024 local lights
+per cell. The deferred defaults are 64 px and 128 lights. To measure
+sampling alone, match `cluster_tile_size` and `cluster_max_lights` in
+both roots. Measure CPU assignment on a moving camera and check
+`cluster_assignment_reused` separately. A still camera can reuse the
+entire packed grid.
+
 The [Candle Dungeon generator](../tools/validation/many_lights/prepare_dungeon.py)
 owns the scene and its procedural PBR maps. From the repo root run
 `python -B tools/validation/many_lights/prepare_dungeon.py --check --surfaces --json`

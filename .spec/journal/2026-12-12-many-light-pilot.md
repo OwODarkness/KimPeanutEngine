@@ -228,3 +228,140 @@ motion performance claim. Placement, Ruff, generated asset checks, a
 known-region comparison, size mismatch rejection, and a winding and UV
 orientation audit of the 51,422 kit triangles passed. Temporary benchmark
 controls and PNG captures are excluded from the source changes.
+
+## Reducing noise in dense cells
+
+Question for the next pass on `4ab7116d` is whether more consistent
+coverage of strong lights reduces raw and post-move RGB error without
+increasing the budget of 16 scores and three local visibility queries.
+Keep the 2% HDR energy check, exact sparse lists, conservative overflow
+and complete candidate coverage. Inspect measured CPU rebuild cost and
+lighting time separately. Use the authored Candle Dungeon and the same
+side pose as above. The existing motion capture is a diagnostic only.
+
+Inspected `BuildClusteredLighting`, `SelectPrimary`, the deferred lighting
+shader and pass, the Shader Lab HDR unit and temporal resolve. Keep
+candidate ordering with the existing CPU ranker and inverse probability
+weights in the fragment estimator. This leaves TAA and the render graph
+unchanged. No additional GPU buffers, persistent history or bindings.
+
+The uncached CPU path is also in scope. Measure camera motion separately
+from steady frames. Reuse the existing `ClusteredLighting` owner for
+CPU allocation capacity. Keep bounds rejection, conservative cell
+membership, candidate counts and v2 packed output invariant. Compare
+uncached `Prepare` against the prior implementation over the same path.
+
+The deferred fragment forwards only the cell limit to the lighting feature.
+Expose its existing tile size through the same interface and compare 96 px
+to 64 px on the opt-in root. Hold depth resolution, exact roots, maximum
+admitted records and ray budgets fixed. Reject coarser tiles if static
+regions exceed the eight-code gate or noise returns to the pilot level.
+
+### Assignment and sampling changes
+
+On the moving camera, the cost was rebuilding and packing every frame.
+Compute the expanded radius once per local light, use arithmetic axis
+distances for sphere tests, reuse index scratch across cells, and select
+the p95 element directly. The existing owner retains CPU word and byte
+capacity across camera changes. Clear unused light slots on repack.
+FrameContext continues to own the submitted copy.
+
+In a dense stored list, promote the strongest candidate from each of
+eight interleaved groups by swapping it to the front. This retains the
+whole set, including displaced lights. The shader always considers the
+prefix, including the separately shaded primary. Eight stratified draws
+cover the rest with inverse inclusion weights. The two reservoirs still
+produce at most two additional local BRDF and visibility evaluations.
+An overflow slice has no ranking and uses all 16 strata. No new layout,
+history, synchronization or RHI dependency.
+
+### Isolated CPU results
+
+MSVC x64 RelWithDebInfo flags, baseline source at `4ab7116d` and the
+working tree. A local harness under `build/ml-assign-bench` used the
+engine camera and light encoder with 1,001 Candle Dungeon records at
+1920 × 1080, 16 depth slices and a 1,024 cap. After 16 warm poses,
+interpolate 120 views from crypt_view to (1.08, 1.68, 7.82), yaw −75°.
+Repeat in reverse configuration order, with no concurrent builds or
+tests. Time uncached `ClusteredLighting::Prepare` including packing,
+excluding upload, rendering and presentation. All six runs had zero
+dense overflows. Discard earlier runs that overlapped unrelated builds.
+
+| Sampled configuration | Median ms, two runs | p95 ms, two runs | Mean bytes |
+| --- | ---: | ---: | ---: |
+| Original 64 px | 20.198 / 20.166 | 26.448 / 22.856 | 3,525,294 |
+| Updated 64 px | 7.553 / 7.639 | 8.227 / 8.817 | 3,525,294 |
+| Updated 128 px | 2.222 / 2.187 | 2.575 / 2.682 | 1,069,305 |
+
+The sampled root opts into 128 px tiles, reducing 8,160 cells to 2,160
+at 1080p. Other roots retain 64 px. The assignment reduction applies
+when the view changes. A stationary camera already reuses assignment.
+
+### Quality checks
+
+Debug Vulkan with validation, MCP on the Default desktop, full texture
+residency at 1275 × 724. Verified `many_lights_rt` and the exact
+`ray_query_shadows` control after warm-up. Path tracing off. All 1,001
+records admitted. The table gives p95 absolute RGB differences against
+exact in 8-bit codes. TAA was enabled for still, after the last of 12
+camera steps, and after at least 46 settling frames. Raw used TAA off.
+
+| Sampling | Still | After step | Settled | Raw front | Raw side |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original 64 px | 5 | 21 | 5 | 42 | 41 |
+| Promoted 64 px | 3 | 15 | 4 | 28 | 31 |
+| Promoted 96 px | 3 | 14 | 4 | 29 | 31 |
+| Promoted 128 px | 4 | 15 | 4 | 30 | 33 |
+
+At 128 px the still chandelier, left pier, gate, floor and candles
+scored 7, 2, 5, 1 and 5. Raw left pier improved from 71 to 23. The
+worst still error was 112 and the post-step maximum was 222. Reject
+a side capture with camera drift. The repeated side pair verified the
+pose modulo 360° and had identical base color. Captures use the
+`ml-variance-` prefix in the validation directory, with final front
+and side PIDs 14420 and 11840, exact references 34952 and 28844.
+The MCP snapshots do not lock TAA jitter or cover 120 consecutive
+moving frames. Motion noise remains visible. Keep sampling opt-in.
+
+Rebuilt the Debug editor and affected tests. Previewed targeted CTest
+names with `-N`, then ran 22/22 passing with native Shader Lab enabled
+via `KPENGINE_RUN_SHADER_LAB_GPU_TESTS=1`. The HDR test checks both
+ranked and overflow domains over 256 phases within 2% of exact regional
+means, plus a two-emitter case over eight phases. Seven deferred shader
+variants compiled with `glslangValidator`. No Vulkan validation errors
+in the final capture runs.
+
+### Release integration
+
+The working tree included parallel particle, gameplay, terrain and UI
+edits. The first RelWithDebInfo build encountered an in-progress
+`GetParticleSourceSink` declaration. Two launches subsequently exited
+before readiness with a text submit validation error. The object for
+`ui_control_validation.cpp` predated a change to the UI control layout.
+Rebuilding UIWidgets and relinking KimPeanutEngine resolved the error
+without changing UI source.
+
+MCP verified the Vulkan `many_lights_rt` profile on the Default desktop,
+1920 × 1080 editor viewport, static crypt_view, RTX 4070 Laptop GPU,
+driver 617.42. Mailbox, VSync off, TAA on, point ray queries, no path
+tracing and no validation layer. After at least 180 warm frames with
+complete texture residency, PID 28704 had 1,001 admitted, zero omitted,
+2,160 cells, no overflow, a maximum of 490 locals in a cell and a
+792,792 byte payload, down from 2,496,156 at the original pose.
+The run overlapped another CTest session and provided no timing evidence.
+
+After other builds and tests cleared, repeated the same setup with PID
+33556. Warmed from GPU frame 486 for more than 180 frames. A separate
+six-second interval measured 105.44 FPS. In 120 distinct complete GPU
+samples from 1431–1668, median / p95 in ms were 2.526 / 2.540 for
+deferred lighting, 4.541 / 4.969 for total GPU, 9.489 / 10.161 for the
+frame and 4.210 / 5.772 for pacing. Cached assignment took 0.009 / 0.018
+and upload 0.093 / 0.152. All samples reused the grid. The older
+96.84 FPS result above came from a different build and session. The
+isolated CPU comparison establishes the rebuild saving. End-to-end
+motion FPS and a paired GPU speedup remain unverified.
+
+As an exact-mode cross-check, ran both standalone binaries with 64 px
+tiles, 16 warm poses and 30 measured poses. The three packed probes
+(start, middle, end) had the same combined hash `94545564f084fdb6`,
+with matching mean bytes and summed dense counts.

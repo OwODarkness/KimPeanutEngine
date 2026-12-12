@@ -34,7 +34,7 @@
     },
     "raster": {
       "asset": "raster/deferred.renderpipeline",
-      "parameters": {"many_lights": 1, "cluster_max_lights": 1024},
+      "parameters": {"many_lights": 1, "cluster_tile_size": 128, "cluster_max_lights": 1024},
       "inputs": {
         "taa_history": "$imports.taa_history",
         "tlas": {"source": "scene.tlas", "fallback": "$imports.tlas"}

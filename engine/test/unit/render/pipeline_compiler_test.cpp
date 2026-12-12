@@ -297,6 +297,8 @@ TEST(PipelineCompilerTest, ManyLightsOptsIntoSamplingOnlyOnDeferredLighting)
     EXPECT_EQ(std::get<int64_t>(baseline.parameters.at("cluster_max_lights")), 128);
     auto expected = baseline.parameters;
     expected["many_lights"] = int64_t{1};
+    EXPECT_EQ(std::get<int64_t>(baseline.parameters.at("cluster_tile_size")), 64);
+    expected["cluster_tile_size"] = int64_t{128};
     expected["cluster_max_lights"] = int64_t{1024};
     EXPECT_EQ(lighting.bindings.parameters, expected);
     EXPECT_EQ(lighting.bindings.id, baseline.id);

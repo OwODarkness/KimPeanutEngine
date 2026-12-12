@@ -466,40 +466,50 @@ float local_importance(uint index, vec3 position, vec3 normal)
 {
     LightGpuData light = frame_lighting.lights[index];
     vec3 delta = light.position_range.xyz - position;
-    float distance_to_light = length(delta);
-    if (distance_to_light >= light.position_range.w) return 0.0;
-    vec3 direction = delta / max(distance_to_light, 1e-4);
-    float attenuation = point_range_attenuation(distance_to_light, light.position_range.w);
+    float d2 = dot(delta, delta);
+    float cosine = dot(normal, delta);
+    float range = max(light.position_range.w, 1e-4);
+    if (cosine <= 0.0 || d2 >= range * range) return 0.0;
+    float inv_distance = inversesqrt(max(d2, 1e-8));
+    float ratio2 = d2 / (range * range);
+    float attenuation = max(1.0 - ratio2 * ratio2, 1e-6) / max(d2, 1e-4);
     if (light.type == LIGHT_TYPE_SPOT)
-        attenuation *= spot_cone_attenuation(light.direction_inner_cone.xyz, direction,
+        attenuation *= spot_cone_attenuation(light.direction_inner_cone.xyz, delta * inv_distance,
                                               light.direction_inner_cone.w, light.outer_cone_radians);
     float power = dot(abs(light.color_intensity.rgb * light.color_intensity.a), vec3(.2126, .7152, .0722));
-    return power * attenuation * max(dot(normal, direction), 0.0);
+    return power * attenuation * (cosine * inv_distance);
 }
 
-// Interleave the two reservoirs across 16 strata. Rotate the jitter within
-// each stratum over submitted frames, independently of winner selection.
-uint sample_local(uint offset, uint count, uint primary, vec3 position, vec3 normal,
+// Enumerate the promoted prefix. A slice has no ranking, so stratify all 16 draws.
+uint sample_local(uint offset, uint count, uint primary, bool ranked, vec3 position, vec3 normal,
                   uint parity, float rotation, inout uint jitter, inout uint rng, out float weight)
 {
     const uint draws = 8u;
+    uint prefix = ranked ? 8u : 0u;
+    float stride = float(count - prefix) / float(2u * draws - prefix);
     uint winner = primary;
     float total = 0.0, retained = 0.0;
     for (uint draw = 0u; draw < draws; ++draw)
     {
-        float within = fract(random_unit(jitter) + rotation);
-        float u = (float(2u * draw + parity) + within) / float(2u * draws);
-        uint i = frame_lighting.cluster_words[offset + min(uint(u * float(count)), count - 1u)];
+        uint slot = 2u * draw + parity;
+        uint candidate = slot;
+        if (slot >= prefix)
+        {
+            float within = fract(random_unit(jitter) + rotation);
+            candidate = min(prefix + uint((float(slot - prefix) + within) * stride), count - 1u);
+        }
+        uint i = frame_lighting.cluster_words[offset + candidate];
         float score = i == primary ? 0.0 : local_importance(i, position, normal);
-        total += score;
-        if (random_unit(rng) * total < score)
+        float proposal = slot < prefix ? score : score * stride;
+        total += proposal;
+        if (random_unit(rng) * total < proposal)
         {
             winner = i;
             retained = score;
         }
     }
-    // Conditional selection is retained / total. Count misses and the primary as zero draws.
-    weight = retained > 0.0 ? (total / retained) * (float(count) / (2.0 * float(draws))) : 0.0;
+    // The tail's inverse inclusion probability is already in total. Sum both reservoirs.
+    weight = retained > 0.0 ? total / retained : 0.0;
     return winner;
 }
 #endif
@@ -581,9 +591,9 @@ void main()
         float rotation = float(bitfieldReverse(uint(phase)) >> 9u) * (1.0 / 8388608.0);
         selected.x = primary;
         weights.x = 1.0;
-        selected.y = sample_local(list_offset, list_count, primary, world_position, normal,
+        selected.y = sample_local(list_offset, list_count, primary, clustered, world_position, normal,
                                   0u, rotation, jitter, rng, weights.y);
-        selected.z = sample_local(list_offset, list_count, primary, world_position, normal,
+        selected.z = sample_local(list_offset, list_count, primary, clustered, world_position, normal,
                                   1u, rotation, jitter, rng, weights.z);
         clustered = true;
         list_count = 3u;

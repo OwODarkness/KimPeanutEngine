@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cstdlib>
 #include <memory>
 #include <optional>
@@ -266,20 +267,44 @@ namespace
         }
         ASSERT_EQ(misses.Prepare(lights, view, settings).dense_overflowed_clusters, 1u);
 
+        // Both emitters start outside the prefix in distinct lanes. The other 998
+        // points stay enabled to exercise promotion and preserve the dense domain.
+        LightGpuData point{};
+        point.enabled = 1;
+        point.type = static_cast<uint32_t>(LightGpuType::Point);
+        point.position_range = {0, 0, .75f, 2};
+        lights.assign(lights.size(), point);
+        lights[256].color_intensity = {1, 0, 0, 4};
+        lights[997].color_intensity = {0, 1, 0, 2};
+        ClusteredLighting pair_exact, pair_dense;
+        settings.max_lights_per_cluster = 1024;
+        settings.many_lights = false;
+        pair_exact.Prepare(lights, view, settings);
+        settings.many_lights = true;
+        const auto &pair = pair_dense.Prepare(lights, view, settings);
+        ASSERT_EQ(pair.header.identity[0], kManyLightsAbi);
+        ASSERT_EQ(pair.dense_overflowed_clusters, 0u);
+
         constexpr uint32_t phases = 256;
         std::vector<Draw> draws{{cases_, 0, &exact}, {sampled_, 0, &exact},
-                                {sampled_, 0, &misses}, {sampled_, 0, &disabled},
-                                {sampled_, 0, &dense}, {sampled_, 0, &overflow}};
-        const auto first = draws.size();
-        for (uint32_t phase = 0; phase < phases; ++phase)
-            draws.push_back({sampled_, phase, &overflow});
+                                {sampled_, 0, &misses}, {sampled_, 0, &disabled}};
+        const auto sample_window = [&](const ClusteredLighting &clusters) {
+            const auto first = draws.size();
+            for (uint32_t phase = 0; phase < phases; ++phase)
+                draws.push_back({sampled_, phase, &clusters});
+            draws.push_back({sampled_, 0, &clusters});
+            return first;
+        };
+        const auto cell_first = sample_window(dense);
+        const auto slice_first = sample_window(overflow);
+        const auto pair_reference = draws.size();
+        draws.push_back({cases_, 0, &pair_exact});
+        for (uint32_t phase = 0; phase < 8; ++phase)
+            draws.push_back({sampled_, phase, &pair_dense});
         ASSERT_NO_FATAL_FAILURE(RunDraws(draws));
 
         const auto pixels = [&](size_t i) -> const auto & { return results_[i]->image.native_pixels; };
         EXPECT_EQ(pixels(0), pixels(1)) << "v2 must force the exact path";
-        EXPECT_EQ(pixels(4), pixels(5)) << "one cell gives identical ordered cell and slice domains";
-        EXPECT_EQ(pixels(5), pixels(first)) << "same phase must replay exactly";
-        EXPECT_NE(pixels(first), pixels(first + 1)) << "sampling never varied";
         for (size_t i : {2u, 3u})
         {
             const auto dark = MeasureShaderLabGi(pixels(i), kExtent, kExtent, {0, 0, kExtent, kExtent}, false);
@@ -287,22 +312,40 @@ namespace
             EXPECT_EQ(dark.at("max").get<double>(), 0.0);
         }
 
-        // Three vertical regions keep point and spot errors from cancelling across the image.
-        for (uint32_t x = 0; x < kExtent; x += 3)
+        const auto mean = [&](size_t frame, const std::array<uint32_t, 4> &region) {
+            const auto stats = MeasureShaderLabGi(pixels(frame), kExtent, kExtent, region, false);
+            EXPECT_FALSE(stats.is_null()) << "invalid, negative or nonfinite linear RGB at frame " << frame;
+            return stats.is_null() ? 0.0 : stats.at("mean").get<double>();
+        };
+        for (const auto first : {cell_first, slice_first})
         {
-            SCOPED_TRACE(x);
-            double reference = 0, sum = 0;
-            for (size_t i = 0; i <= phases; ++i)
+            SCOPED_TRACE(first == cell_first ? "dense cell" : "overflow slice");
+            EXPECT_EQ(pixels(first), pixels(first + phases)) << "same phase must replay exactly";
+            EXPECT_NE(pixels(first), pixels(first + 1)) << "sampling never varied";
+            // Keep point and spot errors from cancelling across the image.
+            for (uint32_t x = 0; x < kExtent; x += 3)
             {
-                SCOPED_TRACE(i);
-                const auto &image = pixels(i == 0 ? 0 : first + i - 1);
-                const auto stats = MeasureShaderLabGi(image, kExtent, kExtent, {x, 0, 3, kExtent}, false);
-                ASSERT_FALSE(stats.is_null()) << "invalid, negative or nonfinite linear RGB";
-                if (i == 0) reference = stats.at("mean").get<double>();
-                else sum += stats.at("mean").get<double>();
+                SCOPED_TRACE(x);
+                const std::array<uint32_t, 4> region{x, 0, 3, kExtent};
+                const double reference = mean(0, region);
+                ASSERT_GT(reference, 0);
+                double sum = 0;
+                for (size_t i = 0; i < phases; ++i)
+                    sum += mean(first + i, region);
+                EXPECT_NEAR(sum / phases, reference, .02 * reference);
             }
+        }
+
+        // A missed second emitter must fail even if a rare large weight restores the mean.
+        for (uint32_t y = 0; y < kExtent; ++y)
+        for (uint32_t x = 0; x < kExtent; ++x)
+        {
+            const std::array<uint32_t, 4> pixel{x, y, 1, 1};
+            const double reference = mean(pair_reference, pixel);
             ASSERT_GT(reference, 0);
-            EXPECT_NEAR(sum / phases, reference, .02 * reference);
+            for (size_t i = pair_reference + 1; i < draws.size(); ++i)
+                ASSERT_NEAR(mean(i, pixel), reference, .002 * reference)
+                    << "phase " << (i - pair_reference - 1) << ", pixel (" << x << ", " << y << ')';
         }
     }
 
