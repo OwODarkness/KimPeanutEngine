@@ -266,6 +266,8 @@ namespace kpengine::render
         { return scene_coordinator_.GetLightSourceSink(); }
         ICameraSourceSink *GetCameraSourceSink()
         { return scene_coordinator_.GetCameraSourceSink(); }
+        IParticleSourceSink *GetParticleSourceSink()
+        { return scene_coordinator_.GetParticleSourceSink(); }
         IEnvironmentSourceSink *GetEnvironmentSourceSink()
         { return scene_coordinator_.GetEnvironmentSourceSink(); }
         graphics::IEditorPresentationBridge *GetEditorPresentationBridge();

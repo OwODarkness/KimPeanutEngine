@@ -530,7 +530,19 @@ namespace kpengine::render
         c.outputs["hdr"].layout = RendererFrameTargets::DescribeSceneHdr(1, 1);
         c.outputs["hdr"].loads = {RenderGraphAttachmentOp::Load};
         c.metrics.push_back({"transparent_draws", GraphMetricUnit::Count, GraphMetricAggregation::Sum, "TransparentPass"});
-        add(FixedRenderPassId::Transparent, std::move(c));
+        add(FixedRenderPassId::Transparent, c);
+
+        // Both passes load lit HDR and sample only opaque depth.
+        c.type = "render.particles"; c.owner = "Render/ParticlePass";
+        c.metrics.clear();
+        for (const auto *metric : {"particle_instances", "particle_draws", "particle_live"})
+            c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Sum, "ParticlePass"});
+        c.metrics.push_back({"particle_bytes", GraphMetricUnit::Bytes, GraphMetricAggregation::Sum, "ParticlePass"});
+        for (const auto *metric : {"particle_tick", "particle_sequence", "candle_tick", "candle_sequence"})
+            c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "ParticlePass"});
+        for (const auto *metric : {"candle_tip_dx", "candle_tip_dy", "candle_tip_dz", "candle_size", "candle_brightness"})
+            c.metrics.push_back({metric, GraphMetricUnit::Scalar, GraphMetricAggregation::Latest, "ParticlePass"});
+        add(FixedRenderPassId::Particles, std::move(c));
         return catalog;
     }
 

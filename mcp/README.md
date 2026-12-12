@@ -104,6 +104,21 @@ Feature names and tool keys are independent of development milestones.
 Existing asset paths stay compatible with scene references and scripts.
 Ray-query shadows and progressive path tracing are independent signals.
 
+For particles, start with `launch_engine(render_profile="particles")` on
+Vulkan or OpenGL. Run `render.lab.run` with `{"case_id":"particles.candle"}`
+and poll `render.lab.report` with the returned experiment ID. Inspect
+`features.particles` for live, submitted and culled counts, uploaded bytes,
+draws, CPU recording and available GPU timing. For one emitter, match
+`particle_sequence` and `particle_tick` with `actor.particle.restart` before
+capturing a held image. Supply actor `id`, `generation` and optional `hold_tick`
+(0–3600). Omitting the tick restarts normal motion.
+
+The `candle_dungeon_particles` Vulkan profile uses the many-light dungeon
+with independent wick emitters. Override `startup_level="level/candle_dungeon.level"`
+to measure static mesh flames on the same graph. Use the
+[Shader Lab candle sessions](../tools/validation/shader_lab/README.md#candle-sessions)
+for motion, placement, replay and cost comparisons.
+
 For dense direct lighting use `many_lights` (raster shadows) or
 `many_lights_rt` (point ray queries) on Vulkan. Both open Candle Dungeon.
 Compare with `raster` or `ray_query_shadows` on the same level. Check

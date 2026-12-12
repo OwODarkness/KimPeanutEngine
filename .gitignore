@@ -303,3 +303,13 @@ logs/
 !/asset/model/transparency/cube.obj
 !/asset/model/candle_dungeon/
 !/asset/model/candle_dungeon/*.obj
+
+# GP10 particle pass and candle fixture
+!/asset/model/particles/
+!/asset/model/particles/*.obj
+!/asset/pipeline/particles.renderpipeline
+!/asset/pipeline/candle_dungeon_particles.renderpipeline
+!/asset/pipeline/raster/particles.renderpipeline
+!/asset/shader/particles.shader
+!/asset/shader/particles.vert
+!/asset/shader/particles.frag

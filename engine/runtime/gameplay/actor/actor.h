@@ -14,6 +14,7 @@ namespace kpengine::render
 {
     class ICameraSourceSink;
     class ILightSourceSink;
+    class IParticleSourceSink;
     class IRenderableSourceSink;
 }
 
@@ -27,7 +28,8 @@ namespace kpengine::gameplay
     public:
         explicit Actor(ActorHandle handle, render::IRenderableSourceSink *source_sink = nullptr,
                        render::ILightSourceSink *light_source_sink = nullptr,
-                       render::ICameraSourceSink *camera_source_sink = nullptr);
+                       render::ICameraSourceSink *camera_source_sink = nullptr,
+                       render::IParticleSourceSink *particle_source_sink = nullptr);
         virtual ~Actor();
 
         Actor(const Actor &) = delete;
@@ -43,6 +45,7 @@ namespace kpengine::gameplay
         render::IRenderableSourceSink *GetRenderableSourceSink() const { return source_sink_; }
         render::ILightSourceSink *GetLightSourceSink() const { return light_source_sink_; }
         render::ICameraSourceSink *GetCameraSourceSink() const { return camera_source_sink_; }
+        render::IParticleSourceSink *GetParticleSourceSink() const { return particle_source_sink_; }
 
         bool SetRootComponent(SceneComponent *component);
 
@@ -96,6 +99,7 @@ namespace kpengine::gameplay
         render::IRenderableSourceSink *source_sink_ = nullptr;
         render::ILightSourceSink *light_source_sink_ = nullptr;
         render::ICameraSourceSink *camera_source_sink_ = nullptr;
+        render::IParticleSourceSink *particle_source_sink_ = nullptr;
     };
 }
 

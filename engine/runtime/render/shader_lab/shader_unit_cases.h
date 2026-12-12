@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/passes/fullscreen_pass_resources.h"
+#include "render/passes/particle_pass.h"
 
 #include <array>
 #include <cstddef>
@@ -47,6 +48,7 @@ namespace kpengine::render
                   const graphics::ResourceBindingSetDesc &desc, std::string &error);
 
         FullscreenPassResources fullscreen_;
+        ParticlePass particles_;
         graphics::PipelineHandle pipeline_{};
         std::array<graphics::TextureHandle, 6> textures_{};
         std::string_view case_id_;

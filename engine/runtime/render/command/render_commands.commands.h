@@ -126,7 +126,8 @@ KP_COMMAND(LabRun,
     Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
     Registration(ProviderAttached), Requires(RenderSystem),
     Arguments(
-        Arg(case_id, Enum, Optional, Values("lighting.directional.normal_incidence", "gi.compose.confidence")),
+        Arg(case_id, Enum, Optional, Values("lighting.directional.normal_incidence", "gi.compose.confidence",
+                                           "particles.candle")),
         Arg(fixture, UnsignedInteger, Optional),
         Arg(candidate, Enum, Optional, Values("production", "ao.radius1")),
         Arg(policy, Enum, Optional, Values("quick", "benchmark"))))

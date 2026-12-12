@@ -12,6 +12,7 @@
 #include "light/light_source_registry.h"
 #include "light/light_world.h"
 #include "material/material_asset_resolver.h"
+#include "particle_source_registry.h"
 #include "render_capture_service.h"
 #include "render_camera.h"
 #include "render_source_registry.h"
@@ -34,6 +35,7 @@ namespace kpengine::render
         std::optional<CaptureView> debug_view;
         uint64_t light_revision = 0;
         GeometryDiagnosticView geometry_diagnostic_view = GeometryDiagnosticView::Lit;
+        std::vector<std::shared_ptr<const ParticlePacket>> particles;
     };
 
     // Stable Render-owned coordinator for Gameplay source inboxes and the
@@ -55,6 +57,7 @@ namespace kpengine::render
         IRenderableSourceSink *GetRenderableSourceSink() { return &renderable_sources_; }
         ILightSourceSink *GetLightSourceSink() { return &light_sources_; }
         ICameraSourceSink *GetCameraSourceSink() { return &camera_sources_; }
+        IParticleSourceSink *GetParticleSourceSink() { return &particle_sources_; }
         IEnvironmentSourceSink *GetEnvironmentSourceSink() { return &environment_sources_; }
 
     private:
@@ -74,6 +77,7 @@ namespace kpengine::render
         LightSourceRegistry light_sources_;
         LightWorld light_world_;
         CameraSourceRegistry camera_sources_;
+        ParticleSourceRegistry particle_sources_;
         EnvironmentSourceRegistry environment_sources_;
         RenderCamera scene_camera_;
     };

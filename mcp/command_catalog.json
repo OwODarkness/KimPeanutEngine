@@ -83,6 +83,22 @@
       "apis": ["vulkan"], "flags": ["--disable-ray-tracing"],
       "expect": {"screen_gi": true, "rtgi": false, "path_tracing": false, "ray_query_shadows": false}
     },
+    "candle_dungeon_particles": {
+      "display_name": "Candle Dungeon with particle flames",
+      "purpose": "Use Many Lights with 1,000 independently seeded candle flames.",
+      "pipeline": "pipeline/candle_dungeon_particles.renderpipeline",
+      "startup_level": "level/candle_dungeon_particles.level",
+      "apis": ["vulkan"], "flags": ["--disable-ray-tracing"],
+      "expect": {"particles": true, "many_lights": true, "clustered_lighting": true, "path_tracing": false, "ray_query_shadows": false}
+    },
+    "particles": {
+      "display_name": "Candle flame",
+      "purpose": "Seeded particle sprites against opaque depth.",
+      "pipeline": "pipeline/particles.renderpipeline",
+      "startup_level": "level/particles.level",
+      "apis": ["vulkan", "opengl"], "flags": ["--disable-ray-tracing"],
+      "expect": {"particles": true, "path_tracing": false, "ray_query_shadows": false}
+    },
     "transparency": {
       "display_name": "Transparency",
       "purpose": "Transparent material pass.",

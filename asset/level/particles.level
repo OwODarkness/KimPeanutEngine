@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "objects": [
+    {
+      "kind": "static_mesh", "id": "dish",
+      "model": "model/particles/brass_dish.obj",
+      "material": "material/dungeon_bronze.material", "materials": ["material/dungeon_bronze.material"],
+      "casts_shadow": false,
+      "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]}
+    },
+    {
+      "kind": "static_mesh", "id": "candle",
+      "model": "model/particles/beeswax.obj",
+      "material": "material/dungeon_wax.material", "materials": ["material/dungeon_wax.material"],
+      "casts_shadow": false,
+      "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]}
+    },
+    {
+      "kind": "static_mesh", "id": "wick",
+      "model": "model/particles/wick.obj",
+      "material": "material/dungeon_iron.material", "materials": ["material/dungeon_iron.material"],
+      "casts_shadow": false,
+      "transform": {"position": [0, 0, 0], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]}
+    },
+    {
+      "kind": "static_mesh", "id": "slate",
+      "model": "model/candle_dungeon/block.obj",
+      "material": "material/dungeon_slate.material", "materials": ["material/dungeon_slate.material"],
+      "casts_shadow": false,
+      "transform": {"position": [0, -0.03, 0], "rotation_degrees": [0, 0, 0], "scale": [24, 0.06, 24]}
+    },
+    {
+      "kind": "static_mesh", "id": "backdrop",
+      "model": "model/candle_dungeon/block.obj",
+      "material": "material/dungeon_slate.material", "materials": ["material/dungeon_slate.material"],
+      "casts_shadow": false,
+      "transform": {"position": [0, 2, -4], "rotation_degrees": [0, 0, 0], "scale": [12, 4.1, 0.06]}
+    },
+    {
+      "id": "wick_flame", "kind": "particle_emitter",
+      "transform": {"position": [-0.004, 0.313, 0], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]},
+      "seed": 17, "capacity": 32, "rate_per_second": 120, "burst": 0,
+      "lifetime_seconds": 0.25, "velocity": [0, 0.46, 0],
+      "velocity_spread": [0.001, 0.003, 0.001], "gravity": [0, 0, 0],
+      "half_size": 0.044, "linear_rgb": [1, 1, 1], "candle_flame": true
+    },
+    {
+      "kind": "point_light", "id": "firelight",
+      "position": [-0.004, 0.382, 0], "color": [1, 0.38, 0.086],
+      "intensity": 0.085, "range": 1.8, "casts_shadow": false
+    },
+    {
+      "kind": "point_light", "id": "wax_bounce",
+      "position": [-0.04, 0.349, 0.157], "color": [1, 0.31, 0.045],
+      "intensity": 0.037, "range": 0.44, "casts_shadow": false
+    },
+    {
+      "kind": "directional_light", "id": "fill",
+      "direction": [0.57, -0.69, -0.43], "color": [0.66, 0.62, 0.55],
+      "intensity": 0.28, "casts_shadow": false
+    },
+    {
+      "kind": "directional_light", "id": "rim",
+      "direction": [-0.7, -0.28, 0.66], "color": [0.24, 0.42, 1],
+      "intensity": 0.8, "casts_shadow": false
+    },
+    {
+      "kind": "camera", "id": "candle_view",
+      "transform": {"position": [0, 0.43, 1.13], "rotation_degrees": [-10, -90, 0], "scale": [1, 1, 1]},
+      "projection": "perspective", "near_plane": 0.015, "far_plane": 20, "field_of_view_degrees": 30
+    }
+  ]
+}

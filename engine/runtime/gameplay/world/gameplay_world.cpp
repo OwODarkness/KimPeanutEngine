@@ -37,9 +37,10 @@ namespace kpengine::gameplay
 
     GameplayWorld::GameplayWorld(render::IRenderableSourceSink *source_sink,
                                  render::ILightSourceSink *light_source_sink,
-                                 render::ICameraSourceSink *camera_source_sink)
+                                 render::ICameraSourceSink *camera_source_sink,
+                                 render::IParticleSourceSink *particle_source_sink)
         : source_sink_(source_sink), light_source_sink_(light_source_sink),
-          camera_source_sink_(camera_source_sink)
+          camera_source_sink_(camera_source_sink), particle_source_sink_(particle_source_sink)
     {
     }
 
@@ -53,7 +54,7 @@ namespace kpengine::gameplay
         const ActorHandle handle = actor_handles_.Create();
         actors_.emplace(handle.id,
                         std::make_unique<Actor>(handle, source_sink_, light_source_sink_,
-                                                camera_source_sink_));
+                                                camera_source_sink_, particle_source_sink_));
         return handle;
     }
 

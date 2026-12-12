@@ -60,7 +60,7 @@ namespace
     }
 
     CompiledRenderFramePlan CompileTransparentScene(const std::string &root,
-        std::vector<data::PipelineDependencyRevision> shader_ids)
+        std::vector<data::PipelineDependencyRevision> shader_ids, RenderFrameConditions conditions = {})
     {
         asset::AssetRegisterInfo loaded{};
         std::string error;
@@ -73,7 +73,7 @@ namespace
         shader_ids.push_back({"_component_raster", 4, std::nullopt});
         const auto prepared = resource::PreparePipelineBundle(source->bundle, std::move(shader_ids));
         if (!prepared) throw std::runtime_error(prepared.diagnostics.front().message);
-        auto environment = CreateRenderFrameEnvironment({});
+        auto environment = CreateRenderFrameEnvironment(conditions);
         environment.width = 853;
         environment.height = 479;
         environment.capabilities["ray_tracing"] = environment.capabilities["path_tracing"] = false;
@@ -370,6 +370,75 @@ TEST(PipelineCompilerTest, TransparentLoadsLitHdrAndSamplesOnlyOpaqueDepth)
     }));
     EXPECT_EQ(tone_map.inputs.at("hdr"), transparent.bindings.outputs.at("hdr"));
     EXPECT_EQ(plan.pipeline->exports.at("scene_color"), tone_map.outputs.at("color"));
+}
+
+TEST(PipelineCompilerTest, ParticlesLoadLitHdrAndReadOnlyOpaqueDepthBeforeToneMap)
+{
+    const auto plan = CompileTransparentScene("particles.renderpipeline", {{"particles", 1, std::nullopt}});
+    ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
+    const auto &lighting = Instance(plan, FixedRenderPassId::DeferredLighting).bindings;
+    const auto &particles = Instance(plan, FixedRenderPassId::Particles);
+    const auto &tone_map = Instance(plan, FixedRenderPassId::ToneMap).bindings;
+    EXPECT_EQ(particles.bindings.inputs.size(), 1u);
+    EXPECT_EQ(particles.bindings.inputs.at("gbuffer"), lighting.inputs.at("gbuffer"));
+    EXPECT_EQ(particles.contract->inputs.at("gbuffer").scope, RenderGraphAttachmentScope::Colors(0, true));
+    const auto lit = std::get<GraphTextureHandle>(lighting.outputs.at("hdr"));
+    const auto blended = std::get<GraphTextureHandle>(particles.bindings.outputs.at("hdr"));
+    EXPECT_EQ(blended.resource, lit.resource);
+    EXPECT_EQ(blended.version, lit.version + 1);
+    const auto &passes = plan.compilation.graph->Passes();
+    const auto pass = std::find_if(passes.begin(), passes.end(), [&](const auto &p) {
+        return p.name == particles.bindings.id;
+    });
+    ASSERT_NE(pass, passes.end());
+    EXPECT_TRUE(std::any_of(pass->uses.begin(), pass->uses.end(), [&](const auto &use) {
+        return use.handle == particles.bindings.outputs.at("hdr") &&
+            use.usage == RenderGraphUsage::ColorAttachment && use.attachment_op == RenderGraphAttachmentOp::Load;
+    }));
+    EXPECT_EQ(tone_map.inputs.at("hdr"), particles.bindings.outputs.at("hdr"));
+    EXPECT_EQ(plan.pipeline->exports.at("scene_color"), tone_map.outputs.at("color"));
+}
+
+TEST(PipelineCompilerTest, CandleDungeonParticlesUseManyLightsAndOptionalTemporalResolve)
+{
+    for (const bool taa : {false, true})
+    {
+        SCOPED_TRACE(taa);
+        RenderFrameConditions conditions{};
+        conditions.temporal_aa = taa;
+        const auto plan = CompileTransparentScene("candle_dungeon_particles.renderpipeline",
+                                                   {{"particles", 1, std::nullopt}}, conditions);
+        ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
+        const auto &lighting = Instance(plan, FixedRenderPassId::DeferredLighting).bindings;
+        const auto &particles = Instance(plan, FixedRenderPassId::Particles).bindings;
+        const auto &tone_map = Instance(plan, FixedRenderPassId::ToneMap).bindings;
+        EXPECT_EQ(std::get<int64_t>(lighting.parameters.at("many_lights")), 1);
+        EXPECT_EQ(std::get<int64_t>(lighting.parameters.at("cluster_max_lights")), 1024);
+        EXPECT_EQ(std::get<int64_t>(lighting.parameters.at("cluster_tile_size")), 128);
+        EXPECT_FALSE(lighting.inputs.contains("tlas"));
+        const auto lit = std::get<GraphTextureHandle>(lighting.outputs.at("hdr"));
+        const auto blended = std::get<GraphTextureHandle>(particles.outputs.at("hdr"));
+        EXPECT_EQ(blended.resource, lit.resource);
+        EXPECT_EQ(blended.version, lit.version + 1);
+        EXPECT_EQ(particles.inputs.at("gbuffer"), lighting.inputs.at("gbuffer"));
+        if (taa)
+        {
+            const auto &resolve = Instance(plan, FixedRenderPassId::TemporalAaResolve).bindings;
+            EXPECT_DOUBLE_EQ(std::get<double>(resolve.parameters.at("history_weight_scale")), 0.8);
+            EXPECT_EQ(resolve.inputs.at("hdr"), particles.outputs.at("hdr"));
+            EXPECT_EQ(resolve.inputs.at("gbuffer"), particles.inputs.at("gbuffer"));
+            EXPECT_EQ(tone_map.inputs.at("hdr"), resolve.outputs.at("color"));
+        }
+        else
+        {
+            const auto &passes = plan.compilation.graph->Passes();
+            EXPECT_TRUE(std::none_of(passes.begin(), passes.end(), [&](const auto &pass) {
+                const auto &instance = plan.pipeline->instances.at(pass.user_key.value());
+                return instance.contract->native_key == static_cast<uint64_t>(FixedRenderPassId::TemporalAaResolve);
+            }));
+            EXPECT_EQ(tone_map.inputs.at("hdr"), particles.outputs.at("hdr"));
+        }
+    }
 }
 
 TEST(PipelineCompilerTest, UnderwaterSamplesBlendedHdrAndIntegratedWavesBeforePresentation)

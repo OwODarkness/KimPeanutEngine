@@ -22,6 +22,7 @@
 #include "settings/editor_presentation_settings.h"
 #include "runtime_camera_control.h"
 #include "gameplay/actor/actor_types.h"
+#include "gameplay_command/gameplay_command_provider.h"
 
 namespace kpengine::gameplay
 {
@@ -217,7 +218,7 @@ namespace kpengine
             command::CommandRegistration level_reload_command_registration_;
             std::array<command::CommandRegistration, 15> render_command_registrations_;
             std::array<command::CommandRegistration, 12> pipeline_workflow_registrations_;
-            std::array<command::CommandRegistration, 3> gameplay_command_registrations_;
+            GameplayCommandRegistrations gameplay_command_registrations_;
             std::unique_ptr<reflection::ReflectionSystem> reflection_system_;
             std::unique_ptr<gameplay::GameplayWorld> gameplay_world_;
             std::unique_ptr<gameplay::GameplayEditorBridge> gameplay_editor_bridge_;

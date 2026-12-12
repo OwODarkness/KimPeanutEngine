@@ -31,6 +31,7 @@ passes/screen_probe_gather_pass.cpp
 passes/temporal_aa_pass.cpp
 passes/water_tank_pass.cpp
 passes/transparent_pass.cpp
+passes/particle_pass.cpp
 passes/height_fog_pass.cpp
 passes/capture_view_pass.cpp
 passes/path_tracing_pass.cpp
@@ -42,6 +43,7 @@ ray_tracing/ray_tracing_scene.cpp
 render_capture_service.cpp
     render_source_registry.cpp
     camera_source_registry.cpp
+    particle_source_registry.cpp
     environment_source_registry.cpp
 light/light_source_registry.cpp
 light/light_world.cpp

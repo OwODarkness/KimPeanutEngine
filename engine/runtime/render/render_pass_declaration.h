@@ -154,6 +154,7 @@ namespace kpengine::render
         WaterSurface,
         Transparent,
         WaterVolume,
+        Particles,
 
         Count,
     };

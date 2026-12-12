@@ -16,6 +16,7 @@
 #include "graphics/backend/common/command_recorder.h"
 #include "log/logger.h"
 #include "render/camera_utils.h"
+#include "render/particle_source.h"
 #include "render/material/material_system.h"
 #include "render/material/material_asset_resolver.h"
 #include "render/render_capture_service_internal.h"
@@ -136,6 +137,7 @@ namespace kpengine::render
             temporal_aa_pass_.Cleanup(*backend_);
             water_tank_pass_.Cleanup(*backend_);
             transparent_pass_.Cleanup(*backend_);
+            particle_pass_.Cleanup(*backend_);
             height_fog_pass_.Cleanup(*backend_);
             gi_compose_pass_.Cleanup(*backend_);
             hierarchical_depth_pass_.Cleanup(*backend_);
@@ -293,6 +295,9 @@ namespace kpengine::render
         if (ready && live(FixedRenderPassId::Transparent))
             ready = fullscreen_pass_resources_.Initialize(*backend_) &&
                 transparent_pass_.PrepareResources(*backend_, *prepared_assets_, *pipeline_artifact_);
+        if (ready && live(FixedRenderPassId::Particles))
+            ready = fullscreen_pass_resources_.Initialize(*backend_) &&
+                particle_pass_.PrepareResources(*backend_, *prepared_assets_, *pipeline_artifact_);
         const bool water_volume = live(FixedRenderPassId::WaterVolume);
         if (ready && (water_volume || live(FixedRenderPassId::WaterSurface)))
             ready = fullscreen_pass_resources_.Initialize(*backend_) &&
@@ -732,6 +737,7 @@ namespace kpengine::render
         active_frame_plan_ = compiled_frame_plan;
         presentation_plan_ = compiled_frame_plan;
         active_lights_ = &input.lights;
+        active_particles_ = input.particles;
         if (FindNativePassKey(FixedRenderPassId::AreaShadowTrace))
             area_shadow_pass_.BeginFrame(BuildGiSceneRevision(input, material_system_->GetRevision()),
                 previous_submitted_camera_.has_value() && !IsRasterCameraCut(*previous_submitted_camera_, scene_camera_.GetCameraData()));
@@ -1115,6 +1121,7 @@ namespace kpengine::render
         active_pass_context_ = nullptr;
         active_instance_ = nullptr;
         active_lights_ = nullptr;
+        active_particles_ = {};
         active_frame_plan_ = nullptr;
         active_pending_capture_.reset();
         active_debug_view_.reset();
@@ -1437,6 +1444,7 @@ namespace kpengine::render
             {FixedRenderPassId::WaterSurface, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterSurface); }},
             {FixedRenderPassId::WaterVolume, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterVolume); }},
             {FixedRenderPassId::Transparent, [this](const auto &) { return RecordTransparentPass(); }},
+            {FixedRenderPassId::Particles, [this](const auto &) { return RecordParticlePass(); }},
             {FixedRenderPassId::TemporalAaResolve, [this](const auto &) { return RecordTemporalAaResolvePass(); }},
             {FixedRenderPassId::ToneMap, [this](const auto &) { return RecordToneMapPass(); }},
             {FixedRenderPassId::RayTracingToneMap, [this](const auto &) { return RecordToneMapPass(); }},
@@ -1978,6 +1986,50 @@ namespace kpengine::render
         active_pass_context_->RecordMetric("transparent_draws", static_cast<double>(result.draw_calls));
         AddProfileDraws(result.draw_calls, result.sections);
         return result.succeeded;
+    }
+
+    bool DeferredRenderer::RecordParticlePass()
+    {
+        if (!active_frame_context_ || !active_pass_context_) return false;
+        const auto *gbuffer = ResolveFrameTexture(RenderFrameResourceRole::GBuffer);
+        if (!gbuffer) return false;
+        const auto result = particle_pass_.Record(*active_frame_context_, scene_camera_, current_temporal_jitter_,
+            active_particles_, *gbuffer, fullscreen_pass_resources_, active_pass_context_->GetRecorder());
+        if (!result.succeeded) return false;
+        active_pass_context_->RecordMetric("particle_instances", result.instances);
+        active_pass_context_->RecordMetric("particle_draws", result.draw_calls);
+        uint64_t live = 0;
+        const ParticlePacket *candle = nullptr;
+        for (const auto &packet : active_particles_)
+        {
+            live += packet->samples.size();
+            if (!candle && packet->candle_flame && packet->samples.size() >= 2)
+                candle = packet.get();
+        }
+        if (candle)
+        {
+            // First eligible candle in handle order. Oldest-first samples put the 85% tip near the front.
+            const auto &samples = candle->samples;
+            const auto &base = samples.back();
+            const auto tip = samples[(samples.size() - 1) * 15 / 100].center - base.center;
+            active_pass_context_->RecordMetric("candle_tick", static_cast<double>(candle->tick));
+            active_pass_context_->RecordMetric("candle_sequence", static_cast<double>(candle->sequence));
+            active_pass_context_->RecordMetric("candle_tip_dx", tip.x_);
+            active_pass_context_->RecordMetric("candle_tip_dy", tip.y_);
+            active_pass_context_->RecordMetric("candle_tip_dz", tip.z_);
+            active_pass_context_->RecordMetric("candle_size", base.half_size);
+            active_pass_context_->RecordMetric("candle_brightness", base.linear_rgb.x_);
+        }
+        active_pass_context_->RecordMetric("particle_live", static_cast<double>(live));
+        active_pass_context_->RecordMetric("particle_bytes", static_cast<double>(result.upload_bytes));
+        if (active_particles_.size() == 1)
+        {
+            const auto &packet = *active_particles_.front();
+            active_pass_context_->RecordMetric("particle_tick", static_cast<double>(packet.tick));
+            active_pass_context_->RecordMetric("particle_sequence", static_cast<double>(packet.sequence));
+        }
+        AddProfileDraws(result.draw_calls, result.draw_calls);
+        return true;
     }
 
     bool DeferredRenderer::RecordWaterPass(FixedRenderPassId stage)

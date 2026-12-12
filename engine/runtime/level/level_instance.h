@@ -15,6 +15,7 @@
 #include "gameplay/actor/actor_types.h"
 #include "gameplay/factory/camera_actor_factory.h"
 #include "gameplay/factory/directional_light_actor_factory.h"
+#include "gameplay/factory/particle_emitter_actor_factory.h"
 #include "gameplay/factory/point_light_actor_factory.h"
 #include "gameplay/factory/spot_light_actor_factory.h"
 #include "gameplay/factory/static_mesh_actor_factory.h"
@@ -68,6 +69,8 @@ namespace kpengine::runtime
         gameplay::GameplayWorld &, const gameplay::SpotLightActorDesc &)>;
     using CameraActorFactory = std::function<gameplay::ActorHandle(
         gameplay::GameplayWorld &, const gameplay::CameraActorDesc &)>;
+    using ParticleEmitterActorFactory = std::function<gameplay::ActorHandle(
+        gameplay::GameplayWorld &, const gameplay::ParticleEmitterActorDesc &)>;
 
     struct LevelActorFactorySet
     {
@@ -76,6 +79,7 @@ namespace kpengine::runtime
         PointLightActorFactory point_light;
         SpotLightActorFactory spot_light;
         CameraActorFactory camera;
+        ParticleEmitterActorFactory particle_emitter;
     };
 
     class LevelInstance final
@@ -119,7 +123,8 @@ namespace kpengine::runtime
                          gameplay::DirectionalLightActorDesc,
                          gameplay::PointLightActorDesc,
                          gameplay::SpotLightActorDesc,
-                         gameplay::CameraActorDesc>
+                         gameplay::CameraActorDesc,
+                         gameplay::ParticleEmitterActorDesc>
                 description;
         };
 

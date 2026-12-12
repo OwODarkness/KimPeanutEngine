@@ -56,6 +56,10 @@ in [Gameplay Module Design](gameplay_module.md).
 - [GP9 — Runtime Gameplay control requests](.plan/GP9.md) — expose a narrow,
   game-thread Gameplay control API through Runtime commands so an agent can set
   an Actor transform without teaching the generic command registry about Actors.
+- [GP10 — 3D particle system](.plan/GP10.md) — fixed-tick emitters,
+  immutable draw snapshots and an opt-in raster pass for additive sprites.
+  [Acceptance checks](../../.spec/specs/gameplay-particles.md) cover replay,
+  level rollback, depth occlusion and frame lifetime.
 
 The multi-stage ownership, migration, and acceptance contract is the
 [Gameplay Level Asset GP7 spec](../../.spec/specs/gameplay-level-asset.md).

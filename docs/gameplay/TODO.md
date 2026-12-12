@@ -459,6 +459,22 @@ deterministic results, and observe the next Gameplay tick and render-source
 update reflect the accepted pose. No Actor pointer or mutable reflection
 object crosses the command transport boundary.
 
+## GP10 — 3D particle system
+
+Start with a level-authored candle flame that can replay a
+chosen tick on Vulkan and OpenGL. [Design](.plan/GP10.md) ·
+[Fixtures and acceptance](../../.spec/specs/gameplay-particles.md) ·
+[Implementation and measurements](../../.spec/journal/2026-12-12-gameplay-particles.md)
+
+- [x] **GP10.1** Prove seeded emission, motion, expiry, overflow and restart
+  in a headless Gameplay test.
+- [x] **GP10.2** Load an emitter through the level transaction and publish
+  bounded snapshots. Verify rollback, stale handles and a skipped render frame.
+- [x] **GP10.3** Draw visible particles in one instanced batch before tone
+  mapping. Verify opaque depth, empty frames and safe frame-slot reuse.
+- [x] **GP10.4** Replay matched captures on both APIs, then check the
+  1,000-candle dungeon. Track performance measurements separately.
+
 ## After GP6
 
 1. Complete the proposed [GP7 level-asset migration](#gp7--level-asset-and-startup-scene-migration)

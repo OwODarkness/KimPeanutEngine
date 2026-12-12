@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "kind": "root",
+  "id": "particles",
+  "features": {
+    "path_trace": false,
+    "ray_query_shadow": false
+  },
+  "dependencies": {
+    "particles": {"type": "shader_program", "path": "../shader/particles.shader"}
+  },
+  "imports": {
+    "color": {"kind": "texture", "provider": "frame.scene_color"},
+    "gbuffer": {"kind": "texture", "provider": "frame.gbuffer"},
+    "directional": {"kind": "texture", "provider": "shadow.directional"},
+    "spot": {"kind": "texture", "provider": "shadow.spot"},
+    "point": {"kind": "texture", "provider": "shadow.point"}
+  },
+  "components": {
+    "raster": {
+      "asset": "raster/particles.renderpipeline",
+      "targets": {
+        "gbuffer": "$imports.gbuffer",
+        "directional": "$imports.directional",
+        "spot": "$imports.spot",
+        "point": "$imports.point"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "tone_map",
+      "type": "render.raster_tone_map",
+      "type_version": 1,
+      "inputs": {"hdr": "raster.hdr", "selection": "raster.gbuffer"},
+      "outputs": {"color": {"resource": "$imports.color", "load": "native"}}
+    },
+    {
+      "id": "editor_composite",
+      "type": "render.editor_composite",
+      "type_version": 1,
+      "inputs": {"color": "tone_map.color"},
+      "outputs": {}
+    }
+  ],
+  "exports": {"scene_color": "tone_map.color"}
+}

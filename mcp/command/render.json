@@ -1077,7 +1077,7 @@
       "name": "render.lab.measure_gi",
       "provider": "RenderDiagnostics",
       "source": {
-        "line": 148,
+        "line": 149,
         "path": "engine/runtime/render/command/render_commands.commands.h"
       },
       "usage": "render.lab.measure_gi <selection> <x> <y> <width> <height>"
@@ -1138,7 +1138,7 @@
       "name": "render.lab.release",
       "provider": "RenderDiagnostics",
       "source": {
-        "line": 141,
+        "line": 142,
         "path": "engine/runtime/render/command/render_commands.commands.h"
       },
       "usage": "render.lab.release [experiment] [fixture]"
@@ -1186,7 +1186,7 @@
       "name": "render.lab.report",
       "provider": "RenderDiagnostics",
       "source": {
-        "line": 134,
+        "line": 135,
         "path": "engine/runtime/render/command/render_commands.commands.h"
       },
       "usage": "render.lab.report [experiment]"
@@ -1196,7 +1196,8 @@
         {
           "enum_values": [
             "lighting.directional.normal_incidence",
-            "gi.compose.confidence"
+            "gi.compose.confidence",
+            "particles.candle"
           ],
           "name": "case_id",
           "required": false,
@@ -1259,7 +1260,8 @@
           "case_id": {
             "enum": [
               "lighting.directional.normal_incidence",
-              "gi.compose.confidence"
+              "gi.compose.confidence",
+              "particles.candle"
             ],
             "type": "string",
             "x-command-type": "enum"
@@ -2638,7 +2640,7 @@
       "usage": "render.temporal_aa.configure <enabled> <history_weight>"
     }
   ],
-  "definition_hash": "6f054ae0c1318ebca5270eb72ea8a8a972f3f46dedf9d7f336672e9dccdd7006",
+  "definition_hash": "bcb377da5bcc8e30ff6273ecd3a50eeff7ecc9fab11e81721b4cb5b9398955b9",
   "module": "render",
   "schema_version": "2"
 }

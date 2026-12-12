@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "gameplay_commands.commands.h"
+#include "gameplay/component/particle_emitter_component.h"
 #include "gameplay/world/gameplay_world.h"
 
 namespace kpengine::runtime
@@ -226,6 +227,14 @@ namespace kpengine::runtime
                 {
                     AddTransformData(data, "root.world", *query->root_world_transform);
                 }
+                if (const auto *emitter = world->FindActor(handle)->FindComponent<gameplay::ParticleEmitterComponent>())
+                {
+                    data.emplace("particles.sequence", emitter->GetSequence());
+                    data.emplace("particles.tick", emitter->GetTick());
+                    data.emplace("particles.live", static_cast<uint64_t>(emitter->GetLiveCount()));
+                    data.emplace("particles.held", emitter->IsHeld());
+                    data.emplace("particles.dropped", emitter->GetDroppedCount());
+                }
                 return command::CommandResult{
                     command::CommandStatus::Success, "Actor queried",
                     context.request_id, std::move(data)};
@@ -288,6 +297,31 @@ namespace kpengine::runtime
                     context.request_id, std::move(data)};
             });
 
+        auto restart_descriptor = command_specs::Bind_ParticleRestart(
+            [resolver = world_resolver](const command::CommandCall &call,
+                                        const command::CommandContext &context) -> command::CommandResult
+            {
+                gameplay::ActorHandle handle;
+                uint64_t tick = 0;
+                const bool hold = call.arguments.contains("hold_tick");
+                if (!ResolveActorHandle(call.arguments, handle) ||
+                    (hold && (!ResolveUnsigned(call.arguments, "hold_tick", tick) ||
+                              tick > gameplay::ParticleEmitterComponent::kMaxHoldTick)))
+                    return {command::CommandStatus::InvalidArguments, "Invalid emitter handle or hold tick",
+                            context.request_id, {}};
+                auto *world = resolver();
+                if (!world) return MakeUnavailableResult(context.request_id);
+                auto *actor = world->FindActor(handle);
+                auto *emitter = actor ? actor->FindComponent<gameplay::ParticleEmitterComponent>() : nullptr;
+                if (!emitter || actor->GetState() != gameplay::ActorState::Active)
+                    return {command::CommandStatus::NotFound, "Active particle emitter unavailable",
+                            context.request_id, {}};
+                if (hold) emitter->RestartAndHold(static_cast<uint32_t>(tick));
+                else emitter->Restart();
+                return {command::CommandStatus::Success, "Emitter restarted", context.request_id,
+                        {{"sequence", emitter->GetSequence()}}};
+            });
+
         GameplayCommandRegistrationResult result;
         command::CommandRegistrationResult list_registration =
             registry.Register(std::move(list_descriptor));
@@ -313,6 +347,10 @@ namespace kpengine::runtime
                     std::move(control_registration.diagnostic)};
         }
         result.registrations[2] = std::move(control_registration.registration);
+        auto restart_registration = registry.Register(std::move(restart_descriptor));
+        if (!restart_registration.IsSuccess())
+            return {{}, restart_registration.status, std::move(restart_registration.diagnostic)};
+        result.registrations[3] = std::move(restart_registration.registration);
         result.status = command::CommandRegistrationStatus::Registered;
         return result;
     }

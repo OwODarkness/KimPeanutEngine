@@ -1,0 +1,62 @@
+{
+  "schema_version": 2,
+  "kind": "root",
+  "id": "candle_dungeon_particles",
+  "features": {
+    "path_trace": false,
+    "ray_query_shadow": false
+  },
+  "dependencies": {
+    "particles": {"type": "shader_program", "path": "../shader/particles.shader"}
+  },
+  "imports": {
+    "taa_history": {"kind": "texture", "provider": "taa.history"},
+    "taa_output": {"kind": "texture", "provider": "taa.output"},
+    "color": {"kind": "texture", "provider": "frame.scene_color"},
+    "gbuffer": {"kind": "texture", "provider": "frame.gbuffer"},
+    "directional": {"kind": "texture", "provider": "shadow.directional"},
+    "spot": {"kind": "texture", "provider": "shadow.spot"},
+    "point": {"kind": "texture", "provider": "shadow.point"}
+  },
+  "components": {
+    "raster": {
+      "asset": "raster/particles.renderpipeline",
+      "parameters": {"many_lights": 1},
+      "targets": {
+        "gbuffer": "$imports.gbuffer",
+        "directional": "$imports.directional",
+        "spot": "$imports.spot",
+        "point": "$imports.point"
+      }
+    }
+  },
+  "passes": [
+    {
+      "id": "temporal_aa_resolve",
+      "type": "render.temporal_aa",
+      "type_version": 1,
+      "parameters": {"history_weight_scale": 0.8},
+      "when": {"feature": "taa"},
+      "inputs": {"hdr": "raster.hdr", "gbuffer": "raster.gbuffer", "history": "$imports.taa_history"},
+      "outputs": {"color": {"resource": "$imports.taa_output", "load": "native"}}
+    },
+    {
+      "id": "tone_map",
+      "type": "render.raster_tone_map",
+      "type_version": 1,
+      "inputs": {
+        "hdr": {"source": "temporal_aa_resolve.color", "fallback": "raster.hdr"},
+        "selection": "raster.gbuffer"
+      },
+      "outputs": {"color": {"resource": "$imports.color", "load": "native"}}
+    },
+    {
+      "id": "editor_composite",
+      "type": "render.editor_composite",
+      "type_version": 1,
+      "inputs": {"color": "tone_map.color"},
+      "outputs": {}
+    }
+  ],
+  "exports": {"scene_color": "tone_map.color"}
+}

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <initializer_list>
 #include <limits>
 #include <memory>
@@ -11,6 +12,10 @@
 #include "render/render_graph/render_graph_observation.h"
 #include "render/shader_lab/shader_lab.h"
 #include "render/shader_lab/shader_lab_metrics.h"
+#include "render/shader_lab/shader_unit_cases.h"
+#include "data/shader.h"
+#include "data/texture_mipmap.h"
+#include "support/fake_render_backend.h"
 
 namespace
 {
@@ -69,6 +74,145 @@ namespace
         frame.frame_succeeded = true;
         frame.submission_serial = 0;
         unknown(&frame, "frame_not_submitted");
+    }
+
+    TEST(ShaderLabMetrics, CandleDiscoveryAndReadbackRejectLeaksAndWrongControls)
+    {
+        using namespace kpengine;
+        constexpr auto id = "particles.candle";
+        const auto lab = nlohmann::json::parse(ShaderLab{}.Execute("describe", "{}", nullptr));
+        const auto &cases = lab.at("unit_cases");
+        const auto found = std::find_if(cases.begin(), cases.end(), [](const auto &item) {
+            return item.at("case_id") == "particles.candle";
+        });
+        ASSERT_NE(found, cases.end());
+        EXPECT_EQ(found->at("program"), "particles.shader");
+        EXPECT_EQ(found->at("steps"), 5);
+        const auto probe = std::make_shared<test::BackendProbe>();
+        test::FakeBackend backend(probe);
+        ShaderUnitCases unit;
+        data::ShaderData vertex{}, fragment{};
+        vertex.stage = ShaderStage::SHADER_STAGE_VERTEX;
+        fragment.stage = ShaderStage::SHADER_STAGE_FRAGMENT;
+        vertex.api = fragment.api = backend.GetGraphicsAPI();
+        std::string error;
+        ASSERT_TRUE(unit.Prepare(backend, vertex, fragment, id, error)) << error;
+
+        constexpr auto extent = ShaderUnitCases::kExtent;
+        constexpr auto center = extent * extent / 2;
+        std::array<uint8_t, extent * extent * 8> pixels{};
+        const auto write = [&](size_t pixel, float r, float g, float b, float a = 1.f) {
+            const std::array half{data::FloatToHalf(r), data::FloatToHalf(g),
+                                  data::FloatToHalf(b), data::FloatToHalf(a)};
+            std::memcpy(pixels.data() + pixel * sizeof(half), half.data(), sizeof(half));
+        };
+        for (size_t i = 0; i < extent * extent; ++i) write(i, 0, 0, 0);
+        EXPECT_EQ(unit.Evaluate(4, pixels).at("passed"), true);
+        EXPECT_EQ(unit.Evaluate(0, pixels).at("reason"), "additive_profile_mismatch");
+        write(center, 5, 2, 1);
+        EXPECT_EQ(unit.Evaluate(1, pixels).at("passed"), true);
+        EXPECT_EQ(unit.Evaluate(4, pixels).at("reason"), "depth_leak");
+        EXPECT_EQ(unit.Evaluate(2, pixels).at("reason"), "expected_blue_rim_and_darker_core");
+        write(center, 0, 0, 0.125f);
+        write(center - 1, 0, 0, 0.5f);
+        write(center + 1, 0, 0, 0.5f);
+        EXPECT_EQ(unit.Evaluate(2, pixels).at("passed"), true);
+        write(0, 1, 0, 0);
+        EXPECT_EQ(unit.Evaluate(2, pixels).at("reason"), "sprite_corner_leak");
+        write(0, 0, 0, 0, 0);
+        EXPECT_EQ(unit.Evaluate(2, pixels).at("reason"), "alpha_mismatch");
+        unit.Cleanup(backend);
+        EXPECT_EQ(probe->mesh_destroy_count, 2);
+        EXPECT_EQ(probe->pipeline_destroy_count, 1);
+    }
+
+    TEST(ShaderLabMetrics, ParticlesReportOnlySubmittedSamples)
+    {
+        auto frame = LabFrame({"render.particles"});
+        frame.viewport_width = 1920;
+        frame.viewport_height = 1080;
+        frame.cpu_scope_sum_ms = 2.0;
+        frame.gpu_scope_sum_ms = 8.0;
+        frame.passes[0].cpu_time_ms = 0.125;
+        frame.passes[0].gpu_time_ms = 0.25;
+        frame.passes[0].gpu_availability = "available";
+        frame.passes[0].metrics = {{"particle_draws", 1}, {"particle_instances", 18},
+                                   {"particle_live", 24}, {"particle_bytes", 576},
+                                   {"particle_sequence", 2}, {"particle_tick", 120}};
+        const auto capabilities = LabCapabilities(&frame);
+        EXPECT_EQ(capabilities.at("submission_serial"), 23);
+        EXPECT_EQ(capabilities.at("viewport_width"), 1920);
+        EXPECT_EQ(capabilities.at("viewport_height"), 1080);
+        const auto observed = [&] { return LabCapabilities(&frame).at("features").at("particles"); };
+        const auto &particles = capabilities.at("features").at("particles");
+        EXPECT_EQ(particles.at("active"), true);
+        EXPECT_EQ(particles.at("particle_tick"), 120);
+        EXPECT_EQ(particles.at("particle_sequence"), 2);
+        EXPECT_EQ(particles.at("particle_instances"), 18);
+        EXPECT_EQ(particles.at("particle_live"), 24);
+        EXPECT_EQ(particles.at("particle_culled"), 6);
+        EXPECT_EQ(particles.at("particle_upload_bytes"), 576);
+        EXPECT_EQ(particles.at("particle_visible_ratio"), 0.75);
+        EXPECT_EQ(particles.at("particle_cpu_ms"), 0.125);
+        EXPECT_EQ(particles.at("particle_gpu_ms"), 0.25);
+        EXPECT_EQ(particles.at("particle_cpu_graph_ratio"), 0.0625);
+        EXPECT_EQ(particles.at("particle_gpu_graph_ratio"), 0.03125);
+        frame.submission_serial = 0;
+        const auto rejected = observed();
+        for (const auto *key : {"active", "particle_draws", "particle_cpu_ms", "particle_gpu_ms",
+                                "particle_upload_bytes", "particle_culled", "particle_visible_ratio"})
+            EXPECT_TRUE(rejected.at(key).is_null()) << key;
+    }
+
+    TEST(ShaderLabMetrics, RepresentativeCandleRequiresSubmittedTelemetry)
+    {
+        auto frame = LabFrame({"render.particles"});
+        const auto observed = [&] { return LabCapabilities(&frame).at("features").at("particles"); };
+        auto &metrics = frame.passes[0].metrics;
+        metrics = {{"particle_instances", 60}, {"particle_draws", 1}};
+        const auto absent = observed();
+        metrics.insert(metrics.end(), {{"candle_tick", 180}, {"candle_sequence", 3},
+            {"candle_tip_dx", -0.012}, {"candle_tip_dy", 0.11}, {"candle_tip_dz", 0.004},
+            {"candle_size", 0.048}, {"candle_brightness", 1.2}});
+        const auto submitted = observed();
+        EXPECT_EQ(submitted.at("particle_instances"), 60);
+        EXPECT_TRUE(submitted.at("particle_tick").is_null());
+        EXPECT_TRUE(submitted.at("particle_sequence").is_null());
+        frame.submission_serial = 0;
+        const auto rejected = observed();
+        for (const auto &metric : metrics)
+        {
+            if (!metric.id.starts_with("candle_")) continue;
+            EXPECT_TRUE(absent.at(metric.id).is_null());
+            EXPECT_EQ(submitted.at(metric.id), *metric.value);
+            EXPECT_TRUE(rejected.at(metric.id).is_null());
+        }
+    }
+
+    TEST(ShaderLabMetrics, ParticlesDistinguishMissingMeasurementsAndIdleWork)
+    {
+        auto frame = LabFrame({"render.particles"});
+        auto &pass = frame.passes.front();
+        pass.metrics = {{"particle_live", 0}, {"particle_instances", 0}, {"particle_bytes", 0}};
+        pass.cpu_time_ms = 0.0;
+        frame.cpu_scope_sum_ms = 0.0;
+        const auto idle = LabCapabilities(&frame).at("features").at("particles");
+        EXPECT_EQ(idle.at("particle_cpu_ms"), 0.0);
+        EXPECT_EQ(idle.at("particle_culled"), 0);
+        EXPECT_EQ(idle.at("particle_upload_bytes"), 0);
+        EXPECT_EQ(idle.at("particle_gpu_availability"), "pending");
+        for (const auto *key : {"particle_visible_ratio", "particle_cpu_graph_ratio",
+                                "particle_gpu_ms", "particle_gpu_graph_ratio"})
+            EXPECT_TRUE(idle.at(key).is_null()) << key;
+
+        pass.cpu_time_ms.reset();
+        pass.gpu_availability = "unavailable";
+        pass.metrics.clear();
+        const auto unknown = LabCapabilities(&frame).at("features").at("particles");
+        EXPECT_TRUE(unknown.at("particle_cpu_ms").is_null());
+        EXPECT_TRUE(unknown.at("particle_gpu_ms").is_null());
+        EXPECT_TRUE(unknown.at("particle_culled").is_null());
+        EXPECT_TRUE(unknown.at("particle_upload_bytes").is_null());
     }
 
     TEST(ShaderLabMetrics, CapabilitiesSeparateSelectableFilterFromExecutionAndReportClusterAdmission)

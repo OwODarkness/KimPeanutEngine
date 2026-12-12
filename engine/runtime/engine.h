@@ -15,6 +15,7 @@
 
 #include "base/type.h"
 #include "command/command_local_transport.h"
+#include "gameplay/gameplay_clock.h"
 #include "host/application_host.h"
 #include "runtime_startup.h"
 #include "stats/performance_stats_command_provider.h"
@@ -154,7 +155,7 @@ namespace kpengine
             std::chrono::steady_clock::time_point last_time{std::chrono::steady_clock::now()};
             int frame_count = 0;
             float avg_time_cost = 0.f;
-            int target_fps = 120; // fixed update rate
+            static constexpr int target_fps = gameplay::kFixedTickRate;
             int measured_fps = 0; // for display
             mutable std::mutex frame_loop_metrics_mutex_;
             FrameLoopMetrics frame_loop_metrics_{};

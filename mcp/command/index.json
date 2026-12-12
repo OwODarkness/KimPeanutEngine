@@ -2,19 +2,19 @@
   "catalog_schema": "module-shards-v1",
   "coverage": {
     "audit_scope": "CommandRegistry/CommandDesc source-shape scan; not C++ reachability analysis",
-    "conditional_definitions": 82,
+    "conditional_definitions": 83,
     "dynamic_exclusions": [
       "Lua-defined commands",
       "runtime-created plugin commands"
     ],
-    "static_definitions": 102,
+    "static_definitions": 103,
     "status": "static-sites-accounted",
     "unresolved_site_count": 0,
     "unresolved_sites": []
   },
-  "definition_hash": "9c198a09baaced763bfbec8c20ae165340f930956379fd945a59dddd3d6771e0",
+  "definition_hash": "1fd18f0e18edcc2a62c545fb336cdcd81ea2ed145f28a85094de391dc43ee682",
   "generator_version": "3",
-  "input_fingerprint": "8ca47739f98a1563de1e5a82c187df8b31dada017908bb4e8cad23de8d5bf63a",
+  "input_fingerprint": "f7fbee6548e45cf3ef830cbfef74f952b3ea811a2e6608ba8d445c3573e7029f",
   "modules": [
     {
       "command_count": 18,
@@ -38,11 +38,11 @@
       "sha256": "fd3ff4127e25a69494b5b98d9aefecbdc258f21fa32a8283b4fa699467c66117"
     },
     {
-      "command_count": 3,
-      "definition_hash": "ebba494164c236054c0387e13561c6dc25ddb906b671f87fde11393a0f18fa9a",
+      "command_count": 4,
+      "definition_hash": "0d21872bc3dc00702a32210a80964dd965de16e736b10033563ebd6f09bd393d",
       "name": "gameplay_command",
       "path": "gameplay_command.json",
-      "sha256": "e9640d02f71d4228f8c56561308d0cb7da8e89a5ec1c7eb6180208fd9050962d"
+      "sha256": "4b3e3e860b3310afb29ac4d44074037516debfa03dd7709132411fbcb05aed22"
     },
     {
       "command_count": 1,
@@ -67,10 +67,10 @@
     },
     {
       "command_count": 34,
-      "definition_hash": "6f054ae0c1318ebca5270eb72ea8a8a972f3f46dedf9d7f336672e9dccdd7006",
+      "definition_hash": "bcb377da5bcc8e30ff6273ecd3a50eeff7ecc9fab11e81721b4cb5b9398955b9",
       "name": "render",
       "path": "render.json",
-      "sha256": "d17ca26d8188232ba134ce0db392fc2d308dde4d9793079182f00041e93f5495"
+      "sha256": "554d93f04ed2f7dd804dd0c689e0ef673aa17fdc82240d1ed096fd6b9033b7a3"
     },
     {
       "command_count": 7,

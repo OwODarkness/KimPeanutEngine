@@ -70,12 +70,15 @@ namespace kpengine::render
             std::move(pending_capture),
             std::move(debug_view),
             light_world_.GetRevision(),
+            GeometryDiagnosticView::Lit,
+            particle_sources_.Snapshot(),
         };
     }
 
     void RenderSceneCoordinator::Clear()
     {
         camera_sources_.Clear();
+        particle_sources_.Clear();
         environment_sources_.Clear();
         renderable_sources_.Clear(render_world_);
         render_world_.ApplyPendingCommands();

@@ -36,6 +36,7 @@ namespace
     using kpengine::asset::AssetRegisterInfo;
     using kpengine::asset::AssetType;
     using kpengine::asset::LevelObject;
+    using kpengine::asset::LevelParticleEmitterRecord;
     using kpengine::asset::LevelResource;
     using kpengine::asset::LevelStaticMeshRecord;
     using kpengine::asset::MaterialResource;
@@ -908,19 +909,22 @@ TEST(RuntimeLevelTest, InstantiatesEveryV1ActorKindAndEnvironmentInAuthoredOrder
     kpengine::asset::LevelEnvironmentRecord environment{};
     environment.texture.dependency_index = 2;
     environment.ibl_intensity = 1.75f;
+    LevelParticleEmitterRecord emitter{};
+    emitter.id = "embers";
     const AssetID level_id = assets.AddLevel(
-        {MakeMeshRecord("mesh"), directional, point, spot, camera},
+        {MakeMeshRecord("mesh"), directional, point, spot, camera, emitter},
         {assets.model_id, assets.material_id, assets.environment_texture_id}, environment);
 
     kpengine::runtime::LevelInstance instance{assets.assets, world, {}, &environment_sink};
     const auto result = instance.Instantiate(level_id);
     ASSERT_TRUE(result) << result.diagnostic;
-    EXPECT_EQ(instance.GetActorCount(), 5U);
+    EXPECT_EQ(instance.GetActorCount(), 6U);
     EXPECT_TRUE(instance.FindActor("mesh").has_value());
     EXPECT_TRUE(instance.FindActor("directional").has_value());
     EXPECT_TRUE(instance.FindActor("point").has_value());
     EXPECT_TRUE(instance.FindActor("spot").has_value());
     EXPECT_TRUE(instance.FindActor("camera").has_value());
+    EXPECT_TRUE(instance.FindActor("embers").has_value());
 
     ASSERT_EQ(light_sink.creates.size(), 3U);
     const auto &directional_source =
@@ -1031,6 +1035,83 @@ TEST(RuntimeLevelTest, NonStaticFactoryFailureUsesActorRollbackBoundary)
     EXPECT_EQ(source_sink.creates.size(), 1U);
     EXPECT_EQ(source_sink.destroys.size(), 1U);
     EXPECT_EQ(light_sink.creates.size(), 0U);
+}
+
+TEST(RuntimeLevelTest, ParticleEmitterFactoryFailureRollsBackAndRetriesImmediately)
+{
+    AssetFixture assets;
+    RecordingSourceSink source_sink;
+    kpengine::gameplay::GameplayWorld world{&source_sink};
+    LevelParticleEmitterRecord emitter{};
+    emitter.id = "wick";
+    emitter.transform.position = {2.0f, 3.0f, 4.0f};
+    emitter.seed = 145;
+    emitter.capacity = 64;
+    emitter.burst = 0;
+    emitter.rate_per_second = 100;
+    emitter.candle_flame = true;
+    const AssetID level_id = assets.AddLevel({MakeMeshRecord("mesh"), emitter});
+
+    bool fail_once = true;
+    kpengine::runtime::LevelActorFactorySet factories{};
+    factories.particle_emitter = [&](kpengine::gameplay::GameplayWorld &target,
+                                     const kpengine::gameplay::ParticleEmitterActorDesc &description)
+    {
+        EXPECT_EQ(description.transform.position_, emitter.transform.position);
+        EXPECT_EQ(description.seed, emitter.seed);
+        EXPECT_EQ(description.capacity, emitter.capacity);
+        EXPECT_EQ(description.burst, emitter.burst);
+        EXPECT_EQ(description.rate_per_second, emitter.rate_per_second);
+        EXPECT_TRUE(description.candle_flame);
+        if (std::exchange(fail_once, false))
+        {
+            return kpengine::gameplay::ActorHandle{};
+        }
+        return kpengine::gameplay::CreateParticleEmitterActor(target, description);
+    };
+    kpengine::runtime::LevelInstance instance{assets.assets, world, std::move(factories)};
+    const auto failed = instance.Instantiate(level_id);
+    EXPECT_EQ(failed.error, kpengine::runtime::LevelInstanceError::ActorCreationFailed);
+    EXPECT_EQ(source_sink.destroys.size(), 1U);
+    EXPECT_FALSE(instance.IsActive());
+    ASSERT_TRUE(instance.Instantiate(level_id));
+    const auto handle = instance.FindActor("wick");
+    ASSERT_TRUE(handle.has_value());
+    instance.Unload();
+    EXPECT_EQ(world.FindActor(*handle), nullptr);
+}
+
+TEST(RuntimeLevelTest, PreflightsParticleBudgetsAndLifetimeBeforeActorCreation)
+{
+    AssetFixture assets;
+    RecordingSourceSink source_sink;
+    kpengine::gameplay::GameplayWorld world{&source_sink};
+    kpengine::runtime::LevelInstance instance{assets.assets, world};
+    auto level = [&](uint32_t count, uint32_t capacity, float lifetime = 1.0f)
+    {
+        std::vector<LevelObject> objects{MakeMeshRecord("mesh")};
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            LevelParticleEmitterRecord emitter{};
+            emitter.id = "wick" + std::to_string(i);
+            emitter.capacity = capacity;
+            emitter.burst = 0;
+            emitter.lifetime_seconds = lifetime;
+            objects.emplace_back(std::move(emitter));
+        }
+        return assets.AddLevel(std::move(objects));
+    };
+    for (const auto id : {level(1025, 1), level(33, 4096), level(1, 64, 1.0e10f)})
+    {
+        const auto result = instance.Instantiate(id);
+        EXPECT_EQ(result.error, kpengine::runtime::LevelInstanceError::InvalidLevelAsset);
+        EXPECT_FALSE(instance.IsActive());
+        EXPECT_TRUE(source_sink.creates.empty());
+    }
+    const auto valid = instance.Instantiate(level(1024, 128));
+    ASSERT_TRUE(valid) << valid.diagnostic;
+    EXPECT_EQ(instance.GetActorCount(), 1025U);
+    instance.Unload();
 }
 
 TEST(RuntimeLevelTest, PointFactoryFailureRollsBackAndRetriesImmediately)

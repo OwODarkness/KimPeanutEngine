@@ -53,6 +53,16 @@ Choose the smallest test that preserves the suspected cause.
   `{"case_id":"lighting.directional.normal_incidence"}` or
   `{"case_id":"gi.compose.confidence"}`. Check `passed` and compare each
   step's `actual` and `expected`. A passing unit covers only those inputs.
+- **Particles.** Start with the `particles` profile. Run
+  `{"case_id":"particles.candle"}` and inspect all five controls. Then
+  [measure the live trail and replay the candle](../../tools/validation/shader_lab/README.md#candle-sessions).
+  Check contact with the projected wick, depth, color, taper and repeatability.
+  Compare tick pace with elapsed time and inspect tip speed, reversals,
+  brightness and width separately. A held image cannot establish cadence.
+  Use the `candle_dungeon_particles` profile for a dense scene after the
+  single candle. Keep its graph fixed for mesh and particle measurements.
+  Report whole-frame time, G-buffer, particle CPU recording and GPU time,
+  visible counts, upload bytes and run-to-run spread. Keep missing timings null.
 - **SSAO filter.** With raster SSAO active, pass the current nonempty
   `selection` to `render.lab.freeze`. Require a completed report with
   `passed=true` and `identity.max_code=0`. Use its `fixture` in two

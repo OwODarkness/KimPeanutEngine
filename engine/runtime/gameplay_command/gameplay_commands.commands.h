@@ -21,6 +21,14 @@ KP_COMMAND(ActorQuery,
     Registration(ProviderAttached), Requires(GameplayWorld),
     Arguments(Arg(id, UnsignedInteger, Required), Arg(generation, UnsignedInteger, Required)))
 
+KP_COMMAND(ParticleRestart,
+    Name("actor.particle.restart"), Provider("RuntimeGameplay"),
+    Description("Restart a particle emitter and optionally hold a tick from 0 to 3600"),
+    Category(Gameplay), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(GameplayWorld),
+    Arguments(Arg(id, UnsignedInteger, Required), Arg(generation, UnsignedInteger, Required),
+              Arg(hold_tick, UnsignedInteger, Optional)))
+
 KP_COMMAND(ActorControl,
     Name("actor.transform.set"), Provider("RuntimeGameplay"),
     Description("Set an Actor root component's local position and rotation"),

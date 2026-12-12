@@ -14,9 +14,11 @@ namespace kpengine::gameplay
 
 namespace kpengine::runtime
 {
+    using GameplayCommandRegistrations = std::array<command::CommandRegistration, 4>;
+
     struct GameplayCommandRegistrationResult
     {
-        std::array<command::CommandRegistration, 3> registrations;
+        GameplayCommandRegistrations registrations;
         command::CommandRegistrationStatus status =
             command::CommandRegistrationStatus::InvalidDescriptor;
         std::string diagnostic;
@@ -25,7 +27,7 @@ namespace kpengine::runtime
         {
             return status == command::CommandRegistrationStatus::Registered &&
                    registrations[0].IsValid() && registrations[1].IsValid() &&
-                   registrations[2].IsValid();
+                   registrations[2].IsValid() && registrations[3].IsValid();
         }
     };
 

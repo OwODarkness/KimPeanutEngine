@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "kind": "fragment",
+  "id": "particles_raster",
+  "interface": {
+    "parameters": {
+      "many_lights": {"type": "integer", "default": 0, "minimum": 0, "maximum": 1}
+    },
+    "inputs": {},
+    "targets": {
+      "gbuffer": {"kind": "texture"},
+      "directional": {"kind": "texture"},
+      "spot": {"kind": "texture"},
+      "point": {"kind": "texture"}
+    },
+    "outputs": {
+      "hdr": {"kind": "texture"},
+      "gbuffer": {"kind": "texture"}
+    }
+  },
+  "resources": {
+    "hdr": {"kind": "texture", "format": "rgba16f", "extent": "frame"}
+  },
+  "components": {
+    "shadows": {
+      "asset": "../features/shadows/shadows.renderpipeline",
+      "targets": {
+        "directional": "$targets.directional",
+        "spot": "$targets.spot",
+        "point": "$targets.point"
+      }
+    },
+    "geometry": {
+      "asset": "../features/gbuffer/gbuffer.renderpipeline",
+      "targets": {"gbuffer": "$targets.gbuffer"}
+    }
+  },
+  "passes": [
+    {
+      "id": "lighting",
+      "type": "render.deferred_lighting",
+      "parameters": {"many_lights": {"parameter": "many_lights"}, "cluster_tile_size": 128, "cluster_max_lights": 1024},
+      "type_version": 1,
+      "inputs": {
+        "gbuffer": "geometry.gbuffer",
+        "directional": "shadows.directional",
+        "spot": "shadows.spot",
+        "point": "shadows.point"
+      },
+      "outputs": {"hdr": {"resource": "$resources.hdr", "load": "native"}}
+    },
+    {
+      "id": "particles",
+      "type": "render.particles",
+      "type_version": 1,
+      "inputs": {"gbuffer": "geometry.gbuffer"},
+      "outputs": {
+        "hdr": {"resource": "$resources.hdr", "predecessor": "lighting.hdr", "load": "load"}
+      }
+    }
+  ],
+  "exports": {"hdr": "particles.hdr", "gbuffer": "geometry.gbuffer"}
+}

@@ -1,5 +1,7 @@
 # Project Status
 
+- **Candle particles (2026-12-12)** — Fixed-tick emitters feed an instanced HDR pass on Vulkan and OpenGL. Shader Lab checks wick placement, motion, replay and depth. A separate 1,000-candle dungeon supports comparisons against static flame meshes. [Evidence and limits](../.spec/journal/2026-12-12-gameplay-particles.md)
+
 - **Animation viewer (2026-12-12)** — Run `--mode animation-viewer` to inspect rigged glTF, GLB and FBX files, play embedded clips, scrub poses and visualize joint weights. Includes a rigged robot with two clips. [Usage, validation and limits](../.spec/journal/2026-12-12-animation-viewer.md)
 
 - **Transparency and underwater lighting (2026-12-12)** — Two opt-in render graphs exercise depth-tested alpha blending and an underwater Cornell box with moving waves, RGB dispersion and approximate caustics. [Run instructions and checks](../.spec/journal/2026-12-12-transparent-water.md)

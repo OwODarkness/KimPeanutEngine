@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -242,6 +243,17 @@ namespace kpengine::asset
                         }
                         parsed_object = std::move(record);
                     }
+                    else if (kind == "particle_emitter")
+                    {
+                        LevelParticleEmitterRecord record;
+                        record.id = std::move(id);
+                        record.name = std::move(name);
+                        if (!ParseParticleEmitter(object, location, record))
+                        {
+                            return false;
+                        }
+                        parsed_object = std::move(record);
+                    }
                     else if (kind == "camera")
                     {
                         LevelCameraRecord record;
@@ -342,6 +354,24 @@ namespace kpengine::asset
                     return Fail(location + "." + name, "must be a string");
                 }
                 value = object[name].get<std::string>();
+                return true;
+            }
+
+            bool ParseRequiredUInt(const json &object, const char *name,
+                                   const std::string &location, uint32_t minimum,
+                                   uint32_t maximum, uint32_t &value) const
+            {
+                if (!object.contains(name) || !object[name].is_number_unsigned())
+                {
+                    return Fail(location + "." + name, "must be an unsigned integer");
+                }
+                const auto number = object[name].get<uint64_t>();
+                if (number < minimum || number > maximum)
+                {
+                    return Fail(location + "." + name, "must be in [" +
+                                std::to_string(minimum) + ", " + std::to_string(maximum) + "]");
+                }
+                value = static_cast<uint32_t>(number);
                 return true;
             }
 
@@ -463,6 +493,33 @@ namespace kpengine::asset
                     return Fail(location + "." + name + ".scale", "components must be non-zero");
                 }
                 return true;
+            }
+
+            bool ParseParticleEmitter(const json &object, const std::string &location,
+                                      LevelParticleEmitterRecord &record) const
+            {
+                return ValidateOnlyFields(object, {"id", "name", "kind", "transform", "seed",
+                                                   "capacity", "rate_per_second", "burst",
+                                                   "lifetime_seconds", "velocity", "velocity_spread",
+                                                   "gravity", "half_size", "linear_rgb", "candle_flame"},
+                                          location) &&
+                       ParseTransform(object, "transform", location, record.transform) &&
+                       ParseRequiredUInt(object, "seed", location, 0,
+                                         std::numeric_limits<uint32_t>::max(), record.seed) &&
+                       ParseRequiredUInt(object, "capacity", location, 1, 4096, record.capacity) &&
+                       ParseRequiredUInt(object, "rate_per_second", location, 0, 4096, record.rate_per_second) &&
+                       ParseRequiredUInt(object, "burst", location, 0, record.capacity, record.burst) &&
+                       ParseRequiredFloat(object, "lifetime_seconds", location, record.lifetime_seconds) &&
+                       ValidatePositive(record.lifetime_seconds, location + ".lifetime_seconds") &&
+                       ParseRequiredVector3(object, "velocity", location, record.velocity) &&
+                       ParseRequiredVector3(object, "velocity_spread", location, record.velocity_spread) &&
+                       ValidateNonNegative(record.velocity_spread, location + ".velocity_spread") &&
+                       ParseRequiredVector3(object, "gravity", location, record.gravity) &&
+                       ParseRequiredFloat(object, "half_size", location, record.half_size) &&
+                       ValidatePositive(record.half_size, location + ".half_size") &&
+                       ParseRequiredVector3(object, "linear_rgb", location, record.linear_rgb) &&
+                       ValidateNonNegative(record.linear_rgb, location + ".linear_rgb") &&
+                       ParseOptionalBool(object, "candle_flame", location, record.candle_flame);
             }
 
             bool ParseReferenceValue(const json &value, AssetType expected_type,

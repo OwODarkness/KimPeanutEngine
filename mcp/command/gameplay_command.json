@@ -89,6 +89,82 @@
           "name": "generation",
           "required": true,
           "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "hold_tick",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Gameplay",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "GameplayWorld"
+        ]
+      },
+      "description": "Restart a particle emitter and optionally hold a tick from 0 to 3600",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/gameplay_command/gameplay_commands.commands.h::ParticleRestart",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "generation": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "hold_tick": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "id": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          }
+        },
+        "required": [
+          "id",
+          "generation"
+        ],
+        "type": "object"
+      },
+      "module": "gameplay_command",
+      "name": "actor.particle.restart",
+      "provider": "RuntimeGameplay",
+      "source": {
+        "line": 24,
+        "path": "engine/runtime/gameplay_command/gameplay_commands.commands.h"
+      },
+      "usage": "actor.particle.restart <id> <generation> [hold_tick]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "id",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "generation",
+          "required": true,
+          "type": "unsigned integer"
         }
       ],
       "category": "Gameplay",
@@ -264,13 +340,13 @@
       "name": "actor.transform.set",
       "provider": "RuntimeGameplay",
       "source": {
-        "line": 24,
+        "line": 32,
         "path": "engine/runtime/gameplay_command/gameplay_commands.commands.h"
       },
       "usage": "actor.transform.set <id> <generation> <local_position_x> <local_position_y> <local_position_z> <local_pitch> <local_yaw> <local_roll>"
     }
   ],
-  "definition_hash": "ebba494164c236054c0387e13561c6dc25ddb906b671f87fde11393a0f18fa9a",
+  "definition_hash": "0d21872bc3dc00702a32210a80964dd965de16e736b10033563ebd6f09bd393d",
   "module": "gameplay_command",
   "schema_version": "2"
 }

@@ -45,6 +45,41 @@ namespace kpengine::render
                         return *metric.value;
             return nullptr;
         }
+
+        void DescribeParticleWork(Json &result, const Executions &executed,
+                                  const RenderGraphObservationFrame *frame)
+        {
+            constexpr auto type = "render.particles";
+            for (const auto *key : {"particle_instances", "particle_draws", "particle_tick",
+                                    "particle_sequence", "particle_live", "candle_tick", "candle_sequence",
+                                    "candle_tip_dx", "candle_tip_dy", "candle_tip_dz", "candle_size", "candle_brightness"})
+                result[key] = Metric(executed, type, key);
+            result["particle_upload_bytes"] = Metric(executed, type, "particle_bytes");
+
+            // Frustum rejection is per emitter. Submitted instances may still fail opaque depth.
+            const auto &live = result.at("particle_live");
+            const auto &visible = result.at("particle_instances");
+            const bool counts = live.is_number() && visible.is_number() && visible >= 0 && live >= visible;
+            result["particle_culled"] = counts ? Json(live.get<double>() - visible.get<double>()) : Json(nullptr);
+            result["particle_visible_ratio"] = counts && live > 0
+                ? Json(visible.get<double>() / live.get<double>()) : Json(nullptr);
+
+            const auto found = executed.find(type);
+            const auto *sample = found == executed.end() ? nullptr : found->second;
+            result["particle_gpu_availability"] = sample ? Json(sample->gpu_availability) : Json(nullptr);
+            const auto timing = [&](const char *key, const char *ratio, std::optional<double> ms,
+                                    std::optional<double> sum) {
+                const bool valid = ms && std::isfinite(*ms) && *ms >= 0;
+                result[key] = valid ? Json(*ms) : Json(nullptr);
+                result[ratio] = valid && sum && std::isfinite(*sum) && *sum > 0
+                    ? Json(*ms / *sum) : Json(nullptr);
+            };
+            timing("particle_cpu_ms", "particle_cpu_graph_ratio",
+                   sample ? sample->cpu_time_ms : std::nullopt, sample ? frame->cpu_scope_sum_ms : std::nullopt);
+            timing("particle_gpu_ms", "particle_gpu_graph_ratio",
+                   sample && sample->gpu_availability == "available" ? sample->gpu_time_ms : std::nullopt,
+                   sample ? frame->gpu_scope_sum_ms : std::nullopt);
+        }
     }
 
     nlohmann::json DescribeRenderCapabilities(const RenderGraphObservationFrame *frame)
@@ -54,6 +89,9 @@ namespace kpengine::render
         if (failure) executed.clear();
         Json result{{"schema", "render.capabilities.v1"}, {"frame_valid", !failure},
                     {"frame", frame ? frame->cpu_frame : 0}, {"root", ""},
+                    {"submission_serial", frame ? frame->submission_serial : 0},
+                    {"viewport_width", frame ? frame->viewport_width : 0},
+                    {"viewport_height", frame ? frame->viewport_height : 0},
                     {"api", frame ? frame->graphics_api : ""}, {"mode", frame ? frame->mode : ""},
                     {"executed_types", Json::array()}};
         if (frame && frame->catalog)
@@ -83,6 +121,7 @@ namespace kpengine::render
         pass("underwater", "render.water_volume");
         pass("transparency", "render.transparent")["transparent_draws"] =
             Metric(executed, "render.transparent", "transparent_draws");
+        DescribeParticleWork(pass("particles", "render.particles"), executed, frame);
 
         const std::string_view mode = frame ? std::string_view(frame->mode) : std::string_view{};
         if (mode == "path_tracing") feature("path_tracing", true, "frame_mode");

@@ -14,6 +14,7 @@ add_executable(
     render_source_registry_test.cpp
     light_source_registry_test.cpp
     camera_source_registry_test.cpp
+    particle_source_registry_test.cpp
     environment_source_registry_test.cpp
     render_capture_service_test.cpp
     aabb_test.cpp
@@ -34,6 +35,7 @@ add_executable(
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/render_source_registry.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/light/light_source_registry.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/camera_source_registry.cpp
+    ${CMAKE_SOURCE_DIR}/engine/runtime/render/particle_source_registry.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/environment_source_registry.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/light/light_world.cpp
     ${CMAKE_SOURCE_DIR}/engine/runtime/render/light/light_gpu_data.cpp

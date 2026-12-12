@@ -6,9 +6,11 @@
 #include "data/texture_mipmap.h"
 #include "render/frame_context.h"
 #include "render/light/clustered_lighting.h"
+#include "render/particle_source.h"
 #include "render/passes/deferred_lighting_pass.h"
 #include "render/passes/gi_compose_pass.h"
 #include "render/prepared_render_asset_catalog.h"
+#include "render/render_camera.h"
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +26,22 @@ namespace kpengine::render
         using Texel = std::array<float, 4>;
         constexpr std::string_view lighting = "lighting.directional.normal_incidence";
         constexpr std::string_view gi = "gi.compose.confidence";
+        constexpr std::string_view candle = "particles.candle";
+        constexpr float sprite_step = 0.235f;
+        struct CandleCase
+        {
+            const char *name;
+            float age;
+            bool flame;
+            bool occluded;
+        };
+        constexpr std::array<CandleCase, 5> candles{{
+            {"additive_sprites", 0.5f, false, false},
+            {"warm_body", 0.42f, true, false},
+            {"blue_rim", 0.055f, true, false},
+            {"tapered_tip", 0.85f, true, false},
+            {"occluded", 0.42f, true, true}
+        }};
         constexpr std::array<float, 3> confidence{0.f, 0.5f, 1.f};
 
         struct DirectionalCase
@@ -47,18 +65,19 @@ namespace kpengine::render
             return asset::Sha256(shader.entry + ":" + binary.ToHex() + asset::Sha256(shader.source).ToHex()).ToHex();
         }
 
-        graphics::TextureHandle ConstantPlane(graphics::RenderBackend &backend, const Texel &value)
+        graphics::TextureHandle ConstantPlane(graphics::RenderBackend &backend, const Texel &value,
+                                              uint32_t width = 1, uint32_t height = 2)
         {
             std::array<uint16_t, 4> half{};
             std::transform(value.begin(), value.end(), half.begin(), data::FloatToHalf);
             data::TextureData texture;
             texture.format = TextureFormat::TEXTURE_FORMAT_RGBA16F;
-            // Two rows also supply the two prefiltered environment atlas bands.
-            texture.width = 1;
-            texture.height = 2;
-            texture.pixels.resize(2 * sizeof(half));
-            std::memcpy(texture.pixels.data(), half.data(), sizeof(half));
-            std::memcpy(texture.pixels.data() + sizeof(half), half.data(), sizeof(half));
+            // The default two rows supply the prefiltered environment atlas bands.
+            texture.width = width;
+            texture.height = height;
+            texture.pixels.resize(width * height * sizeof(half));
+            for (size_t offset = 0; offset < texture.pixels.size(); offset += sizeof(half))
+                std::memcpy(texture.pixels.data() + offset, half.data(), sizeof(half));
             graphics::TextureSettings settings;
             settings.format = texture.format;
             settings.usage = graphics::TextureUsage::TEXTURE_USAGE_TRANSFER_DST |
@@ -75,6 +94,69 @@ namespace kpengine::render
             return value;
         }
 
+        void EvaluateCandle(Json &report, uint32_t step, std::span<const uint8_t> pixels)
+        {
+            constexpr uint32_t extent = ShaderUnitCases::kExtent;
+            constexpr uint32_t mid = extent / 2;
+            const auto read = [&](uint32_t x, uint32_t y) {
+                return ReadTexel(pixels.data() + (y * extent + x) * 4 * sizeof(uint16_t));
+            };
+            const auto &test = candles[step];
+            report["control"] = test.name;
+            report["age"] = test.age;
+            report["instances"] = test.flame ? 1 : 2;
+            for (uint32_t y = 0; y < extent; ++y)
+            {
+                for (uint32_t x = 0; x < extent; ++x)
+                {
+                    const auto rgba = read(x, y);
+                    const float u = (static_cast<float>(x) - mid) * sprite_step;
+                    const float v = (static_cast<float>(y) - mid) * sprite_step;
+                    const float coverage = std::max(0.f, 1.f - u * u - v * v);
+                    const char *failure = nullptr;
+                    if (!std::all_of(rgba.begin(), rgba.end(), [](float c) { return std::isfinite(c); }))
+                        failure = "nonfinite";
+                    else if (rgba[3] != 1.f)
+                        failure = "alpha_mismatch";
+                    else if (test.occluded || coverage == 0)
+                    {
+                        if (rgba[0] != 0 || rgba[1] != 0 || rgba[2] != 0)
+                            failure = test.occluded ? "depth_leak" : "sprite_corner_leak";
+                    }
+                    else if (!test.flame)
+                    {
+                        // Two half-opacity white sprites add to one full radial profile.
+                        for (size_t channel = 0; channel < 3; ++channel)
+                            if (std::abs(rgba[channel] - coverage * coverage) > 0.002f)
+                                failure = "additive_profile_mismatch";
+                    }
+                    if (failure)
+                    {
+                        report["reason"] = failure;
+                        report["coordinate"] = {x, y};
+                        report["actual"] = rgba;
+                        return;
+                    }
+                }
+            }
+            const auto center = read(mid, mid);
+            const std::array sides{read(mid - 1, mid), read(mid + 1, mid)};
+            report["center"] = center;
+            report["sides"] = sides;
+            if (step == 1 && !(center[0] > 1.f && center[0] > center[1] && center[1] > center[2]))
+                report["reason"] = "expected_warm_hdr_body";
+            else if (step == 2 && !(center[2] > center[0] &&
+                std::all_of(sides.begin(), sides.end(), [&](const Texel &side) {
+                    return side[2] > center[2] && side[2] > side[0] && side[2] > side[1];
+                })))
+                report["reason"] = "expected_blue_rim_and_darker_core";
+            else if (step == 3 && !(center[0] > 0.f && sides[0][0] < center[0] * 0.25f &&
+                                    sides[1][0] < center[0] * 0.25f))
+                report["reason"] = "expected_narrow_tip";
+            else
+                report["passed"] = true;
+        }
+
         bool Reject(std::string &error, const char *reason)
         {
             error = reason;
@@ -86,6 +168,7 @@ namespace kpengine::render
     {
         if (case_id == lighting) return static_cast<uint32_t>(lights.size());
         if (case_id == gi) return static_cast<uint32_t>(confidence.size());
+        if (case_id == candle) return static_cast<uint32_t>(candles.size());
         return 0;
     }
 
@@ -109,6 +192,17 @@ namespace kpengine::render
                            {"confidence", confidence}, {"beauty_alpha", 0.75}}}
             });
         }
+        auto inputs = Json::array();
+        for (const auto &test : candles)
+            inputs.push_back({{"control", test.name}, {"age", test.age}, {"flame", test.flame},
+                              {"instances", test.flame ? 1 : 2}, {"depth", test.occluded ? 0 : 1}});
+        cases.push_back({
+            {"case_id", candle}, {"input_revision", 1}, {"steps", StepCount(candle)},
+            {"program", "particles.shader"}, {"variant", "bound"}, {"vertex", "particles.vert"},
+            {"fragment", "particles.frag"}, {"requires_pipeline_dependency", "particles"},
+            {"extent", {kExtent, kExtent}}, {"format", "rgba16f"},
+            {"inputs", {{"sprite_step", sprite_step}, {"controls", inputs}}}
+        });
         return cases;
     }
 
@@ -116,8 +210,18 @@ namespace kpengine::render
                                   std::string_view case_id, std::string &error)
     {
         if (!StepCount(case_id)) return Reject(error, "unknown_shader_unit_case");
-        const auto role = case_id == lighting ? BuiltInRenderAsset::DeferredLightingProgram : BuiltInRenderAsset::GiComposeProgram;
-        const auto program = assets.Get<asset::ShaderProgramResource>(assets.GetBuiltIn(role));
+        std::shared_ptr<const asset::ShaderProgramResource> program;
+        if (case_id == candle)
+        {
+            const auto pipeline = assets.GetPipeline(assets.GetSelectedPipeline());
+            if (pipeline) program = assets.GetPipelineProgram(*pipeline, "particles");
+            if (!program) return Reject(error, "particles.candle requires the particles shader dependency. Launch the particles profile.");
+        }
+        else
+        {
+            const auto role = case_id == lighting ? BuiltInRenderAsset::DeferredLightingProgram : BuiltInRenderAsset::GiComposeProgram;
+            program = assets.Get<asset::ShaderProgramResource>(assets.GetBuiltIn(role));
+        }
         if (!program) return Reject(error, "missing_shader_unit_program");
         const auto vertex = assets.Get<asset::ShaderResource>(program->GetData(
             ShaderStage::SHADER_STAGE_VERTEX, ShaderFormat::SHADER_FORMAT_GLSL));
@@ -140,6 +244,14 @@ namespace kpengine::render
             return Reject(error, "shader_unit_stage_mismatch");
 
         shader_hash_ = asset::Sha256(StageHash(vertex) + StageHash(fragment)).ToHex();
+        if (case_id == candle)
+        {
+            case_id_ = candle;
+            if (particles_.PrepareResources(backend, vertex, fragment) && fullscreen_.Initialize(backend) &&
+                CreateInputs(backend)) return true;
+            Cleanup(backend);
+            return Reject(error, "particle_unit_resource_creation_failed");
+        }
         case_id_ = case_id == lighting ? lighting : gi;
         const auto desc = case_id_ == lighting ? DeferredLightingPass::DescribePipeline(vertex, fragment)
                                                : GiComposePass::DescribePipeline(vertex, fragment);
@@ -154,6 +266,13 @@ namespace kpengine::render
 
     bool ShaderUnitCases::CreateInputs(graphics::RenderBackend &backend)
     {
+        if (case_id_ == candle)
+        {
+            // The production fragment fetches depth by integer framebuffer coordinates.
+            textures_[0] = ConstantPlane(backend, {1, 0, 0, 0}, kExtent, kExtent);
+            textures_[1] = ConstantPlane(backend, {0, 0, 0, 0}, kExtent, kExtent);
+            return textures_[0].IsValid() && textures_[1].IsValid();
+        }
         constexpr std::array<Texel, 6> direct_inputs{{
             {1, 1, 1, 1}, {0, 0, 1, 0}, {0, 1, 1, 1}, {0.5f, 0, 0, 0}, {0, 0, 0, 0}, {1, 0, 0, 0}
         }};
@@ -226,6 +345,24 @@ namespace kpengine::render
     {
         error.clear();
         if (!frame.IsActive() || step >= StepCount(case_id_)) return Reject(error, "invalid_shader_unit_step");
+        if (case_id_ == candle)
+        {
+            const auto &test = candles[step];
+            RenderCamera camera;
+            camera.SetProjectionMode(CameraProjectionMode::Orthographic);
+            camera.SetAspect(1.f);
+            camera.SetOrthographicHeight(kExtent * sprite_step);
+            auto packet = std::make_shared<ParticlePacket>();
+            packet->world_bounds = {{-1.f, -1.f, 0.f}, {1.f, 1.f, 0.f}};
+            packet->candle_flame = test.flame;
+            packet->samples.assign(test.flame ? 1u : 2u, ParticleSample{{}, 1.f, {1.f, 1.f, 1.f}, 1.f - test.age});
+            const std::array<std::shared_ptr<const ParticlePacket>, 1> packets{packet};
+            const auto result = particles_.Record(frame, camera, {}, packets, textures_[test.occluded ? 1 : 0],
+                                                  fullscreen_, recorder);
+            if (!result.succeeded || result.instances != packet->samples.size() || result.draw_calls != 1)
+                return Reject(error, "particle_unit_draw_failed");
+            return true;
+        }
         graphics::ResourceBindingSetDesc desc{};
         if (case_id_ == lighting)
         {
@@ -281,6 +418,11 @@ namespace kpengine::render
             return result;
         }
 
+        if (case_id_ == candle)
+        {
+            EvaluateCandle(result, step, rgba16f);
+            return result;
+        }
         float expected = 0;
         float tolerance = 0;
         const bool direct = case_id_ == lighting;
@@ -331,6 +473,7 @@ namespace kpengine::render
 
     void ShaderUnitCases::Cleanup(graphics::RenderBackend &backend)
     {
+        particles_.Cleanup(backend);
         for (auto &texture : textures_)
         {
             if (texture.IsValid()) backend.DestroyTexture(texture);

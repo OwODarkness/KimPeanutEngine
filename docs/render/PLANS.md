@@ -45,6 +45,10 @@ schedule while the coordinator owns scene preparation.
 
 ## Render-wide stage plans
 
+- [3D particles](../gameplay/.plan/GP10.md#rendering) — opt-in
+  additive sprite pass. Gameplay simulates emitters and Render batches the
+  latest immutable samples against opaque depth before tone mapping.
+
 - [Lightweight many-light rendering](.plan/many-lights.md) — proposed
   bounded point and spot sampling for crowded RG6 cells. Sparse cells and
   global lights stay exact. [Experiments](../../.spec/specs/render-many-lights.md)

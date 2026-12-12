@@ -57,3 +57,126 @@ Each scene uses its own lit mean as denominator. Both closed mean ratios must ex
 For external linear arrays, replace a frame's `"report": "closed.json"` with `"irradiance": "closed.npy", "source": "closed-source.npy"`. Only closed and reclosed require same-frame source arrays. Use floating-point H×W luminance, H×W×3 linear RGB or H×W×4 RGBA (alpha ignored). RGB uses Rec. 709 luminance weights. Display PNGs and inverse-tonemapped estimates cannot establish these values.
 
 NumPy is required only for arrays and the synthetic tests. Always retest the original scene before accepting a fix.
+
+## Candle sessions
+
+Build the matching editor first. Run the commands on the Windows Default
+desktop, outside the sandbox, from the repository root. The session uses
+the checkout's MCP server, a dedicated port (default 37748) and one owned
+window. It checks the requested profile after warm-up and saves the report
+under `save/validation/shader_lab/<tag>.json`. Choose new tags for each run.
+
+```powershell
+.venv/Scripts/python.exe -B tools/validation/shader_lab/particle_session.py --tag wick-vk
+python -B tools/validation/shader_lab/particle_candle.py --prefix save/screenshots/validation/wick-vk
+.venv/Scripts/python.exe -B tools/validation/shader_lab/particle_session.py --tag wick-gl --api opengl
+python -B tools/validation/shader_lab/particle_candle.py --prefix save/screenshots/validation/wick-gl
+.venv/Scripts/python.exe -B tools/validation/shader_lab/particle_session.py --tag hall --dungeon
+```
+
+The Debug single-candle session performs a five-step `particles.candle`
+shader unit on the production quad and shader pair. The controls check
+additive overlap, a warm HDR body, a blue rim, a narrow tip and opaque
+occlusion. Check the unit's `passed` field, the motion verdict and the
+image verdict independently. Read `verified_at_ready` separately because
+dense lighting can take several frames to activate. `complete` means the
+session finished acquiring evidence.
+
+### Motion
+
+Before holding any tick, sample the first eligible candle in source
+handle order for five seconds. Keep that emitter active. The submitted
+tip displacement spans the newest sample to about 85% along the trail.
+Size is half-width. Brightness uses the red component of linear emission
+before tone mapping. These signals describe the emitter and do not measure
+perceived brightness at the screen. On the dungeon profile they describe
+one representative source, which can be off camera.
+
+[Motion analysis](particle_motion.py) separates 120 Hz simulation time from
+elapsed time between MCP request midpoints. It estimates normalized changes
+over 50–150 ms of simulation time. Quiet indoor candle review limits are
+artistic targets. Calibrate them separately for a windier effect.
+
+| Signal | Review trigger |
+| --- | --- |
+| Simulation seconds per wall second | Below 0.8 or above 1.1 |
+| Tip speed p95 | Above 1.3 median flame heights per second |
+| Lateral reversals | Over 3 per second with a 2.5% height dead band |
+| Relative red intensity or width rate p95 | Above 0.6 or 0.85 per second respectively |
+| Stillness | Tip speed below 0.06 with both other rates below 0.03 |
+
+Check frame pacing when the clock drifts. Check animation frequencies
+and amplitudes when the tip or flicker is fast. Restarts, missing telemetry
+or sparse intervals make the result inconclusive. A held flame is excluded
+from this experiment. Review actual motion as well as the sampled signals.
+
+### Mesh and particle performance
+
+Rebuild RelWithDebInfo. Use the same Vulkan pipeline, camera, viewport,
+light set, TAA and machine conditions. Close other workloads first. Run
+each pair serially and reverse order on alternating pairs.
+
+```powershell
+$lab = "tools/validation/shader_lab"
+$dir = "save/validation/shader_lab"
+.venv/Scripts/python.exe -B "$lab/particle_session.py" --tag mesh-a --mesh --samples 300
+.venv/Scripts/python.exe -B "$lab/particle_session.py" --tag flame-a --dungeon --samples 300
+python -B "$lab/particle_compare.py" --mesh "$dir/mesh-a.json" --particles "$dir/flame-a.json"
+```
+
+Pass multiple paths after each comparison flag to measure spread. The mesh
+control uses the original static flames and an idle particle pass. The
+particle level swaps the static flames for wick meshes and emitters. Compare
+total frame time, render CPU time, game tick work and timed GPU scopes.
+The particle pass includes packing and recording. Mesh work shares the
+G-buffer with scene geometry. Keep those costs distinct.
+
+Sampling starts 120 graph frames after residency and population settle.
+Each row is a distinct submitted graph read by MCP. Frames can be skipped.
+The CPU frame can lead the graph frame. Each summary uses nearest-rank
+percentiles and the comparison reports medians and ranges across runs.
+Missing timings or mismatched conditions make the comparison inconclusive.
+
+## Single-candle placement and shape
+
+[particle_candle.py](particle_candle.py) compares five uncropped `scene_color` PNGs from
+[particles.level](../../../asset/level/particles.level). Run it offline with NumPy and Pillow.
+Keep the authored `candle_view`, viewport, lighting, backend and exposure fixed. Settle
+residency, disable temporal effects and record the seed and held ticks. Use a new prefix
+for each run. The example below assumes those captures already exist.
+
+```powershell
+python -B tools/validation/shader_lab/particle_candle.py --prefix save/screenshots/validation/wick-vk
+python -B tools/validation/shader_lab/particle_candle_test.py -v
+```
+
+| Suffix | Capture |
+| --- | --- |
+| `-off.png` | Hold tick zero with static lights present. |
+| `-on.png` | Hold a tick after the flame reaches steady emission. |
+| `-bend.png` | Hold a different settled tick with visible motion. |
+| `-repeat.png` | Restart with the same seed and hold the original on tick. |
+| `-hidden.png` | Keep emission active behind opaque geometry with the camera fixed. |
+
+Use `--level path/to/particles.level` for a saved revision of the same fixture. The
+current asset root supplies the OBJ. Match both files to the captures. PNGs alone
+cannot verify the camera, simulation controls or whether a hidden emitter was active.
+
+- **Placement.** The script interpolates the bent wick centerline from OBJ rings.
+  The emitter must be within 0.006 world units of the wick and between 0.018 below
+  and 0.004 above its tip. The camera projects the top ring center at the PNG extent.
+  A blue base must overlap the projected neighborhood of radius 0.015 world units
+  (minimum two pixels). The warm body must reach within twice that radius.
+- **Shape and color.** The script subtracts the off image in signed RGB display codes.
+  Warm pixels gain at least 64 red and 16 more red than blue. At least a quarter also
+  gain 40 green. Blue pixels gain at least 64 blue, 16 more than red and 12 more than
+  green. The upper seventh must be narrower than 80% of the median middle-body width.
+  The height must span 1.1 to 6 times that width.
+- **Motion and controls.** The warm centroid must move at least 0.1% of viewport
+  height (minimum 0.5 pixels) and at most half the original body height. Replayed
+  RGB must equal on, and hidden must equal off, across the full image.
+
+Exit 0 (`checks_met`) means the fixture met these numerical checks. Exit 1 (`review`)
+lists suggested investigations in `issues`. Exit 2 (`inconclusive`) indicates invalid
+or missing inputs. Inspect motion, color transitions and contact in the original scene
+before judging realism. These display-code checks cannot establish physical radiance.

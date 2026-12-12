@@ -29,6 +29,7 @@
 #include "render/passes/temporal_aa_pass.h"
 #include "render/passes/water_tank_pass.h"
 #include "render/passes/transparent_pass.h"
+#include "render/passes/particle_pass.h"
 #include "render/passes/height_fog_pass.h"
 #include "render/passes/gi_compose_pass.h"
 #include "render/passes/hierarchical_depth_pass.h"
@@ -173,6 +174,7 @@ namespace kpengine::render
         bool RecordTemporalAaResolvePass();
         bool RecordWaterPass(FixedRenderPassId stage);
         bool RecordTransparentPass();
+        bool RecordParticlePass();
         bool RecordDeferredLightingPass(bool gi_inputs = false);
         bool RecordToneMapPass();
         bool RecordRayTracingPathTracePass();
@@ -200,6 +202,7 @@ namespace kpengine::render
         const CompiledRenderFramePlan *active_frame_plan_ = nullptr;
         const CompiledRenderFramePlan *presentation_plan_ = nullptr;
         const std::vector<Light> *active_lights_ = nullptr;
+        ParticlePass::Packets active_particles_{};
         const PipelineInstanceBindings *active_instance_ = nullptr;
         RenderFrameConditions prepared_conditions_;
         RenderGraphExecutor graph_executor_;
@@ -233,6 +236,7 @@ namespace kpengine::render
         TemporalAaPass temporal_aa_pass_;
         WaterTankPass water_tank_pass_;
         TransparentPass transparent_pass_;
+        ParticlePass particle_pass_;
         HeightFogPass height_fog_pass_;
         GiComposePass gi_compose_pass_;
         HierarchicalDepthPass hierarchical_depth_pass_;

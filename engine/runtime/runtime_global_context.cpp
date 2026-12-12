@@ -372,7 +372,8 @@ namespace kpengine
             gameplay_world_ = std::make_unique<gameplay::GameplayWorld>(
                 render_system_->GetRenderableSourceSink(),
                 render_system_->GetLightSourceSink(),
-                render_system_->GetCameraSourceSink());
+                render_system_->GetCameraSourceSink(),
+                render_system_->GetParticleSourceSink());
             if (command_registry_ != nullptr)
             {
                 GameplayCommandRegistrationResult gameplay_commands =

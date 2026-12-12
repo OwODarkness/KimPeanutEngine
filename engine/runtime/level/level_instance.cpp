@@ -16,6 +16,7 @@
 #include "gameplay/actor/actor.h"
 #include "gameplay/factory/camera_actor_factory.h"
 #include "gameplay/factory/directional_light_actor_factory.h"
+#include "gameplay/factory/particle_emitter_actor_factory.h"
 #include "gameplay/factory/point_light_actor_factory.h"
 #include "gameplay/factory/spot_light_actor_factory.h"
 #include "gameplay/factory/static_mesh_actor_factory.h"
@@ -26,6 +27,9 @@ namespace kpengine::runtime
 {
     namespace
     {
+        constexpr uint32_t kMaxLevelParticleEmitters = 1024;
+        constexpr uint32_t kMaxLevelParticleSlots = 131072;
+
         template <typename Callback>
         class ScopeGuard final
         {
@@ -105,13 +109,17 @@ namespace kpengine::runtime
                                    const gameplay::CameraActorDesc &description)
             { return gameplay::CreateCameraActor(world, description); };
         }
+        if (!factories_.particle_emitter)
+        {
+            factories_.particle_emitter = gameplay::CreateParticleEmitterActor;
+        }
     }
 
     LevelInstance::LevelInstance(asset::AssetManager &asset_manager,
                                  gameplay::GameplayWorld &gameplay_world,
                                  StaticMeshActorFactory static_mesh_factory)
         : LevelInstance(asset_manager, gameplay_world,
-                        LevelActorFactorySet{std::move(static_mesh_factory), {}, {}, {}, {}},
+                        LevelActorFactorySet{std::move(static_mesh_factory), {}, {}, {}, {}, {}},
                         nullptr)
     {
     }
@@ -147,6 +155,8 @@ namespace kpengine::runtime
         std::vector<PendingActor> pending_actors;
         pending_actors.reserve(level_resource->objects.size());
         std::unordered_set<std::string> authored_ids;
+        uint32_t emitter_count = 0;
+        uint32_t particle_slots = 0;
         for (const asset::LevelObject &object : level_resource->objects)
         {
             PendingActor pending{};
@@ -155,6 +165,17 @@ namespace kpengine::runtime
             if (!result)
             {
                 return result;
+            }
+            if (const auto *emitter = std::get_if<gameplay::ParticleEmitterActorDesc>(&pending.description))
+            {
+                if (emitter_count == kMaxLevelParticleEmitters ||
+                    emitter->capacity > kMaxLevelParticleSlots - particle_slots)
+                {
+                    return Failure(LevelInstanceError::InvalidLevelAsset,
+                                   "level particle budget exceeded at authored ID: " + pending.authored_id);
+                }
+                ++emitter_count;
+                particle_slots += emitter->capacity;
             }
             pending_actors.push_back(std::move(pending));
         }
@@ -210,9 +231,13 @@ namespace kpengine::runtime
                     {
                         return factories_.spot_light(gameplay_world_, description);
                     }
-                    else
+                    else if constexpr (std::is_same_v<Description, gameplay::CameraActorDesc>)
                     {
                         return factories_.camera(gameplay_world_, description);
+                    }
+                    else if constexpr (std::is_same_v<Description, gameplay::ParticleEmitterActorDesc>)
+                    {
+                        return factories_.particle_emitter(gameplay_world_, description);
                     }
                 },
                 pending.description);
@@ -317,13 +342,36 @@ namespace kpengine::runtime
                         record.range, record.inner_cone_radians, record.outer_cone_radians,
                         record.enabled, record.casts_shadow};
                 }
-                else
+                else if constexpr (std::is_same_v<Record, asset::LevelCameraRecord>)
                 {
                     pending.kind = "camera";
                     pending.description = gameplay::CameraActorDesc{
                         ToGameplayTransform(record.transform), record.field_of_view_degrees,
                         record.near_plane, record.far_plane, record.orthographic_height,
                         ToCameraProjection(record.projection), record.enabled, record.priority};
+                }
+                else if constexpr (std::is_same_v<Record, asset::LevelParticleEmitterRecord>)
+                {
+                    pending.kind = "particle-emitter";
+                    gameplay::ParticleEmitterActorDesc description{};
+                    description.transform = ToGameplayTransform(record.transform);
+                    description.seed = record.seed;
+                    description.capacity = record.capacity;
+                    description.rate_per_second = record.rate_per_second;
+                    description.burst = record.burst;
+                    description.lifetime_seconds = record.lifetime_seconds;
+                    description.velocity = record.velocity;
+                    description.velocity_spread = record.velocity_spread;
+                    description.gravity = record.gravity;
+                    description.half_size = record.half_size;
+                    description.linear_rgb = record.linear_rgb;
+                    description.candle_flame = record.candle_flame;
+                    if (!gameplay::IsValidParticleEmitter(description))
+                    {
+                        return Failure(LevelInstanceError::InvalidLevelAsset,
+                                       "invalid particle emitter for authored ID: " + record.id);
+                    }
+                    pending.description = description;
                 }
                 return {};
             },

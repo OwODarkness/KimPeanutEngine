@@ -11,6 +11,7 @@
 #include "gameplay/component/scene_component.h"
 #include "gameplay/controller/player_controller.h"
 #include "gameplay/factory/camera_actor_factory.h"
+#include "gameplay/factory/particle_emitter_actor_factory.h"
 #include "gameplay/world/gameplay_world.h"
 #include "gameplay_command/gameplay_command_provider.h"
 
@@ -218,6 +219,38 @@ namespace kpengine::runtime
             registry, {"actor.query", {{"id", static_cast<uint64_t>(handle.id)},
                                        {"generation", static_cast<uint64_t>(handle.generation)}}});
         EXPECT_EQ(result.status, command::CommandStatus::NotFound);
+    }
+
+    TEST(GameplayCommandProviderTest, ParticleReplayWaitsForGameTicksAndRejectsStaleOrInvalidRequests)
+    {
+        gameplay::GameplayWorld world;
+        const auto handle = gameplay::CreateParticleEmitterActor(world, {});
+        ASSERT_TRUE(handle.IsValid());
+        command::CommandRegistry registry;
+        const auto registration = RegisterGameplayCommands(registry, [&] { return &world; });
+        ASSERT_TRUE(registration.IsSuccess());
+        constexpr auto mutate = command::CommandCapability::Mutating;
+        command::CommandArguments args{{"id", uint64_t{handle.id}}, {"generation", uint64_t{handle.generation}}};
+        auto restart = args;
+        restart.emplace("hold_tick", uint64_t{2});
+        EXPECT_EQ(ExecuteAndPump(registry, {"actor.particle.restart", restart}).status, command::CommandStatus::Denied);
+        const auto started = ExecuteAndPump(registry, {"actor.particle.restart", restart}, mutate);
+        ASSERT_EQ(started.status, command::CommandStatus::Success) << started.message;
+        for (int i = 0; i < 4; ++i) world.Tick(1.f / 120);
+        const auto held = ExecuteAndPump(registry, {"actor.query", args});
+        ASSERT_EQ(held.status, command::CommandStatus::Success);
+        EXPECT_EQ(held.data.at("particles.sequence"), started.data.at("sequence"));
+        EXPECT_EQ(std::get<uint64_t>(held.data.at("particles.tick")), 2u);
+        EXPECT_EQ(std::get<uint64_t>(held.data.at("particles.live")), 18u);
+        EXPECT_TRUE(std::get<bool>(held.data.at("particles.held")));
+        restart.at("hold_tick") = uint64_t{3601};
+        EXPECT_EQ(ExecuteAndPump(registry, {"actor.particle.restart", restart}, mutate).status,
+                  command::CommandStatus::InvalidArguments);
+        EXPECT_EQ(ExecuteAndPump(registry, {"actor.particle.restart", args}, mutate).status,
+                  command::CommandStatus::Success);
+        world.Clear();
+        EXPECT_EQ(ExecuteAndPump(registry, {"actor.particle.restart", args}, mutate).status,
+                  command::CommandStatus::NotFound);
     }
 
     TEST(GameplayCommandProviderTest, ControlCommandKeepsPossessedCameraRotationInSync)

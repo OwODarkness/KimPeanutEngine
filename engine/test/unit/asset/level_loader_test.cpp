@@ -5,6 +5,7 @@
 #include <fstream>
 #include <future>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -183,6 +184,51 @@ TEST(LevelLoaderTest, LoadsCompleteV1RecordsAndDeduplicatesRequests)
     EXPECT_EQ(mesh_copy.material.dependency_index, mesh.material.dependency_index);
     EXPECT_EQ(level->environment->texture.dependency_index, 0u);
     EXPECT_EQ(mesh.model.path, model);
+}
+
+TEST(LevelLoaderTest, LoadsParticleEmittersAndRejectsInvalidFieldsBeforeNarrowing)
+{
+    LevelFixture fixture;
+    const std::string emitter = R"({"version":1,"objects":[{"id":"flame","kind":"particle_emitter",
+        "transform":{"position":[1,2,3],"rotation_degrees":[0,0,0],"scale":[1,1,1]},
+        "seed":4294967295,"capacity":4096,"rate_per_second":4096,"burst":4096,
+        "lifetime_seconds":0.4,"velocity":[0,1,0],"velocity_spread":[0,0,0],
+        "gravity":[0,-1,0],"half_size":0.1,"linear_rgb":[4,2,1])";
+    for (const bool candle : {false, true})
+    {
+        fixture.Write("scene.level", emitter + (candle ? R"(,"candle_flame":true}]})" : "}]}"));
+        AssetRegisterInfo info{};
+        ASSERT_TRUE(ParseDirect(fixture.Path("scene.level"), info));
+        EXPECT_TRUE(info.dependency_requests.empty());
+        const auto level = std::dynamic_pointer_cast<kpengine::asset::LevelResource>(info.resource);
+        ASSERT_NE(level, nullptr);
+        ASSERT_EQ(level->objects.size(), 1U);
+        const auto &record = std::get<kpengine::asset::LevelParticleEmitterRecord>(level->objects.front());
+        EXPECT_EQ(record.seed, UINT32_MAX);
+        EXPECT_EQ(record.capacity, 4096U);
+        EXPECT_EQ(record.burst, 4096U);
+        EXPECT_EQ(record.transform.position, (kpengine::Vector3f{1.0f, 2.0f, 3.0f}));
+        EXPECT_EQ(record.candle_flame, candle);
+    }
+
+    const std::vector<std::pair<std::string, std::string>> invalid_fields{
+        {"4294967295", "4294967296"}, {"4294967295", "-1"}, {"4294967295", "3.5"},
+        {R"("capacity":4096)", R"("capacity":4294971392)"}, {R"("capacity":4096)", R"("capacity":0)"},
+        {R"("rate_per_second":4096)", R"("rate_per_second":4097)"},
+        {R"("capacity":4096)", R"("capacity":4095)"}, {R"("burst":4096,)", ""},
+        {"0.4", "0"}, {"[0,1,0]", "[0,1e50,0]"}, {"[4,2,1]", "[4,-2,1]"},
+        {R"("velocity_spread":[0,0,0])", R"("velocity_spread":[0,-1,0])"},
+        {"0.1", "-1"}, {"0.1", R"(0.1,"unknown":1)"}, {"0.1", R"(0.1,"candle_flame":1)"}};
+    for (const auto &[field, replacement] : invalid_fields)
+    {
+        std::string invalid = emitter + "}]}";
+        const auto start = invalid.find(field);
+        ASSERT_NE(start, std::string::npos);
+        invalid.replace(start, field.size(), replacement);
+        fixture.Write("scene.level", invalid);
+        AssetRegisterInfo info{};
+        EXPECT_FALSE(ParseDirect(fixture.Path("scene.level"), info)) << invalid;
+    }
 }
 
 TEST(LevelLoaderTest, LoadsRectangularAreaLightAndRejectsInvalidAxes)

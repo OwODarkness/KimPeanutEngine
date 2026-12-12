@@ -106,11 +106,30 @@ namespace kpengine::asset
         int priority = 0;
     };
 
+    struct LevelParticleEmitterRecord
+    {
+        std::string id;
+        std::string name;
+        LevelTransform transform{};
+        uint32_t seed = 17;
+        uint32_t capacity = 256;
+        uint32_t rate_per_second = 120;
+        uint32_t burst = 16;
+        float lifetime_seconds = 2.0f;
+        Vector3f velocity{0.0f, 4.0f, 0.0f};
+        Vector3f velocity_spread{0.8f, 0.5f, 0.8f};
+        Vector3f gravity{0.0f, -4.0f, 0.0f};
+        float half_size = 0.035f;
+        Vector3f linear_rgb{4.0f, 1.2f, 0.2f};
+        bool candle_flame = false;
+    };
+
     using LevelObject = std::variant<LevelStaticMeshRecord,
                                      LevelDirectionalLightRecord,
                                      LevelPointLightRecord,
                                      LevelSpotLightRecord,
-                                     LevelCameraRecord>;
+                                     LevelCameraRecord,
+                                     LevelParticleEmitterRecord>;
 
     struct LevelEnvironmentRecord
     {

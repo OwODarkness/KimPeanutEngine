@@ -32,6 +32,8 @@
 #include "render/passes/scene_draw_recorder.h"
 #include "render/passes/fullscreen_pass_resources.h"
 #include "render/passes/transparent_pass.h"
+#include "render/particle_source.h"
+#include "render/passes/particle_pass.h"
 #include "render/passes/water_tank_pass.h"
 #include "render/path_trace_history_signature.h"
 #include "render/path_trace_history_progress.h"
@@ -2700,6 +2702,128 @@ TEST_F(SceneInstanceRecordingTest, TransparentPassDrawsOnlyBlendedSectionsWithTr
     transparent.Cleanup(backend);
     fullscreen.Cleanup(backend);
     targets.Cleanup();
+}
+
+class ParticlePassTest : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        ASSERT_TRUE(assets);
+        const auto program = assets->GetBuiltIn(render::BuiltInRenderAsset::GBufferDebugProgram);
+        pipeline.dependencies.push_back({"particles", program.Pack(), {}});
+        ASSERT_TRUE(fullscreen.Initialize(backend));
+        targets.Initialize(backend, 320, 200);
+        frame.Initialize(backend, 4096);
+        frame.Begin(0, {1}, {320, 200});
+    }
+
+    void TearDown() override
+    {
+        frame.Cleanup();
+        particles.Cleanup(backend);
+        fullscreen.Cleanup(backend);
+        targets.Cleanup();
+    }
+
+    render::ParticlePass::Result Record(render::ParticlePass::Packets packets)
+    {
+        const auto *gbuffer = targets.GetTarget(render::RenderTargetName::GBuffer);
+        return particles.Record(frame, render::RenderCamera{}, {}, packets, *gbuffer,
+                                fullscreen, *backend.GetCommandRecorder());
+    }
+
+    static std::shared_ptr<const render::ParticlePacket> Packet(bool flame = false, float x = 0.f)
+    {
+        auto packet = std::make_shared<render::ParticlePacket>();
+        packet->world_bounds = {{x - 1.f, -1.f, -1.f}, {x + 1.f, 1.f, 1.f}};
+        packet->candle_flame = flame;
+        packet->samples.push_back({{x, 0.25f, 0.f}, 0.5f, {1.f, 0.3f, 0.1f}, 0.75f});
+        return packet;
+    }
+
+    std::shared_ptr<BackendProbe> probe = std::make_shared<BackendProbe>();
+    FakeBackend backend{probe};
+    std::shared_ptr<const render::PreparedRenderAssetCatalog> assets = BuildPreparedCatalog();
+    render::ParticlePass particles;
+    render::FullscreenPassResources fullscreen;
+    render::RendererFrameTargets targets;
+    render::FrameContext frame;
+    data::PipelineArtifact pipeline;
+};
+
+TEST_F(ParticlePassTest, BatchesVisibleEmittersAndRefreshesDepthAfterResize)
+{
+    ASSERT_TRUE(particles.PrepareResources(backend, *assets, pipeline));
+    const std::array packets{Packet(), Packet(false, 200.f), Packet(true)};
+    const auto result = Record(packets);
+    ASSERT_TRUE(result.succeeded);
+    EXPECT_EQ(result.instances, 2u);
+    EXPECT_EQ(result.draw_calls, 1u);
+    const auto counters = backend.GetCommandRecorder()->GetProfileCounters();
+    EXPECT_EQ(counters.draw_calls_emitted, 1u);
+    EXPECT_EQ(counters.instances_emitted, 2u);
+    EXPECT_EQ(counters.indices_emitted, 12u);
+    EXPECT_EQ(probe->storage_create_count, 1);
+    const auto &desc = probe->binding_descriptions.at(probe->last_bound_set);
+    EXPECT_FALSE(desc.persistent);
+    ASSERT_EQ(desc.bindings.size(), 3u);
+    const auto storage = std::get<graphics::StorageBufferBinding>(desc.bindings[1]);
+    const auto depth = std::get<graphics::SampledTextureBinding>(desc.bindings[2]);
+    EXPECT_EQ(depth.texture, targets.GetTarget(render::RenderTargetName::GBuffer)->GetSampledDepthTexture());
+    const auto &bytes = probe->storage_payloads.at(storage.buffer);
+    std::array<float, 16> packed{};
+    ASSERT_EQ(bytes.size(), sizeof(packed));
+    std::memcpy(packed.data(), bytes.data(), sizeof(packed));
+    EXPECT_EQ(packed, (std::array<float, 16>{0.f, 0.25f, 0.f, 0.5f, 1.f, 0.3f, 0.1f, 0.75f,
+                                             0.f, 0.25f, 0.f, -0.5f, 1.f, 0.3f, 0.1f, 0.75f}));
+
+    frame.End();
+    targets.RebuildForExtent(backend, 640, 400);
+    frame.Begin(0, {2}, {640, 400});
+    ASSERT_TRUE(Record(packets).succeeded);
+    const auto &next = probe->binding_descriptions.at(probe->last_bound_set);
+    EXPECT_EQ(std::get<graphics::StorageBufferBinding>(next.bindings[1]).buffer, storage.buffer);
+    const auto next_depth = std::get<graphics::SampledTextureBinding>(next.bindings[2]);
+    EXPECT_NE(next_depth.texture, depth.texture);
+    EXPECT_EQ(next_depth.texture, targets.GetTarget(render::RenderTargetName::GBuffer)->GetSampledDepthTexture());
+}
+
+TEST_F(ParticlePassTest, EmptyOrRejectedPacketsNeverDrawStaleInstances)
+{
+    ASSERT_TRUE(particles.PrepareResources(backend, *assets, pipeline));
+    const std::array visible{Packet()};
+    ASSERT_TRUE(Record(visible).succeeded);
+    frame.End();
+    frame.Begin(0, {2}, {320, 200});
+    const std::array hidden{Packet(false, 200.f), std::make_shared<const render::ParticlePacket>()};
+    EXPECT_TRUE(Record({}).succeeded);
+    EXPECT_TRUE(Record(hidden).succeeded);
+    EXPECT_EQ(frame.GetUniformUsed(), 0u);
+    probe->fail_storage_write = true;
+    EXPECT_FALSE(Record(visible).succeeded);
+    probe->fail_storage_write = false;
+    probe->fail_resource_binding = true;
+    EXPECT_FALSE(Record(visible).succeeded);
+    EXPECT_EQ(probe->draw_count, 1);
+}
+
+TEST_F(ParticlePassTest, RollsBackFailedMeshAndRetiresResourcesOnce)
+{
+    const auto meshes = probe->mesh_create_count;
+    EXPECT_FALSE(particles.PrepareResources(backend, *assets, {}));
+    probe->fail_mesh_creation = true;
+    EXPECT_FALSE(particles.PrepareResources(backend, *assets, pipeline));
+    EXPECT_EQ(probe->pipeline_destroy_count, 1);
+    probe->fail_mesh_creation = false;
+    ASSERT_TRUE(particles.PrepareResources(backend, *assets, pipeline));
+    ASSERT_TRUE(particles.PrepareResources(backend, *assets, pipeline));
+    EXPECT_EQ(probe->mesh_create_count, meshes + 2);
+    EXPECT_EQ(probe->pipeline_create_count, 2);
+    particles.Cleanup(backend);
+    particles.Cleanup(backend);
+    EXPECT_EQ(probe->pipeline_destroy_count, 2);
+    EXPECT_EQ(probe->mesh_destroy_count, 1);
 }
 
 TEST(FrameContextTest, StorageUploadsReuseOnlyAfterFrameSlotRecycleAndCleanUp)
