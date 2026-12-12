@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <array>
 #include <nlohmann/json.hpp>
 #include <filesystem>
@@ -9,6 +10,7 @@
 #include "asset/pipeline.h"
 #include "asset/pipeline_loader.h"
 #include "resource/pipeline_processor.h"
+#include "render/render_pass_declaration.h"
 #include "render/render_graph/pipeline_compiler.h"
 #include "render/render_graph/render_graph_inspection.h"
 #include "render/passes/tone_map_pipeline_contract.h"
@@ -157,6 +159,77 @@ TEST(PipelineCompilerTest, LowersTypedPortsAndExposesSourceFieldsThroughGraphIns
     std::string diagnostic;
     EXPECT_FALSE(result.pipeline->Instantiate(diagnostic));
     EXPECT_NE(diagnostic.find("no executable factory"), std::string::npos);
+}
+
+TEST(PipelineCompilerTest, WaterTankBindsFixedStateAndPresentsOnlyTheIntegratedSurface)
+{
+    asset::AssetRegisterInfo loaded{};
+    std::string error;
+    const auto path = std::string(KPENGINE_TEST_SOURCE_DIR) + "/asset/pipeline/water.renderpipeline";
+    ASSERT_TRUE(asset::LoadPipelineAsset(path, loaded, &error)) << error;
+    const auto source = std::dynamic_pointer_cast<asset::PipelineResource>(loaded.resource);
+    ASSERT_NE(source, nullptr);
+    ASSERT_EQ(loaded.dependency_requests.size(), 2U);
+    for (const auto &request : loaded.dependency_requests)
+        EXPECT_EQ(request.expected_type, asset::AssetType::KPAT_ShaderProgram);
+    const auto prepared = resource::PreparePipelineBundle(source->bundle,
+        {{"water_step", 1, std::nullopt}, {"water_surface", 2, std::nullopt}});
+    ASSERT_TRUE(prepared) << prepared.diagnostics.front().message;
+
+    const auto catalog = CreateRenderFramePassCatalog();
+    auto environment = CreateRenderFrameEnvironment({});
+    environment.width = 853;
+    environment.height = 479;
+    environment.capabilities["ray_tracing"] = environment.capabilities["path_tracing"] = false;
+    for (const auto *name : {"water.history", "water.scratch", "water.output"})
+    {
+        const auto &state = environment.providers.at(name);
+        EXPECT_FALSE(state.frame_extent);
+        EXPECT_EQ(state.writable, std::string_view(name) != "water.history");
+        ASSERT_TRUE(state.texture);
+        EXPECT_EQ(state.texture->width, 192U);
+        EXPECT_EQ(state.texture->height, 192U);
+        ASSERT_EQ(state.texture->color_attachments.size(), 1U);
+        EXPECT_EQ(state.texture->color_attachments[0].format, TextureFormat::TEXTURE_FORMAT_RGBA16F);
+    }
+
+    const auto plan = CompileRenderFramePlan(prepared.artifact, catalog, environment);
+    ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
+    const auto &passes = plan.compilation.graph->Passes();
+    ASSERT_EQ(passes.size(), 4U);
+    using Role = RenderFrameResourceRole;
+    constexpr std::array roles{Role::WaterHistory, Role::WaterScratch, Role::WaterOutput, Role::SceneColor};
+    constexpr std::array ids{FixedRenderPassId::WaterPredict, FixedRenderPassId::WaterIntegrate,
+                             FixedRenderPassId::WaterSurface, FixedRenderPassId::EditorComposite};
+    auto state = plan.pipeline->resources.at("$imports.history");
+    for (size_t i = 0; i < passes.size(); ++i)
+    {
+        ASSERT_TRUE(passes[i].user_key);
+        const auto &instance = plan.pipeline->instances.at(*passes[i].user_key);
+        EXPECT_EQ(instance.contract->native_key, static_cast<uint64_t>(ids[i]));
+        ASSERT_EQ(passes[i].terminal, ids[i] == FixedRenderPassId::EditorComposite);
+        EXPECT_EQ(instance.bindings.inputs.at(passes[i].terminal ? "color" : "state"), state);
+        ASSERT_EQ(instance.bindings.aliases.size(), passes[i].terminal ? 1U : 2U);
+        for (const auto &alias : instance.bindings.aliases)
+        {
+            const size_t index = i + (alias.access == RenderGraphAccess::Write ? 1 : 0);
+            ASSERT_LT(index, roles.size());
+            EXPECT_EQ(alias.role, roles[index]);
+            EXPECT_TRUE(std::any_of(plan.resources.begin(), plan.resources.end(), [&](const auto &resource) {
+                return resource.handle == alias.handle && resource.role == alias.role;
+            }));
+        }
+        if (!passes[i].terminal)
+            state = instance.bindings.outputs.at(ids[i] == FixedRenderPassId::WaterSurface ? "color" : "next");
+    }
+    EXPECT_EQ(plan.pipeline->exports.size(), 1U);
+    EXPECT_EQ(plan.pipeline->exports.at("scene_color"), state);
+
+    environment.providers.at("water.scratch").writable = false;
+    const auto rejected = CompilePipelineArtifact(prepared.artifact, catalog, environment);
+    ASSERT_FALSE(rejected);
+    ASSERT_FALSE(rejected.diagnostics.empty());
+    EXPECT_EQ(rejected.diagnostics.front().code, "provider_access");
 }
 
 TEST(PipelineCompilerTest, RejectsUnknownTypesAbiPortsParametersAndMissingProviders)

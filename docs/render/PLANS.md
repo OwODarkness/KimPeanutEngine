@@ -174,6 +174,27 @@ applies submitted-only progress, one resolved frame mode, common environment
 ownership and owner-reported texture footprints. The durable flow is described
 in [design](design.md#frame-preparation-and-submitted-progress).
 
+## Water tank
+
+The optional `pipeline/water.renderpipeline` root pairs with
+`level/water_tank.level`. It presents a procedural tank using the scene
+camera. There are no G-buffer exports. Physics supplies a two-step frame
+plan, the prescribed body motion and the shallow water kernel under
+`asset/shader/physics/`. The Physics target has no Render or RHI dependency.
+
+Render uses the prepared programs of this pipeline and its existing fullscreen
+mesh. The graph binds three fixed-size RGBA16F targets owned by WaterTankPass.
+The first step reads accepted history and writes scratch. The second reads
+scratch and writes the candidate state sampled by the surface pass. Only a
+successful submission publishes the candidate and commits the simulation
+clock. Camera or viewport changes leave the simulation grid intact.
+
+Use `predict.parameters.freeze_frame` to reproduce an impact. Zero animates.
+Values 1 through 359 advance from startup at 60 simulation frames per second
+and hold that frame. The `predict` graph metrics expose the phase in
+milliseconds, the history validity, cell count and texture payload in bytes.
+See the [water tank study](../../.spec/specs/water-tank.md).
+
 ## Rectangular PT emitters
 
 Scene-authored rectangular PT emitters reuse the local-light source lifecycle

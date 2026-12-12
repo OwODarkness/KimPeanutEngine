@@ -31,6 +31,7 @@
 #include "render/passes/capture_view_pass.h"
 #include "render/passes/scene_draw_recorder.h"
 #include "render/passes/fullscreen_pass_resources.h"
+#include "render/passes/water_tank_pass.h"
 #include "render/path_trace_history_signature.h"
 #include "render/path_trace_history_progress.h"
 #include "render/path_trace_adaptive_spp.h"
@@ -562,10 +563,8 @@ namespace
         backend.Cleanup();
     }
 
-    std::shared_ptr<const render::PreparedRenderAssetCatalog> BuildPreparedCatalog(
-        const std::vector<asset::AssetID> &extra_textures = {},
-        std::shared_ptr<const data::PipelineArtifact> pipeline = {}, bool instanced = false,
-        bool diagnostic_program_enabled = false)
+    render::PreparedRenderAssetCatalogBuild BuildPreparedAssetRecords(
+        const std::vector<asset::AssetID> &extra_textures, bool instanced, bool diagnostic_program_enabled)
     {
         render::PreparedRenderAssetCatalogBuild build;
         build.graphics_api = GraphicsAPIType::GRAPHICS_API_OPENGL;
@@ -664,6 +663,15 @@ namespace
             build.records.push_back({diagnostic_id, diagnostic_program, {vertex_id, fragment_id}});
             build.built_ins[static_cast<size_t>(render::BuiltInRenderAsset::GeometryTrianglesProgram)] = diagnostic_id;
         }
+        return build;
+    }
+
+    std::shared_ptr<const render::PreparedRenderAssetCatalog> BuildPreparedCatalog(
+        const std::vector<asset::AssetID> &extra_textures = {},
+        std::shared_ptr<const data::PipelineArtifact> pipeline = {}, bool instanced = false,
+        bool diagnostic_program_enabled = false)
+    {
+        auto build = BuildPreparedAssetRecords(extra_textures, instanced, diagnostic_program_enabled);
         test::AddProductionPipeline(build, std::move(pipeline));
         std::string diagnostic;
         auto catalog = render::PreparedRenderAssetCatalog::Create(std::move(build), diagnostic);
@@ -1861,6 +1869,93 @@ TEST(RenderSystemEnvironmentTest, ClearsEnvironmentSourceHandlesDuringShutdown)
     EXPECT_FALSE(replacement == handle);
     EXPECT_TRUE(system.GetEnvironmentSourceSink()->EnqueueDestroy(replacement));
     asset::AssetManager::GetInstance().UnRegisterAsset(texture_id);
+}
+
+TEST(WaterTankPassTest, PublishesOnlyCompletedSubmittedSteps)
+{
+    using namespace kpengine::render;
+    auto build = BuildPreparedAssetRecords({}, false, false);
+    // The fake backend uses one prepared vertex/fragment pair for every fullscreen program.
+    const auto program = build.built_ins[static_cast<size_t>(BuiltInRenderAsset::ToneMapProgram)];
+    asset::AssetRegisterInfo loaded{};
+    std::string error;
+    ASSERT_TRUE(asset::LoadPipelineAsset(GetAssetDirectory() + "pipeline/water.renderpipeline", loaded, &error)) << error;
+    const auto source = std::dynamic_pointer_cast<asset::PipelineResource>(loaded.resource);
+    ASSERT_TRUE(source);
+    const auto prepared = resource::PreparePipelineBundle(source->bundle,
+        {{"water_step", program.Pack(), {}}, {"water_surface", program.Pack(), {}}});
+    ASSERT_TRUE(prepared);
+    build.selected_pipeline = {90, 1, asset::AssetType::KPAT_RenderPipeline};
+    build.pipelines.push_back({build.selected_pipeline, prepared.artifact, {program, program}});
+    const auto assets = PreparedRenderAssetCatalog::Create(std::move(build), error);
+    ASSERT_TRUE(assets) << error;
+
+    const auto probe = std::make_shared<BackendProbe>();
+    FakeBackend backend(probe);
+    WaterTankPass pass;
+    ASSERT_TRUE(pass.PrepareResources(backend, *assets, *prepared.artifact));
+    ASSERT_NE(pass.History(), pass.Output());
+    ASSERT_NE(pass.Scratch(), pass.Output());
+    ASSERT_NE(pass.History(), pass.Scratch());
+    FullscreenPassResources fullscreen;
+    ASSERT_TRUE(fullscreen.Initialize(backend));
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    const auto *color = targets.GetTarget(RenderTargetName::SceneColor);
+    ASSERT_NE(color, nullptr);
+    auto &recorder = *backend.GetCommandRecorder();
+    FrameContext frame;
+    frame.Initialize(backend, 4096);
+    constexpr float dt = 1.0f / 120.0f;
+    const auto check_step = [&](const RenderTarget &input, float time, bool reset)
+    {
+        ASSERT_FALSE(probe->resource_binding_snapshots.empty());
+        const auto &bindings = probe->resource_binding_snapshots.back().bindings;
+        ASSERT_EQ(bindings.size(), 2u);
+        EXPECT_EQ(std::get<graphics::SampledTextureBinding>(bindings.front()).texture,
+                  input.GetColorAttachmentTexture(0));
+        const auto &uniform = std::get<graphics::UniformBufferBinding>(bindings.back());
+        ASSERT_EQ(uniform.range, 3 * sizeof(Vector4f));
+        const auto *bytes = static_cast<const std::byte *>(
+            backend.MapUniformBuffer(uniform.buffer, frame.GetUniformCapacity()));
+        Vector4f sim;
+        std::memcpy(&sim, bytes + uniform.offset, sizeof(sim));
+        EXPECT_FLOAT_EQ(sim.x_, time);
+        EXPECT_FLOAT_EQ(sim.y_, dt);
+        EXPECT_FLOAT_EQ(sim.z_, reset ? 1.0f : 0.0f);
+        EXPECT_FLOAT_EQ(sim.w_, 192.0f);
+    };
+
+    frame.Begin(0, {.delta_seconds = 0.1f}, {320, 200});
+    ASSERT_TRUE(pass.RecordStep(frame, *pass.History(), fullscreen, recorder, false));
+    pass.CommitSubmittedFrame(true);
+    EXPECT_FALSE(pass.HistoryValid());
+    frame.End();
+
+    uint64_t frame_id = 0;
+    unsigned accepted_steps = 0;
+    for (bool submitted : {false, true, false, true})
+    {
+        frame.Begin(0, {.frame_number = ++frame_id, .delta_seconds = 0.1f}, {320, 200});
+        auto *history = pass.History();
+        auto *output = pass.Output();
+        ASSERT_TRUE(pass.RecordStep(frame, *history, fullscreen, recorder, false));
+        check_step(*history, (accepted_steps + 1) * dt, accepted_steps == 0);
+        ASSERT_TRUE(pass.RecordStep(frame, *pass.Scratch(), fullscreen, recorder, true));
+        check_step(*pass.Scratch(), (accepted_steps + 2) * dt, false);
+        ASSERT_TRUE(pass.RecordSurface(frame, *output, fullscreen, recorder, *color, RenderCamera{}));
+        EXPECT_EQ(pass.History(), history);
+        pass.CommitSubmittedFrame(submitted);
+        if (submitted) accepted_steps += 2;
+        EXPECT_EQ(pass.HistoryValid(), accepted_steps != 0);
+        EXPECT_EQ(pass.History(), submitted ? output : history);
+        EXPECT_EQ(pass.Output(), submitted ? history : output);
+        frame.End();
+    }
+    frame.Cleanup();
+    pass.Cleanup(backend);
+    fullscreen.Cleanup(backend);
+    targets.Cleanup();
 }
 
 TEST(TemporalAaPassTest, SubmitsHistoryOnlyAfterAcceptanceAndPassesCurrentReconstructionJitter)

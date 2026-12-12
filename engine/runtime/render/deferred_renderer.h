@@ -27,6 +27,7 @@
 #include "render/passes/screen_space_ao_pass.h"
 #include "render/passes/tone_map_pass.h"
 #include "render/passes/temporal_aa_pass.h"
+#include "render/passes/water_tank_pass.h"
 #include "render/passes/height_fog_pass.h"
 #include "render/passes/gi_compose_pass.h"
 #include "render/passes/hierarchical_depth_pass.h"
@@ -132,6 +133,7 @@ namespace kpengine::render
             FrameContext &frame_context, const RenderSceneFrameInput &input);
 
     private:
+        bool PipelineFeatureRequested(const char *name, bool requested) const;
         // Applies the state requirements the plan records for one pass, before
         // the pass records anything. The plan owns what state a resource must be
         // in; the backend owns what it is currently in and elides what is
@@ -168,6 +170,7 @@ namespace kpengine::render
         bool RecordScreenSpaceGiFilter(bool resolve);
         bool RecordHierarchicalDepthPass(bool initialize);
         bool RecordTemporalAaResolvePass();
+        bool RecordWaterPass(FixedRenderPassId stage);
         bool RecordDeferredLightingPass(bool gi_inputs = false);
         bool RecordToneMapPass();
         bool RecordRayTracingPathTracePass();
@@ -225,6 +228,7 @@ namespace kpengine::render
         ShadowPass shadow_pass_;
         ToneMapPass tone_map_pass_;
         TemporalAaPass temporal_aa_pass_;
+        WaterTankPass water_tank_pass_;
         HeightFogPass height_fog_pass_;
         GiComposePass gi_compose_pass_;
         HierarchicalDepthPass hierarchical_depth_pass_;

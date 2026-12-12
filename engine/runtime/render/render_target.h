@@ -56,6 +56,7 @@ namespace kpengine::render
         friend class PathTracingPass;
         friend class TemporalAaPass;
         friend class TemporalIrradiancePass;
+        friend class WaterTankPass;
         friend class ScreenProbeGatherPass;
         friend class WorldIrradiancePass;
         friend class AreaShadowPass;

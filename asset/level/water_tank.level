@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "objects": [
+    {
+      "id": "water_tank_camera",
+      "name": "Water tank camera",
+      "kind": "camera",
+      "transform": {
+        "position": [0.18, 1.38, 5.55],
+        "rotation_degrees": [-13.3, -91.86, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "projection": "perspective",
+      "near_plane": 0.03,
+      "far_plane": 80.0,
+      "field_of_view_degrees": 26.7,
+      "enabled": true,
+      "priority": 0
+    }
+  ]
+}

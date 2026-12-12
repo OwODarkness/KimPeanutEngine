@@ -234,6 +234,8 @@ TEST(PreparedRenderAssetCatalogTest, PinsPipelineArtifactsAndRejectsUnpreparedDe
     const auto catalog = render::PreparedRenderAssetCatalog::Create(build, error);
     ASSERT_TRUE(catalog) << error;
     EXPECT_EQ(catalog->GetPipeline(pipeline_id), prepared.artifact);
+    EXPECT_EQ(catalog->GetPipelineProgram(*prepared.artifact, "program"), catalog->Get<asset::ShaderProgramResource>(program_id));
+    EXPECT_EQ(catalog->GetPipelineProgram(*prepared.artifact, "missing"), nullptr);
     build.pipelines.push_back(build.pipelines.front());
     EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(build, error));
     build.pipelines.pop_back();

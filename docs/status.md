@@ -1,5 +1,7 @@
 # Project Status
 
+- **Water tank (2026-12-12)** — Physics now drives a 192 × 192 GPU water simulation in an opt-in render graph. The same impact can be held for comparison on Vulkan and OpenGL. [Run instructions and evidence](../.spec/journal/2026-12-12-water-tank.md)
+
 - **Camera approach and TAA history (2026-12-12)** — Shadow refreshes now preserve object IDs and submitted transforms in the shared uniform slot. Local AA refreshes coverage as surfaces approach. In the stepped 58° conveyor replay, moving band error fell 78% across five poses. Two of the four nearest decks still fell below the contrast target. [Evidence and corrected zoom measurements](../.spec/journal/2026-12-12-fast-conveyor-taa.md#approach-correction)
 
 - **Distance-aware moving TAA (2026-12-12)** — Local filtering cut far-camera band fluctuation by 66%. Near slat contrast rose from 79% to 83% of the settled reference, with 3.8% more fluctuation across the overview. [Quality and GPU cost](../.spec/journal/2026-12-12-fast-conveyor-taa.md#distance-aware-moving-taa)

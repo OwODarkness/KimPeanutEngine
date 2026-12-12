@@ -78,6 +78,9 @@ namespace kpengine::render
         ClusterControls,
         ClusterMetadata,
         ClusterDiagnostic,
+        WaterHistory,
+        WaterScratch,
+        WaterOutput,
         Count,
     };
 
@@ -146,6 +149,9 @@ namespace kpengine::render
         WorldQuery,
         AreaShadowTrace,
         AreaShadowResolve,
+        WaterPredict,
+        WaterIntegrate,
+        WaterSurface,
 
         Count,
     };

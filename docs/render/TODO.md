@@ -3,6 +3,12 @@
 **Status: active.** This is the Render-level roadmap. Submodule implementation
 details and stage checklists belong in the linked submodule documents.
 
+## Water tank
+
+- [x] Bind the Physics surface solver to an opt-in pipeline, publish only
+  accepted steps and compare held impact frames on Vulkan and OpenGL.
+  [Design](PLANS.md#water-tank) and [checks](../../.spec/journal/2026-12-12-water-tank.md).
+
 ## Lightweight cluster geometry
 
 - [x] **Overview and stage planning (2026-12-06):** source-backed ownership,

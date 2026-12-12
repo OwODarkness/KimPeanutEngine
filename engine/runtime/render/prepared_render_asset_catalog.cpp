@@ -423,6 +423,18 @@ namespace kpengine::render
         return found != pipelines_.end() && found->second.id == id ? found->second.artifact : nullptr;
     }
 
+    std::shared_ptr<const asset::ShaderProgramResource>
+    PreparedRenderAssetCatalog::GetPipelineProgram(
+        const data::PipelineArtifact &pipeline, std::string_view name) const
+    {
+        for (const auto &dependency : pipeline.dependencies)
+        {
+            if (dependency.name == name)
+                return Get<asset::ShaderProgramResource>(asset::AssetID::Unpack(dependency.asset_identity));
+        }
+        return nullptr;
+    }
+
     asset::AssetID PreparedRenderAssetCatalog::GetBuiltIn(BuiltInRenderAsset role) const noexcept
     {
         const size_t index = static_cast<size_t>(role);

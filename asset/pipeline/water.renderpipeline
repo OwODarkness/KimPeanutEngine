@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "kind": "root",
+  "id": "water",
+  "features": {
+    "path_trace": false,
+    "ray_query_shadow": false
+  },
+  "dependencies": {
+    "water_step": {"type": "shader_program", "path": "../shader/physics/water_step.shader"},
+    "water_surface": {"type": "shader_program", "path": "../shader/water_surface.shader"}
+  },
+  "imports": {
+    "history": {"kind": "texture", "provider": "water.history"},
+    "scratch": {"kind": "texture", "provider": "water.scratch"},
+    "output": {"kind": "texture", "provider": "water.output"},
+    "color": {"kind": "texture", "provider": "frame.scene_color"}
+  },
+  "passes": [
+    {
+      "id": "predict",
+      "type": "render.water_predict",
+      "type_version": 1,
+      "parameters": {"freeze_frame": 0},
+      "inputs": {"state": "$imports.history"},
+      "outputs": {"next": {"resource": "$imports.scratch", "load": "native"}}
+    },
+    {
+      "id": "integrate",
+      "type": "render.water_integrate",
+      "type_version": 1,
+      "inputs": {"state": "predict.next"},
+      "outputs": {"next": {"resource": "$imports.output", "load": "native"}}
+    },
+    {
+      "id": "surface",
+      "type": "render.water_surface",
+      "type_version": 1,
+      "inputs": {"state": "integrate.next"},
+      "outputs": {"color": {"resource": "$imports.color", "load": "native"}}
+    },
+    {
+      "id": "editor_composite",
+      "type": "render.editor_composite",
+      "type_version": 1,
+      "inputs": {"color": "surface.color"},
+      "outputs": {}
+    }
+  ],
+  "exports": {"scene_color": "surface.color"}
+}

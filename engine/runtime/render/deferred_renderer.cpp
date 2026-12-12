@@ -134,6 +134,7 @@ namespace kpengine::render
             screen_space_ao_pass_.Cleanup(*backend_);
             tone_map_pass_.Cleanup(*backend_);
             temporal_aa_pass_.Cleanup(*backend_);
+            water_tank_pass_.Cleanup(*backend_);
             height_fog_pass_.Cleanup(*backend_);
             gi_compose_pass_.Cleanup(*backend_);
             hierarchical_depth_pass_.Cleanup(*backend_);
@@ -178,6 +179,13 @@ namespace kpengine::render
         }
     }
 
+    bool DeferredRenderer::PipelineFeatureRequested(const char *name, bool requested) const
+    {
+        const auto &features = pipeline_artifact_->document->feature_overrides;
+        const auto feature = features.find(name);
+        return feature == features.end() ? requested : feature->second;
+    }
+
     bool DeferredRenderer::PrepareFrame(const RenderSceneFrameInput &input)
     {
         if (backend_ == nullptr || prepared_assets_ == nullptr ||
@@ -197,13 +205,9 @@ namespace kpengine::render
         scene_draw_recorder_.BeginFrame(input.render_world.Snapshot(), input.render_world.GetRevision());
         profile_.cpu_render_world_snapshot_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - snapshot_started).count();
-        const auto requested_feature = [this](const char *name, bool requested) {
-            const auto feature = pipeline_artifact_->document->feature_overrides.find(name);
-            return feature == pipeline_artifact_->document->feature_overrides.end() ? requested : feature->second;
-        };
-        const bool requested_path_tracing = !geometry_view && requested_feature("path_trace", requested_path_trace_settings_.path_tracing_enabled);
+        const bool requested_path_tracing = !geometry_view && PipelineFeatureRequested("path_trace", requested_path_trace_settings_.path_tracing_enabled);
         const bool prepare_path_tracing = requested_path_tracing && path_tracing_pass_.Available();
-        const bool prepare_query_shadows = !geometry_view && requested_feature("ray_query_shadow", requested_path_trace_settings_.hybrid_ray_query_shadows_enabled) &&
+        const bool prepare_query_shadows = !geometry_view && PipelineFeatureRequested("ray_query_shadow", requested_path_trace_settings_.hybrid_ray_query_shadows_enabled) &&
             backend_->GetCapabilities().SupportsRayQueryShadows() && deferred_lighting_pass_.HasRayQueryPipeline();
         const bool prepare_world=!geometry_view && world_irradiance_pass_.Available() && WorldIrradiancePass::Requested(*pipeline_artifact_->document);
         const auto rt_started = std::chrono::steady_clock::now();
@@ -225,13 +229,15 @@ namespace kpengine::render
         const auto ao_view = [](const auto &view) { return view == CaptureView::ScreenSpaceAoRaw || view == CaptureView::ScreenSpaceAoFiltered; };
         area_shadow_pass_.SetLight(AreaShadowPass::Requested(*pipeline_artifact_->document)
             ? AreaShadowPass::SelectLight(input.lights) : std::nullopt);
+        // A self-contained color pipeline may not produce scene diagnostic buffers.
+        const auto &exports = pipeline_artifact_->document->exports;
         prepared_conditions_ = {
-            converts(input.pending_capture),
+            converts(input.pending_capture) && exports.contains("capture"),
             prepare_query_shadows && ray_tracing_enabled_ &&
                 backend_->GetCapabilities().SupportsRayQueryShadows() && scene.top_level.IsValid() &&
                 !scene.instances.empty() && deferred_lighting_pass_.HasRayQueryPipeline(),
             scene.blas_build_required, scene.tlas_build_required, frame_mode_.path_tracing,
-            converts(input.debug_view), frame_mode_.screen_space_ao,
+            converts(input.debug_view) && exports.contains("debug"), frame_mode_.screen_space_ao,
             ao_view(input.pending_capture) || ao_view(input.debug_view), frame_mode_.temporal_aa, frame_mode_.height_fog,
             prepare_world && scene.top_level.IsValid() && !scene.geometries.empty()};
         prepared_conditions_.area_shadow_ready = prepared_conditions_.ray_query_shadow &&
@@ -272,6 +278,9 @@ namespace kpengine::render
                 temporal_aa_pass_.EnsureHistoryTargets(
                     *backend_, target->GetWidth(), target->GetHeight());
         }
+        if (ready && live(FixedRenderPassId::WaterSurface))
+            ready = fullscreen_pass_resources_.Initialize(*backend_) &&
+                water_tank_pass_.PrepareResources(*backend_, *prepared_assets_, *pipeline_artifact_);
         if (ready && frame_mode_.height_fog)
             ready = fullscreen_pass_resources_.Initialize(*backend_) &&
                 height_fog_pass_.PrepareResources(*backend_, *prepared_assets_);
@@ -416,19 +425,18 @@ namespace kpengine::render
         effective_path_trace_settings_ = requested_path_trace_settings_;
         path_trace_settings_fallback_reason_.clear();
         effective_path_trace_settings_.path_tracing_enabled = frame_mode_.path_tracing;
-        if (requested_path_trace_settings_.path_tracing_enabled &&
-            !path_tracing_pass_.Available())
+        const bool wants_path_tracing = PipelineFeatureRequested("path_trace", requested_path_trace_settings_.path_tracing_enabled);
+        if (wants_path_tracing && !path_tracing_pass_.Available())
         {
             path_trace_settings_fallback_reason_ =
                 "Path tracing was requested but its pipeline/resources are unavailable.";
         }
-        else if (requested_path_trace_settings_.path_tracing_enabled && !frame_mode_.path_tracing)
+        else if (wants_path_tracing && !frame_mode_.path_tracing)
         {
             path_trace_settings_fallback_reason_ =
                 "Path tracing awaits a valid scene within capacity; raster fallback is active.";
         }
-        path_tracing_enabled_ = requested_path_trace_settings_.path_tracing_enabled &&
-            path_tracing_pass_.Available();
+        path_tracing_enabled_ = wants_path_tracing && path_tracing_pass_.Available();
         profile_.path_tracing_enabled = frame_mode_.path_tracing;
         profile_.path_trace_samples_per_dispatch =
             effective_path_trace_settings_.samples_per_dispatch;
@@ -544,12 +552,10 @@ namespace kpengine::render
         // Readback and the Editor Viewer can request different conversions in
         // one frame, so each owns its view and output target independently.
         active_pending_capture_ =
-            input.pending_capture.has_value() &&
-                    RequiresCaptureViewConversionPass(*input.pending_capture)
+            prepared_conditions_.diagnostic_capture
                 ? input.pending_capture
                 : std::nullopt;
-        active_debug_view_ = input.debug_view.has_value() &&
-                                     RequiresCaptureViewConversionPass(*input.debug_view)
+        active_debug_view_ = prepared_conditions_.debug_view
                                  ? input.debug_view
                                  : std::nullopt;
         const bool is_deferred_capture = active_pending_capture_.has_value();
@@ -594,7 +600,7 @@ namespace kpengine::render
             [](const MeshProxy &proxy) { return proxy.flags.visible && proxy.mesh.IsValid(); });
         const bool ray_query_capable =
             ray_tracing_enabled_ && backend_->GetCapabilities().SupportsRayQueryShadows();
-        if (effective_path_trace_settings_.visibility_method ==
+        if (wants_path_tracing && effective_path_trace_settings_.visibility_method ==
                 PathTraceVisibilityMethod::RayQuery && !ray_query_capable)
         {
             effective_path_trace_settings_.visibility_method =
@@ -606,13 +612,14 @@ namespace kpengine::render
             path_trace_settings_fallback_reason_ +=
                 "Path-trace ray-query visibility is unavailable; ray-pipeline visibility is active.";
         }
+        const bool wants_query_shadows = PipelineFeatureRequested("ray_query_shadow",
+            requested_path_trace_settings_.hybrid_ray_query_shadows_enabled);
         effective_path_trace_settings_.hybrid_ray_query_shadows_enabled =
-            requested_path_trace_settings_.hybrid_ray_query_shadows_enabled &&
+            wants_query_shadows &&
             profile_.geometry_diagnostic_view==static_cast<uint32_t>(GeometryDiagnosticView::Lit) && cluster_settings.mode!=ClusterReferenceSettings::Mode::Gpu &&
             ray_query_capable && has_path_trace_tlas && has_path_trace_scene &&
             deferred_lighting_pass_.HasRayQueryPipeline();
-        if (requested_path_trace_settings_.hybrid_ray_query_shadows_enabled &&
-            !effective_path_trace_settings_.hybrid_ray_query_shadows_enabled)
+        if (wants_query_shadows && !effective_path_trace_settings_.hybrid_ray_query_shadows_enabled)
         {
             if (!path_trace_settings_fallback_reason_.empty())
             {
@@ -1039,6 +1046,7 @@ namespace kpengine::render
         ray_tracing_scene_.CommitSubmittedFrame(accepted);
         world_irradiance_pass_.Commit(accepted);
         area_shadow_pass_.Commit(accepted);
+        water_tank_pass_.CommitSubmittedFrame(accepted);
         shadow_pass_.CommitSubmittedFrame(accepted);
         path_tracing_pass_.CommitSubmittedFrame(accepted);
         profile_.path_trace_samples = path_tracing_pass_.SampleCount();
@@ -1189,6 +1197,15 @@ namespace kpengine::render
                     break;
                 case RenderFrameResourceRole::GiHistoryWrite:
                     target = temporal_irradiance_pass_.HistoryTarget(temporal_irradiance_pass_.State().WriteIndex());
+                    break;
+                case RenderFrameResourceRole::WaterHistory:
+                    target = water_tank_pass_.History();
+                    break;
+                case RenderFrameResourceRole::WaterScratch:
+                    target = water_tank_pass_.Scratch();
+                    break;
+                case RenderFrameResourceRole::WaterOutput:
+                    target = water_tank_pass_.Output();
                     break;
                 case RenderFrameResourceRole::TemporalAaHistoryRead:
                     target = temporal_aa_pass_.HistoryTarget(temporal_aa_pass_.ReadIndex());
@@ -1398,6 +1415,9 @@ namespace kpengine::render
             {FixedRenderPassId::ScreenSpaceGiCompose, [this](const auto &) { return RecordGiPass(false, true); }},
             {FixedRenderPassId::GiCompose, [this](const auto &) { return RecordGiPass(false); }},
             {FixedRenderPassId::HeightFog, [this](const auto &) { return RecordHeightFogPass(); }},
+            {FixedRenderPassId::WaterPredict, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterPredict); }},
+            {FixedRenderPassId::WaterIntegrate, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterIntegrate); }},
+            {FixedRenderPassId::WaterSurface, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterSurface); }},
             {FixedRenderPassId::TemporalAaResolve, [this](const auto &) { return RecordTemporalAaResolvePass(); }},
             {FixedRenderPassId::ToneMap, [this](const auto &) { return RecordToneMapPass(); }},
             {FixedRenderPassId::RayTracingToneMap, [this](const auto &) { return RecordToneMapPass(); }},
@@ -1905,6 +1925,41 @@ namespace kpengine::render
         }
         const bool recorded = gi_compose_pass_.Record(*active_frame_context_, *lighting, *irradiance, *gbuffer,
             fullscreen_pass_resources_, active_pass_context_->GetRecorder(), constant, write_constant, estimator_enabled);
+        if (recorded) AddProfileDraws(1, 1);
+        return recorded;
+    }
+
+    bool DeferredRenderer::RecordWaterPass(FixedRenderPassId stage)
+    {
+        if (!active_frame_context_ || !active_pass_context_ || !active_instance_) return false;
+        const auto *state = active_pass_context_->ResolveTexture(
+            std::get<GraphTextureHandle>(active_instance_->inputs.at("state")));
+        if (!state) return false;
+        auto &recorder = active_pass_context_->GetRecorder();
+        bool recorded = false;
+        if (stage == FixedRenderPassId::WaterSurface)
+        {
+            const auto *color = active_pass_context_->ResolveTexture(
+                std::get<GraphTextureHandle>(active_instance_->outputs.at("color")), RenderGraphAccess::Write);
+            recorded = color && water_tank_pass_.RecordSurface(*active_frame_context_, *state,
+                fullscreen_pass_resources_, recorder, *color, scene_camera_);
+        }
+        else
+        {
+            const bool predict = stage == FixedRenderPassId::WaterPredict;
+            const auto freeze = predict ? static_cast<uint32_t>(
+                std::get<int64_t>(active_instance_->parameters.at("freeze_frame"))) : 0U;
+            recorded = water_tank_pass_.RecordStep(*active_frame_context_, *state,
+                fullscreen_pass_resources_, recorder, !predict, freeze);
+            if (recorded && predict)
+            {
+                const double cells = static_cast<double>(state->GetWidth()) * state->GetHeight();
+                active_pass_context_->RecordMetric("water_grid_cells", cells);
+                active_pass_context_->RecordMetric("water_history_valid", water_tank_pass_.HistoryValid() ? 1 : 0);
+                active_pass_context_->RecordMetric("water_payload", cells * 3 * 8);
+                active_pass_context_->RecordMetric("water_phase_ms", water_tank_pass_.PendingTimeSeconds() * 1000.0);
+            }
+        }
         if (recorded) AddProfileDraws(1, 1);
         return recorded;
     }

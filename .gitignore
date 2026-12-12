@@ -49,6 +49,7 @@ deprecated/
 /asset/*
 !/asset/pipeline/
 /asset/pipeline/**
+!/asset/pipeline/water.renderpipeline
 !/asset/pipeline/features/lighting/gi_source.renderpipeline
 !/asset/pipeline/gi3.renderpipeline
 !/asset/pipeline/raster/gi3.renderpipeline
@@ -66,6 +67,12 @@ deprecated/
 
 !/asset/shader/
 /asset/shader/*
+!/asset/shader/physics/
+/asset/shader/physics/*
+!/asset/shader/physics/water_step.shader
+!/asset/shader/physics/water_step.frag
+!/asset/shader/water_surface.shader
+!/asset/shader/water_surface.frag
 !/asset/shader/shader_lab_ao.shader
 !/asset/shader/directional_shadow_depth.shader
 !/asset/shader/tone_map.shader

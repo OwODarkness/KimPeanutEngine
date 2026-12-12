@@ -28,6 +28,7 @@ gi/temporal_irradiance.cpp
 gi/screen_probe_gather.cpp
 passes/screen_probe_gather_pass.cpp
 passes/temporal_aa_pass.cpp
+passes/water_tank_pass.cpp
 passes/height_fog_pass.cpp
 passes/capture_view_pass.cpp
 passes/path_tracing_pass.cpp
@@ -85,7 +86,7 @@ target_include_directories(Render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 # Graphics PRIVATE: RenderSystem owns the API-neutral RenderBackend facade;
 # scenes record through the common command-recorder contract.
-target_link_libraries(Render PUBLIC Core Asset PRIVATE Graphics ClusterGeometryProduct KP::NlohmannJson )
+target_link_libraries(Render PUBLIC Core Asset PRIVATE Physics Graphics ClusterGeometryProduct KP::NlohmannJson )
 
 add_subdirectory(editor)
 add_subdirectory(settings)

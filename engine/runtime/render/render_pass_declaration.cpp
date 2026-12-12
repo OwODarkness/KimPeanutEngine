@@ -9,6 +9,7 @@
 #include "passes/screen_probe_gather_pass.h"
 #include "passes/world_irradiance_pass.h"
 #include "passes/area_shadow_pass.h"
+#include "passes/water_tank_pass.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -62,6 +63,8 @@ namespace kpengine::render
             {"ssgi.filtered_history", Role::GiFilteredHistoryRead}, {"ssgi.filtered_output", Role::GiFilteredHistoryWrite},
             {"ssgi.history", Role::GiHistoryRead}, {"ssgi.output", Role::GiHistoryWrite},
             {"taa.history", Role::TemporalAaHistoryRead}, {"taa.output", Role::TemporalAaOutput},
+            {"water.history", Role::WaterHistory}, {"water.scratch", Role::WaterScratch},
+            {"water.output", Role::WaterOutput},
             {"scene.geometry", Role::SceneGeometry}, {"scene.instances", Role::SceneInstances},
             {"scene.scratch", Role::SceneScratch}, {"scene.blas", Role::SceneBlas}, {"scene.tlas", Role::SceneTlas},
         };
@@ -481,6 +484,34 @@ namespace kpengine::render
         c.outputs["history"] = Texture(Role::AreaShadowHistoryWrite, Usage::ColorAttachment, Scope::Colors(0b111));
         c.outputs["history"].layout = AreaShadowPass::Describe(true, 2, 2);
         add(FixedRenderPassId::AreaShadowResolve, std::move(c));
+
+        const auto water_state = [](Role role, const char *provider, Usage usage = Usage::Sampled) {
+            auto port = Texture(role, usage);
+            port.layout = WaterTankPass::DescribeState();
+            port.required_provider = provider;
+            return port;
+        };
+        c = {}; c.type = "render.water_predict"; c.owner = "Render/WaterTankPass";
+        c.parameters["freeze_frame"] = {PipelineParameterContract::Kind::Integer,
+            data::PipelineParameter{int64_t{0}}, 0.0, 359.0};
+        c.inputs["state"] = water_state(Role::WaterHistory, "water.history");
+        c.outputs["next"] = water_state(Role::WaterScratch, "water.scratch", Usage::ColorAttachment);
+        for (const auto *metric : {"water_grid_cells", "water_history_valid"})
+            c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Latest, "WaterTankPass"});
+        c.metrics.push_back({"water_payload", GraphMetricUnit::Bytes, GraphMetricAggregation::Latest, "WaterTankPass"});
+        c.metrics.push_back({"water_phase_ms", GraphMetricUnit::Milliseconds, GraphMetricAggregation::Latest, "WaterTankPass"});
+        add(FixedRenderPassId::WaterPredict, std::move(c));
+
+        c = {}; c.type = "render.water_integrate"; c.owner = "Render/WaterTankPass";
+        c.inputs["state"] = water_state(Role::WaterScratch, "water.scratch");
+        c.outputs["next"] = water_state(Role::WaterOutput, "water.output", Usage::ColorAttachment);
+        add(FixedRenderPassId::WaterIntegrate, std::move(c));
+
+        c = {}; c.type = "render.water_surface"; c.owner = "Render/WaterTankPass";
+        c.inputs["state"] = water_state(Role::WaterOutput, "water.output");
+        c.outputs["color"] = Texture(Role::SceneColor, Usage::ColorAttachment);
+        c.outputs["color"].required_provider = "frame.scene_color";
+        add(FixedRenderPassId::WaterSurface, std::move(c));
         return catalog;
     }
 
@@ -507,6 +538,11 @@ namespace kpengine::render
             provider.writable = role != Role::TemporalAaHistoryRead && role != Role::PathTraceHistory && role != Role::SceneGeometry && role != Role::SceneInstances;
             if(role>=Role::ClusterQueueA && role<=Role::ClusterMetadata){provider.kind=Kind::Buffer;provider.writable=role!=Role::ClusterInstances && role!=Role::ClusterSections && role!=Role::ClusterMetadata && role!=Role::ClusterControls;}
             else if(role==Role::ClusterDiagnostic){graphics::RenderTargetDesc desc{1,1};desc.color_attachments={{TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM}};provider.texture=desc;}
+            else if (role == Role::WaterHistory || role == Role::WaterScratch || role == Role::WaterOutput)
+            {
+                provider.texture = WaterTankPass::DescribeState();
+                provider.writable = role != Role::WaterHistory;
+            }
             else if (role >= Role::AreaShadowRaw && role <= Role::AreaShadowHistoryWrite)
             {
                 provider.frame_extent = true; provider.frame_extent_shift = 1;

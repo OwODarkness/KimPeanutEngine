@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -173,6 +174,8 @@ namespace kpengine::render
                                          asset::AssetType expected_type) const noexcept;
         const PreparedEnvironmentIbl *FindEnvironmentIbl(asset::AssetID source_texture) const;
         std::shared_ptr<const data::PipelineArtifact> GetPipeline(asset::AssetID id) const;
+        std::shared_ptr<const asset::ShaderProgramResource> GetPipelineProgram(
+            const data::PipelineArtifact &pipeline, std::string_view name) const;
         asset::AssetID GetSelectedPipeline() const noexcept { return selected_pipeline_; }
         const std::string &GetPipelineSelectionSource() const noexcept { return pipeline_selection_source_; }
         std::size_t GetPreparedShaderCount() const noexcept { return prepared_shader_count_; }
