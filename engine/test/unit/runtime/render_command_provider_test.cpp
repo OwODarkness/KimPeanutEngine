@@ -208,3 +208,26 @@ TEST(RenderCommandProviderTest, ShaderLabRejectsAmbiguityAndQueuesOneExperiment)
     call("release", R"({"experiment":1,"fixture":1})", "ambiguous_release");
     call("release", R"({"experiment":1})", "cancelling");
 }
+
+TEST(RenderCommandProviderTest, ShaderLabObserversKeepImmutableProgressAcrossCancellation)
+{
+    render::ShaderLab lab;
+    EXPECT_FALSE(lab.GetProgress().busy);
+    lab.Execute("run", R"({"case_id":"gi.compose.confidence","initiator":"agent"})", nullptr);
+    const auto queued = lab.GetProgress();
+    ASSERT_TRUE(queued.busy);
+    EXPECT_EQ(queued.step, 1u);
+    EXPECT_EQ(queued.steps, 3u);
+    ASSERT_TRUE(queued.history);
+    ASSERT_EQ(queued.history->size(), 1u);
+    EXPECT_EQ(queued.history->back().initiator, "agent");
+    EXPECT_EQ(queued.history->back().case_id, "gi.compose.confidence");
+    lab.Execute("report", "{}", nullptr);
+    EXPECT_EQ(lab.GetProgress().revision, queued.revision);
+    EXPECT_EQ(lab.GetProgress().history, queued.history);
+    lab.Execute("release", R"({"experiment":1})", nullptr);
+    const auto cancelled = lab.GetProgress();
+    EXPECT_GT(cancelled.revision, queued.revision);
+    EXPECT_EQ(cancelled.phase, "cancelling");
+    EXPECT_EQ(queued.history->back().state, "queued");
+}

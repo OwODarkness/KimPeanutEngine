@@ -112,7 +112,9 @@
 
 - **Shader Sandbox (2026-12-12, pilot)** — [Shader Lab commands](render/.plan/SL1.md#command-loop)
   expose individual lighting and GI tests, frozen SSAO comparisons and linear
-  GI measurements. [Validation](../.spec/journal/2026-12-12-render-shader-lab.md)
+  GI measurements. The [tool console](command/usage.md) follows experiments
+  and shows live or held render graph observations alongside the CLI.
+  [Validation](../.spec/journal/2026-12-12-render-shader-lab.md)
   and [remaining acceptance](render/TODO.md#shader-sandbox) are tracked separately.
 
 - **Footer GPU telemetry/layout (2026-11-29; scoped correctness verified)** —

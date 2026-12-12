@@ -25,6 +25,7 @@ namespace kpengine::render
         using Clock = std::chrono::steady_clock;
         using Plane = graphics::ReadbackPlane;
         constexpr uint32_t warmup = 16;
+        constexpr size_t report_limit = 16;
 
         struct Delivery
         {
@@ -168,6 +169,8 @@ namespace kpengine::render
         std::atomic_bool busy{}, cancel{};
         std::optional<Run> queued;
         std::deque<Json> reports;
+        ShaderLabProgress progress;
+        std::atomic<uint32_t> submitted_draws{};
         uint64_t next_id{}, published_fixture{};
         std::string published_selection;
         Phase phase = Phase::Idle;
@@ -185,6 +188,92 @@ namespace kpengine::render
         bool pending_submit{};
         std::optional<std::pair<size_t,size_t>> pending_timing;
 
+        // History changes under the command mutex. Readers can retain older versions.
+        void SaveSummary(ShaderLabExperimentSummary entry)
+        {
+            auto history = std::make_shared<std::vector<ShaderLabExperimentSummary>>();
+            history->reserve(report_limit);
+            if (progress.history)
+            {
+                const auto &previous = *progress.history;
+                const bool replace = previous.back().experiment == entry.experiment;
+                auto first = previous.begin(), last = previous.end();
+                if (replace) --last;
+                else if (previous.size() == report_limit) ++first;
+                history->insert(history->end(), first, last);
+            }
+            history->push_back(std::move(entry));
+            progress.history = std::move(history);
+        }
+
+        void PublishProgress(const Run &active, const Json &report)
+        {
+            // Fold the previous arm's counter into the revision before resetting it.
+            ShaderLabProgress next;
+            next.revision = progress.revision + submitted_draws.exchange(0, std::memory_order_relaxed) + 1;
+            next.history = progress.history;
+            next.fixture = published_fixture;
+            next.busy = !report.at("terminal").get<bool>();
+            const bool comparison = active.operation == "run" && !active.IsUnit();
+            const auto state = next.busy && cancel ? "cancelling" : report.at("state").get<std::string>();
+            if (next.busy)
+            {
+                next.experiment = active.id;
+                next.operation = active.operation;
+                next.phase = state;
+                next.waiting_gpu = state == "capturing";
+                if (comparison || active.IsUnit())
+                {
+                    next.step = active.step + 1;
+                    next.steps = comparison ? active.Arms() : ShaderUnitCases::StepCount(active.case_id);
+                }
+                if (comparison)
+                {
+                    next.arm = active.ArmB() ? "b" : "a";
+                    next.warmup_total = warmup;
+                    next.measured_total = active.Samples();
+                }
+            }
+            progress = std::move(next);
+            if (progress.history && progress.history->back().experiment == active.id &&
+                progress.history->back().state == state) return;
+
+            ShaderLabExperimentSummary entry;
+            entry.experiment = active.id;
+            entry.fixture = active.Freezing() ? published_fixture : active.fixture;
+            entry.operation = active.operation;
+            entry.initiator = report.value("initiator", "unknown");
+            entry.state = state;
+            if (active.IsUnit()) entry.case_id = active.case_id;
+            if (comparison)
+            {
+                entry.candidate = active.candidate ? "ao.radius1" : "production";
+                entry.policy = active.benchmark ? "benchmark" : "quick";
+            }
+            entry.elapsed_ms = report.value("elapsed_ms", 0.);
+            entry.terminal = !progress.busy;
+            if (entry.terminal)
+            {
+                entry.verdict = report.value("verdict", "");
+                entry.reason = report.value("reason", "");
+                entry.has_passed = report.contains("passed");
+                entry.passed = report.value("passed", false);
+                entry.report_json = std::make_shared<const std::string>(
+                    report.dump(-1, ' ', false, Json::error_handler_t::replace));
+            }
+            SaveSummary(std::move(entry));
+        }
+
+        void Waiting(const char *state)
+        {
+            std::lock_guard lock(mutex);
+            if (cancel) state = "cancelling";
+            if (progress.waiting_gpu && progress.phase == state) return;
+            progress.phase = state;
+            progress.waiting_gpu = true;
+            ++progress.revision;
+        }
+
         void Publish(const char *state, bool terminal = false)
         {
             std::lock_guard lock(mutex);
@@ -200,6 +289,7 @@ namespace kpengine::render
                 published_selection = fixture_key;
                 busy = false;
             }
+            PublishProgress(run, report);
         }
 
         void Fail(std::string reason)
@@ -295,7 +385,13 @@ namespace kpengine::render
             if (operation == "release" && state.busy)
             {
                 if (args.value("experiment",uint64_t{}) != state.next_id) return reject("busy");
-                state.cancel = true;
+                if (!state.cancel.exchange(true))
+                {
+                    auto entry = state.progress.history->back();
+                    entry.state = state.progress.phase = "cancelling";
+                    ++state.progress.revision;
+                    state.SaveSummary(std::move(entry));
+                }
                 return Json{{"state","cancelling"},{"experiment",state.next_id}}.dump();
             }
             if (state.busy) return reject("busy");
@@ -343,14 +439,17 @@ namespace kpengine::render
                 request.benchmark = policy == "benchmark";
             }
             else return reject("unknown_operation");
+            const auto initiator = args.value("initiator","unknown");
             request.id = ++state.next_id;
             request.report = {{"schema","render.lab.v1"},{"experiment",request.id},{"operation",operation},
+                              {"initiator",initiator},
                               {"terminal",false},{"state","queued"}};
             if (request.IsUnit()) request.report["case_id"] = request.case_id;
-            if (state.reports.size() == 16) state.reports.pop_front();
+            if (state.reports.size() == report_limit) state.reports.pop_front();
             state.reports.push_back(request.report);
             state.queued = std::move(request);
             state.cancel = false;
+            state.PublishProgress(*state.queued, state.reports.back());
             state.busy = true;
             return state.reports.back().dump();
         }
@@ -358,6 +457,27 @@ namespace kpengine::render
     }
 
     bool ShaderLab::HasWork() const { return impl_->busy.load(); }
+
+    ShaderLabProgress ShaderLab::GetProgress() const
+    {
+        std::lock_guard lock(impl_->mutex);
+        auto result = impl_->progress;
+        const auto draws = impl_->submitted_draws.load(std::memory_order_relaxed);
+        result.revision += draws;
+        result.warmup = std::min(draws, result.warmup_total);
+        result.measured = std::min(draws - result.warmup, result.measured_total);
+        if (result.phase == "recording")
+        {
+            if (draws && draws >= result.warmup_total + result.measured_total)
+            {
+                result.phase = "waiting_gpu";
+                result.waiting_gpu = true;
+            }
+            else if (result.measured_total)
+                result.phase = draws < result.warmup_total ? "warming_up" : "measuring";
+        }
+        return result;
+    }
 
     bool ShaderLab::BeginFrame(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets,
                                uint64_t epoch, bool trial, bool capture_pending)
@@ -447,7 +567,11 @@ namespace kpengine::render
                 const auto &samples = r.timings[r.ArmB()];
                 const bool pending = std::any_of(samples.end() - r.Samples(), samples.end(),
                     [](const Timing &sample) { return !sample.gpu; });
-                if (pending && r.timing_wait++ < 8) return true;
+                if (pending && r.timing_wait++ < 8)
+                {
+                    if (r.timing_wait == 1) s.Waiting("waiting_timing");
+                    return true;
+                }
                 r.timing_wait = 0;
             }
             try
@@ -464,6 +588,7 @@ namespace kpengine::render
             s.Finish(backend);
             return false;
         }
+        if (s.phase == Phase::Retiring) s.Waiting("retiring");
         return s.phase != Phase::Capture;
     }
 
@@ -551,6 +676,8 @@ namespace kpengine::render
             s.pending_timing.reset();
         }
         if (!accepted || !serial) s.Fail("Frame submission failed");
+        else if (s.phase == Impl::Phase::Draw || s.phase == Impl::Phase::Result)
+            s.submitted_draws.store(s.run.index, std::memory_order_relaxed);
     }
 
     void ShaderLab::ConsumeTimings(std::vector<graphics::GpuProfileTiming> &timings)
@@ -725,6 +852,7 @@ namespace kpengine::render
             report["terminal"] = true;
             report["state"] = "cancelled";
             report["reason"] = "scene_teardown";
+            s.PublishProgress(s.queued ? *s.queued : s.run, report);
         }
         s.queued.reset();
         s.run = {};
@@ -732,6 +860,11 @@ namespace kpengine::render
         s.pending_timing.reset();
         s.phase = Impl::Phase::Idle;
         s.published_fixture = 0;
+        if (s.progress.fixture)
+        {
+            s.progress.fixture = 0;
+            ++s.progress.revision;
+        }
         s.published_selection.clear();
         s.busy = false;
     }

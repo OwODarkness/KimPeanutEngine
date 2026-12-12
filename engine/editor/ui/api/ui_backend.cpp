@@ -31,6 +31,7 @@ namespace kpengine::editor::ui
             control.show_label = descriptor.show_label;
             control.text_submit_on_enter = descriptor.text_submit_on_enter;
             control.text_complete_on_tab = descriptor.text_complete_on_tab;
+            control.text_complete_on_shortcut = descriptor.text_complete_on_shortcut;
             control.text_history_navigation = descriptor.text_history_navigation;
             control.request_focus = descriptor.request_focus;
             control.text_revision = descriptor.text_revision;
@@ -685,6 +686,18 @@ namespace kpengine::editor::ui
         if (!in_frame_ || id.empty())
             throw std::logic_error("window bounds require an active frame and stable ID");
         return backend_.WindowBounds(StableUiNodeId(id));
+    }
+
+    UiWindowMove UiContext::CurrentWindowMove() const
+    {
+        VerifyThread();
+        return in_frame_ && window_depth_ ? backend_.CurrentWindowMove() : UiWindowMove::None;
+    }
+
+    UiToolShortcuts UiContext::FocusedToolShortcuts()
+    {
+        VerifyThread();
+        return in_frame_ ? backend_.FocusedToolShortcuts() : UiToolShortcuts{};
     }
 
     void UiContext::SetHostContainer(const UiControl &container)

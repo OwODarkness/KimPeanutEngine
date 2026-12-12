@@ -64,6 +64,12 @@ namespace kpengine::editor::ui
     { Unavailable, TestFixture, ActualBackend, DerivedFromChildren };
     enum class UiActionKind : std::uint8_t { Activate, Toggle, Select, Edit, Commit, Cancel, Close };
     enum class UiPointerCursor : std::uint8_t { Arrow, ResizeHorizontal, ResizeVertical, Hand, TextInput };
+    enum class UiWindowMove : std::uint8_t { None, Dragging, Released, Cancelled };
+
+    struct UiToolShortcuts
+    {
+        int cycle = 0; // +1 advances, -1 goes back.
+    };
     using UiValue = std::variant<bool, std::int64_t, std::uint64_t, double, std::string, UiColor>;
     struct UiChoice { std::string key; std::string label; UiValue value{false}; };
 
@@ -192,6 +198,7 @@ namespace kpengine::editor::ui
         bool show_label = true;
         bool text_submit_on_enter = false;
         bool text_complete_on_tab = false;
+        bool text_complete_on_shortcut = false;
         bool text_history_navigation = false;
         bool request_focus = false;
         std::uint64_t text_revision = 0;
@@ -327,6 +334,7 @@ namespace kpengine::editor::ui
         bool show_label = true;
         bool text_submit_on_enter = false;
         bool text_complete_on_tab = false;
+        bool text_complete_on_shortcut = false;
         bool text_history_navigation = false;
         bool request_focus = false;
         std::uint64_t text_revision = 0;

@@ -203,6 +203,12 @@ namespace kpengine::render
         bool RequestComputeIndirectFixture(std::string mode) { return compute_fixture_.Request(std::move(mode)); }
         ComputeIndirectFixtureStatus GetComputeIndirectFixtureStatus() const { return compute_fixture_.Status(); }
         std::string ExecuteShaderLab(std::string_view operation, std::string_view arguments);
+        ShaderLabProgress GetShaderLabProgress() const { return shader_lab_.GetProgress(); }
+        std::shared_ptr<const RenderGraphObservationFrame> GetPublishedGraph() const
+        {
+            const auto metrics = published_metrics_.load(std::memory_order_acquire);
+            return metrics && HasSceneRenderer() ? metrics->profile.graph : nullptr;
+        }
         void SetDebugViewDemand(DebugViewConsumer consumer,
                                 std::optional<CaptureView> view);
         bool RequestPathTraceSettings(PathTraceSettings settings);

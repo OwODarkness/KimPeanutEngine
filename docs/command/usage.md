@@ -11,12 +11,30 @@ auto registered = registry.Register({"engine.stats", "RuntimeStats", "Frame coun
 provider.registration_ = std::move(registered.registration);
 ```
 
-For agent use, execute a structured call and poll a `Pending` request ID. The
-Editor `~` console is only a text frontend over that same registry.
+For agent use, execute a structured call and poll a `Pending` request ID.
+The Editor CLI uses the same registry.
+
+Press the grave key (`~`) to open or close the console. A fresh layout starts
+with a floating window. Drag its title bar onto an unlocked tab strip to dock
+it. Drag the Console tab into the body of a populated panel to float it again.
+The workspace remembers your last placement.
+
+When the console has focus, use **Tab** to cycle through **CLI**, **Shader Lab** and **Render Graph**.
+**Shift+Tab** goes back. Clicking a tool works too. Switching tools keeps
+your command draft.
+
+- **Shader Lab** follows accepted experiments from agents, the CLI and other
+  callers. Select a run to pin it, **Follow** to resume tracking the newest
+  run, or **Copy JSON** to inspect the full report. The last 16 runs are
+  available. Try `render.lab.run case_id=gi.compose.confidence` in the CLI.
+- **Render Graph** ranks up to 32 passes from the published frame. **Hold**
+  keeps one observation for inspection while rendering continues. Select a
+  pass to see its resources and incoming dependencies. **Resume** returns
+  to live frames.
 
 Typing a nonempty command prefix shows live matches from the registry's trie,
-including dotted names such as `render.graph.`. Typing leaves the input intact;
-Tab fills a unique match, or click a suggestion to replace the current token.
+including dotted names such as `render.graph.`. Press **Ctrl+Space** to fill a unique match
+or click a suggestion to replace the current token.
 Argument suggestions use the command schema. Up/Down browse history. At most
 eight suggestions are displayed; keep typing to narrow larger match sets. The
 input and suggestions sit above the scrolling command output.

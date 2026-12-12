@@ -9,6 +9,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -98,6 +99,28 @@ namespace kpengine::editor
             const std::vector<ui::UiNodeObservation> &LastObservations() const noexcept
             { return last_observations_; }
 
+            std::optional<ui::UiRect> Bounds(ui::UiRole role, const char *label) const
+            {
+                for (const auto &item : last_observations_)
+                    if (item.role == role && item.label == label && item.visible &&
+                        item.geometry == ui::UiGeometryProvenance::ActualBackend)
+                        return item.bounds;
+                return std::nullopt;
+            }
+
+            void Drag(EditorWorkspace &workspace, ui::UiVec2 from, ui::UiVec2 to,
+                      bool expect_layout_drag = true)
+            {
+                Frame(workspace, from.x, from.y, false);
+                Frame(workspace, from.x, from.y, true);
+                Frame(workspace, (from.x + to.x) * 0.5F, (from.y + to.y) * 0.5F, true);
+                Frame(workspace, to.x, to.y, true);
+                EXPECT_EQ(workspace.LayoutInteractionActive(), expect_layout_drag);
+                Frame(workspace, to.x, to.y, false);
+                EXPECT_FALSE(workspace.LayoutInteractionActive());
+                Frame(workspace, to.x, to.y, false);
+            }
+
         private:
             ImGuiContext *context_ = nullptr;
             ui::UiSession session_;
@@ -130,6 +153,116 @@ namespace kpengine::editor
                 [id](const auto &entry) { return entry.first == id; });
             return split == state.split_fractions.end() ? -1.0F : split->second;
         }
+
+        void AddConsoleAndDocks(EditorWorkspace &workspace)
+        {
+            ImGui::GetIO().IniFilename = nullptr;
+            AddPanel(workspace, "left.panel", "workspace.left");
+            AddPanel(workspace, "right.panel", "workspace.right");
+            AddPanel(workspace, "console", "workspace.left");
+            workspace.ShowPanel("console");
+        }
+    }
+
+    TEST(EditorWorkspaceImGuiInteractionTest, FloatingTitleDocksAndReopensInSelectedRegion)
+    {
+        ImGuiWorkspaceHarness harness;
+        EditorWorkspace workspace(MakeInteractionPreset(), "workspace.title.drag");
+        AddConsoleAndDocks(workspace);
+        ASSERT_TRUE(workspace.Model().Float("console"));
+        SetFloatingBounds(workspace, "console", {180.0F, 200.0F, 320.0F, 200.0F});
+        harness.Frame(workspace, 320.0F, 210.0F, false);
+        const auto window = harness.Bounds(ui::UiRole::Window, "console");
+        ASSERT_TRUE(window);
+        harness.Drag(workspace, {window->min.x + 140.0F, window->min.y + 9.0F}, {950.0F, 26.0F});
+        ASSERT_EQ(workspace.Model().ActivePanel("workspace.right"), "console");
+        EXPECT_FALSE(harness.Bounds(ui::UiRole::Window, "console"));
+        const auto tab = harness.Bounds(ui::UiRole::Tab, "console");
+        ASSERT_TRUE(tab);
+        EXPECT_GE(tab->min.x, 640.0F);
+
+        for (bool down : {false, true, false})
+            harness.Frame(workspace, tab->max.x - 10.0F, tab->min.y + 14.0F, down);
+        ASSERT_FALSE(workspace.Model().FindPanel("console")->open);
+        EXPECT_EQ(workspace.Model().ActivePanel("workspace.right"), "right.panel");
+        workspace.ShowPanel("console");
+        harness.Frame(workspace, 950.0F, 180.0F, false);
+        EXPECT_EQ(workspace.Model().ActivePanel("workspace.right"), "console");
+        const auto reopened = harness.Bounds(ui::UiRole::Tab, "console");
+        ASSERT_TRUE(reopened);
+        harness.Drag(workspace, {reopened->min.x + 24.0F, reopened->min.y + 14.0F}, {450.0F, 360.0F});
+        const auto detached = harness.Bounds(ui::UiRole::Window, "console");
+        ASSERT_TRUE(detached);
+        EXPECT_NEAR(detached->max.x - detached->min.x, 320.0F, 1.0F);
+        EXPECT_NEAR(detached->max.y - detached->min.y, 200.0F, 1.0F);
+        EXPECT_LE(detached->min.y, 360.0F);
+        EXPECT_GT(detached->min.y, 330.0F);
+    }
+
+    TEST(EditorWorkspaceImGuiInteractionTest, TabReleaseTargetsStripAndDetachesOverBody)
+    {
+        ImGuiWorkspaceHarness harness;
+        EditorWorkspace workspace(MakeInteractionPreset(), "workspace.tab.drag");
+        AddConsoleAndDocks(workspace);
+        harness.Frame(workspace, 320.0F, 200.0F, false);
+        const auto left = harness.Bounds(ui::UiRole::Tab, "console");
+        ASSERT_TRUE(left);
+        harness.Drag(workspace, {left->min.x + 24.0F, left->min.y + 14.0F}, {920.0F, 24.0F});
+        EXPECT_EQ(workspace.Model().ActivePanel("workspace.left"), "left.panel");
+        ASSERT_EQ(workspace.Model().ActivePanel("workspace.right"), "console");
+
+        const auto right = harness.Bounds(ui::UiRole::Tab, "console");
+        ASSERT_TRUE(right);
+        harness.Drag(workspace, {right->min.x + 24.0F, right->min.y + 14.0F}, {320.0F, 360.0F});
+        const auto *panel = workspace.Model().FindPanel("console");
+        ASSERT_NE(panel, nullptr);
+        EXPECT_TRUE(panel->open);
+        EXPECT_FALSE(panel->region);
+        EXPECT_TRUE(harness.Bounds(ui::UiRole::Window, "console"));
+        EXPECT_EQ(workspace.Model().ActivePanel("workspace.left"), "left.panel");
+        EXPECT_EQ(workspace.Model().ActivePanel("workspace.right"), "right.panel");
+    }
+
+    TEST(EditorWorkspaceImGuiInteractionTest, FloatingBodyAndLockedTitleCannotDock)
+    {
+        ImGuiWorkspaceHarness harness;
+        EditorWorkspace workspace(MakeInteractionPreset(), "workspace.drag.guards");
+        AddConsoleAndDocks(workspace);
+        ASSERT_TRUE(workspace.Model().Float("console"));
+        SetFloatingBounds(workspace, "console", {180.0F, 200.0F, 320.0F, 200.0F});
+        ASSERT_TRUE(workspace.Model().SetPanelLocked("console", true));
+        harness.Frame(workspace, 320.0F, 210.0F, false);
+        const auto window = harness.Bounds(ui::UiRole::Window, "console");
+        ASSERT_TRUE(window);
+        harness.Drag(workspace, {window->min.x + 140.0F, window->min.y + 9.0F}, {950.0F, 26.0F}, false);
+        ASSERT_FALSE(workspace.Model().FindPanel("console")->region);
+        ASSERT_TRUE(workspace.Model().SetPanelLocked("console", false));
+        harness.Drag(workspace, {window->min.x + 140.0F, window->min.y + 100.0F}, {950.0F, 26.0F}, false);
+        EXPECT_FALSE(workspace.Model().FindPanel("console")->region);
+        EXPECT_EQ(workspace.Model().ActivePanel("workspace.right"), "right.panel");
+        EXPECT_TRUE(harness.Bounds(ui::UiRole::Window, "console"));
+    }
+
+    TEST(EditorWorkspaceImGuiInteractionTest, LockedDockKeepsItsTabAndRejectsFloatingTitle)
+    {
+        ImGuiWorkspaceHarness harness;
+        EditorWorkspace workspace(MakeInteractionPreset(), "workspace.dock.lock");
+        AddConsoleAndDocks(workspace);
+        ASSERT_TRUE(workspace.Model().SetRegionLocked("workspace.left", true));
+        harness.Frame(workspace, 320.0F, 200.0F, false);
+        const auto tab = harness.Bounds(ui::UiRole::Tab, "console");
+        ASSERT_TRUE(tab);
+        harness.Drag(workspace, {tab->min.x + 24.0F, tab->min.y + 14.0F}, {920.0F, 360.0F}, false);
+        ASSERT_EQ(workspace.Model().ActivePanel("workspace.left"), "console");
+
+        ASSERT_TRUE(workspace.Model().Float("right.panel"));
+        SetFloatingBounds(workspace, "right.panel", {760.0F, 200.0F, 320.0F, 200.0F});
+        harness.Frame(workspace, 900.0F, 210.0F, false);
+        const auto window = harness.Bounds(ui::UiRole::Window, "right.panel");
+        ASSERT_TRUE(window);
+        harness.Drag(workspace, {window->min.x + 140.0F, window->min.y + 9.0F}, {320.0F, 24.0F});
+        EXPECT_FALSE(workspace.Model().FindPanel("right.panel")->region);
+        EXPECT_EQ(workspace.Model().ActivePanel("workspace.left"), "console");
     }
 
     TEST(EditorWorkspaceImGuiInteractionTest, AllFloatingWindowsOccludeSplitters)

@@ -220,6 +220,7 @@ namespace kpengine::editor
         pending_actions_.clear();
         pending_panel_release_ = false;
         pending_panel_id_.clear();
+        moving_window_.clear();
         floating_bounds_.clear();
         highlighted_regions_.clear();
         highlighted_panels_.clear();
@@ -337,7 +338,7 @@ namespace kpengine::editor
                                           .window_no_collapse = true,
                                           .window_no_saved_settings = true,
                                           .window_no_bring_to_front = true,
-                                          .request_focus = active_panel_id == focus_panel},
+                                          .request_focus = !focus_panel.empty() && active_panel_id == focus_panel},
                 {bounds->x, bounds->y},
                 {bounds->width, bounds->height});
             if (!window.ContentVisible())
@@ -379,7 +380,7 @@ namespace kpengine::editor
                      .text_anchor = {0.5f, 0.5f}}};
                 const float close_start = (tab_width - 22.0f) / tab_width;
                 const auto tab = context.Canvas({.id = tab_id, .label = panel->title,
-                                                 .description = "Select or drag this panel tab",
+                                                 .description = "Drag to a tab strip to dock, or away to float",
                                                  .semantic_actions = {ui::UiActionKind::Select,
                                                                       ui::UiActionKind::Close},
                                                  .semantic_role = ui::UiRole::Tab,
@@ -407,7 +408,7 @@ namespace kpengine::editor
                     drag_candidate_.clear();
                     panel_dragging_ = false;
                 }
-                if (tab.released && close_hit)
+                if (tab.released && tab.hovered && close_hit && drag_candidate_.empty())
                 {
                     pending_actions_.push_back({ActionKind::Close, panel->id, {}});
                     drag_candidate_.clear();
@@ -452,9 +453,6 @@ namespace kpengine::editor
                 pending_actions_.push_back({ActionKind::LockRegion, {}, region.id,
                                             !region_locked});
             const std::string_view active_id = model_.ActivePanel(region.id);
-            const ui::UiVec2 pointer = context.PointerPosition();
-            if (panel_dragging_ && drag_candidate_.size() > 0 && bounds->Contains(pointer.x, pointer.y))
-                context.Section("Drop to " + region.label);
             const auto active_panel = std::find_if(members.begin(), members.end(),
                 [active_id](const WorkspacePanelState *panel) { return panel->id == active_id; });
             if (active_panel != members.end())
@@ -475,12 +473,14 @@ namespace kpengine::editor
             const auto panel_index = static_cast<float>(&panel - model_.Panels().data());
             const bool has_geometry = panel.floating_bounds.width > 0.0f &&
                                       panel.floating_bounds.height > 0.0f;
-            const float offset = has_geometry ? 0.0f : 30.0f * panel_index;
+            const float offset = has_geometry ? 0.0f :
+                std::min(30.0f * panel_index, 0.25f * std::min(area.width, area.height));
             const bool panel_locked = model_.IsLocked(panel.id);
             bool window_open = true;
             auto window = context.Window({.id = window_id, .label = panel.title,
                                           .fixed_geometry = panel_locked,
                                           .preserve_geometry = !panel_locked,
+                                          .window_no_saved_settings = true,
                                           .window_lock_toggle = true,
                                           .window_locked = panel_locked,
                                           .request_focus = panel.id == focus_panel}, window_open,
@@ -495,6 +495,19 @@ namespace kpengine::editor
                                             !panel_locked});
             if (!window_open)
                 pending_actions_.push_back({ActionKind::Close, panel.id, {}});
+            if (window_open && !panel_locked)
+            {
+                const auto move = context.CurrentWindowMove();
+                if (move == ui::UiWindowMove::Dragging) moving_window_ = panel.id;
+                if (move == ui::UiWindowMove::Released)
+                {
+                    const auto pointer = context.PointerPosition();
+                    pending_panel_release_ = true;
+                    pending_panel_id_ = panel.id;
+                    panel_release_x_ = pointer.x;
+                    panel_release_y_ = pointer.y;
+                }
+            }
             if (const auto rect = context.WindowBounds(window_id))
             {
                 panel.floating_bounds = {rect->min.x, rect->min.y,
@@ -512,28 +525,49 @@ namespace kpengine::editor
             if (const auto it = draw_.find(panel.id); it != draw_.end()) it->second(context);
         }
 
+        ResolvePanelDrop(context, area);
         DrawWorkspaceHighlights(context);
         PollDeferredCloses();
-
-        if (pending_panel_release_ && !model_.IsLocked(pending_panel_id_) &&
-            std::none_of(floating_bounds_.begin(), floating_bounds_.end(),
-                [this](const WorkspaceRect &rect)
-                { return rect.Contains(panel_release_x_, panel_release_y_); }))
-        {
-            const auto target = std::find_if(model_.Preset().regions.begin(), model_.Preset().regions.end(),
-                [this](const WorkspaceRegion &candidate)
-                {
-                    const WorkspaceRect *rect = model_.RegionBounds(candidate.id);
-                    return !model_.IsRegionLocked(candidate.id) && rect != nullptr &&
-                           rect->Contains(panel_release_x_, panel_release_y_);
-                });
-            if (target != model_.Preset().regions.end())
-                pending_actions_.push_back({ActionKind::Move, pending_panel_id_, target->id});
-            else if (area.Contains(panel_release_x_, panel_release_y_))
-                pending_actions_.push_back({ActionKind::Float, pending_panel_id_, {}});
-        }
         RenderSplitters(context);
         CommitActions();
+    }
+
+    void EditorWorkspace::ResolvePanelDrop(ui::UiContext &context, const WorkspaceRect &area)
+    {
+        const auto &id = pending_panel_release_ ? pending_panel_id_ :
+                         panel_dragging_ ? drag_candidate_ : moving_window_;
+        if (id.empty()) return;
+        const auto *panel = model_.FindPanel(id);
+        if (!panel || !panel->open || model_.IsLocked(id)) return;
+        const auto pointer = context.PointerPosition();
+        const float x = pending_panel_release_ ? panel_release_x_ : pointer.x;
+        const float y = pending_panel_release_ ? panel_release_y_ : pointer.y;
+        if (area.IsEmpty() || !area.Contains(x, y)) return;
+        for (const auto &other : model_.Panels())
+            if (other.id != id && other.open && !other.region && other.floating_bounds.Contains(x, y))
+                return;
+
+        // The strip accepts a tab. The body stays available for placing a floating window.
+        constexpr float strip_height = 40.0f;
+        for (const auto &region : model_.Preset().regions)
+        {
+            const auto *rect = model_.RegionBounds(region.id);
+            if (!rect || rect->IsEmpty() || !rect->Contains(x, y)) continue;
+            if (y > rect->y + strip_height && !model_.ActivePanel(region.id).empty()) break;
+            if (model_.IsRegionLocked(region.id)) return;
+            if (!pending_panel_release_) highlighted_regions_.push_back(region.id);
+            else if (panel->region == region.id)
+                pending_actions_.push_back({ActionKind::Select, id, {}});
+            else pending_actions_.push_back({ActionKind::Move, id, region.id});
+            return;
+        }
+        if (!pending_panel_release_ || !panel->region) return;
+        const auto previous = panel->floating_bounds;
+        const float width = std::min(area.width, previous.IsEmpty() ? area.width * 0.45f : previous.width);
+        const float height = std::min(area.height, previous.IsEmpty() ? area.height * 0.45f : previous.height);
+        const float left = std::clamp(x - width * 0.25f, area.x, area.x + area.width - width);
+        const float top = std::clamp(y - 12.0f, area.y, area.y + area.height - height);
+        pending_actions_.push_back({ActionKind::Float, id, {}, false, {left, top, width, height}});
     }
 
     void EditorWorkspace::DrawWorkspaceHighlights(ui::UiContext &context)
@@ -670,8 +704,16 @@ namespace kpengine::editor
             switch (action.kind)
             {
             case ActionKind::Close: ClosePanel(action.panel); break;
-            case ActionKind::Float: model_.Float(action.panel); break;
-            case ActionKind::Move: model_.MoveToRegion(action.panel, action.region); break;
+            case ActionKind::Float:
+                if (model_.Float(action.panel))
+                {
+                    model_.FindPanel(action.panel)->floating_bounds = action.floating_bounds;
+                    FocusPanel(action.panel);
+                }
+                break;
+            case ActionKind::Move:
+                if (model_.MoveToRegion(action.panel, action.region)) FocusPanel(action.panel);
+                break;
             case ActionKind::Show: model_.SetOpen(action.panel, true); break;
             case ActionKind::Select: model_.Select(action.panel); break;
             case ActionKind::LockPanel: model_.SetPanelLocked(action.panel, action.locked); break;

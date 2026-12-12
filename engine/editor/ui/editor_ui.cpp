@@ -890,10 +890,16 @@ namespace kpengine::editor
         add_panel(std::string{scene::kAssetBrowserPanelId}, "Asset Browser",
                   BuildAssetBrowserPanel(), false, "tool_row");
 
-        auto console_panel = std::make_unique<EditorConsoleComponent>(command_registry);
+        ConsoleSources console_sources;
+        if (auto *renderer = init_info_.render_system)
+        {
+            console_sources.lab = [renderer] { return renderer->GetShaderLabProgress(); };
+            console_sources.graph = [renderer] { return renderer->GetPublishedGraph(); };
+        }
+        auto console_panel = std::make_unique<EditorConsoleComponent>(command_registry, std::move(console_sources));
         console_panel_ = console_panel.get();
         add_panel(std::string{scene::kConsolePanelId}, "Console", std::move(console_panel),
-                  false, "tool_row");
+                  false, std::nullopt);
         add_panel(kEditorAssetReferenceViewerId, "Asset Reference Viewer",
                   BuildAssetReferencePanel(), false, std::nullopt);
 

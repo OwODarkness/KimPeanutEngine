@@ -71,6 +71,8 @@ namespace kpengine::editor::ui
         virtual void EndWindow() = 0;
         virtual std::optional<UiRect> WindowBounds(UiNodeId) const noexcept { return std::nullopt; }
         virtual bool WindowLockToggled() const noexcept { return false; }
+        virtual UiWindowMove CurrentWindowMove() const noexcept { return UiWindowMove::None; }
+        virtual UiToolShortcuts FocusedToolShortcuts() { return {}; }
         virtual UiVec2 PointerPosition() const noexcept { return {}; }
         virtual void SetPointerCursor(UiPointerCursor) {}
         virtual bool BeginTabBar(const UiControl &) { return true; }
@@ -163,6 +165,10 @@ namespace kpengine::editor::ui
         void EndWindow();
         std::optional<UiRect> WindowBounds(std::string_view id) const;
         bool WindowLockToggled() const noexcept { return backend_.WindowLockToggled(); }
+        // Observes only a title-bar drag of the current window.
+        UiWindowMove CurrentWindowMove() const;
+        // Call before drawing the active tool's controls to claim Tab and Shift+Tab.
+        UiToolShortcuts FocusedToolShortcuts();
         void SetPointerCursor(UiPointerCursor cursor) { backend_.SetPointerCursor(cursor); }
         UiVec2 PointerPosition() const noexcept { return backend_.PointerPosition(); }
         bool BeginTabBar(const UiControl &tab_bar);

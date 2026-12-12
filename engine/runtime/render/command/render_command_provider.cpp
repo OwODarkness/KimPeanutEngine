@@ -438,6 +438,14 @@ namespace kpengine::render
                 else if (const auto *id = std::get_if<uint64_t>(&value)) arguments[key] = *id;
             }
             const auto operation = std::string_view(call.name).substr(std::string_view("render.lab.").size());
+            switch (context.origin)
+            {
+            case command::CommandOrigin::Agent: arguments["initiator"] = "agent"; break;
+            case command::CommandOrigin::UserConsole: arguments["initiator"] = "console"; break;
+            case command::CommandOrigin::Cli: arguments["initiator"] = "cli"; break;
+            case command::CommandOrigin::Lua: arguments["initiator"] = "lua"; break;
+            case command::CommandOrigin::Test: arguments["initiator"] = "test"; break;
+            }
             auto response = system->ExecuteShaderLab(operation, arguments.dump());
             const auto json = nlohmann::json::parse(response);
             const bool failed = json.contains("error") && json.at("error").is_string();

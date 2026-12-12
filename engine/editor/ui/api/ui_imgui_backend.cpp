@@ -1,6 +1,7 @@
 #include "ui_imgui_inline_backend_internal.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <stdexcept>
 #include <bit>
@@ -43,9 +44,18 @@ namespace kpengine::editor::ui
             return {color.r, color.g, color.b, color.a};
         }
 
+        bool HasKeyboardFocus()
+        {
+            return !ImGui::GetIO().AppFocusLost &&
+                   ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy) &&
+                   !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+        }
+
         struct TextInputCallbackState
         {
             const UiControl *control = nullptr;
+            bool complete = false;
+            bool replaced = false;
         };
 
         int HandleTextInputCallback(ImGuiInputTextCallbackData *data)
@@ -56,7 +66,8 @@ namespace kpengine::editor::ui
                 return 0;
 
             UiTextInputEvent event{};
-            if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion)
+            if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion ||
+                (state->complete && data->EventFlag == ImGuiInputTextFlags_CallbackAlways))
                 event = UiTextInputEvent::Complete;
             else if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory)
                 event = data->EventKey == ImGuiKey_UpArrow
@@ -87,6 +98,7 @@ namespace kpengine::editor::ui
             data->SelectionStart = clamp_position(replacement->selection_start);
             data->SelectionEnd = clamp_position(replacement->selection_end);
             data->BufDirty = true;
+            state->replaced = true;
             return 0;
         }
 
@@ -112,14 +124,13 @@ namespace kpengine::editor::ui
                 observations_.clear();
                 window_bounds_.clear();
                 window_id_ = 0;
+                if (ImGui::GetIO().MouseClicked[ImGuiMouseButton_Left]) title_drag_ = {};
                 next_glow_region_id_ = 1;
             }
 
-            void ApplyWindowGeometry(const UiNodeId id, const UiVec2 position,
-                                     const UiVec2 size, const bool fixed_geometry,
-                                     const bool preserve_geometry)
+            void ApplyWindowGeometry(const UiControl &window, const UiVec2 position, const UiVec2 size)
             {
-                const auto previous = window_viewports_.find(id);
+                const auto previous = window_viewports_.find(window.id);
                 const bool viewport_changed = previous != window_viewports_.end() &&
                     (previous->second.logical_extent.x != viewport_.logical_extent.x ||
                      previous->second.logical_extent.y != viewport_.logical_extent.y ||
@@ -127,8 +138,10 @@ namespace kpengine::editor::ui
                      previous->second.logical_origin.y != viewport_.logical_origin.y ||
                      previous->second.framebuffer_scale.x != viewport_.framebuffer_scale.x ||
                      previous->second.framebuffer_scale.y != viewport_.framebuffer_scale.y);
-                const ImGuiCond condition = fixed_geometry ? ImGuiCond_Always :
-                    preserve_geometry ? ImGuiCond_FirstUseEver :
+                // Unsaved windows receive their restored bounds from the host on each appearance.
+                const ImGuiCond restore = window.window_no_saved_settings ? ImGuiCond_Appearing : ImGuiCond_FirstUseEver;
+                const ImGuiCond condition = window.fixed_geometry ? ImGuiCond_Always :
+                    window.preserve_geometry ? restore :
                     previous == window_viewports_.end() || viewport_changed
                         ? ImGuiCond_Always : ImGuiCond_None;
                 if (condition != ImGuiCond_None)
@@ -136,7 +149,7 @@ namespace kpengine::editor::ui
                     ImGui::SetNextWindowPos({position.x, position.y}, condition);
                     ImGui::SetNextWindowSize({size.x, size.y}, condition);
                 }
-                window_viewports_.insert_or_assign(id, viewport_);
+                window_viewports_.insert_or_assign(window.id, viewport_);
             }
 
             bool BeginWindow(const UiControl &window) override
@@ -148,8 +161,7 @@ namespace kpengine::editor::ui
                              const UiVec2 position, const UiVec2 size) override
             {
                 if (size.x > 0.0F && size.y > 0.0F)
-                    ApplyWindowGeometry(window.id, position, size, window.fixed_geometry,
-                                        window.preserve_geometry);
+                    ApplyWindowGeometry(window, position, size);
                 return DrawWindow(window, &open);
             }
 
@@ -157,8 +169,7 @@ namespace kpengine::editor::ui
                              const UiVec2 size) override
             {
                 if (size.x > 0.0F && size.y > 0.0F)
-                    ApplyWindowGeometry(window.id, position, size, window.fixed_geometry,
-                                        window.preserve_geometry);
+                    ApplyWindowGeometry(window, position, size);
                 return DrawWindow(window, nullptr);
             }
 
@@ -178,11 +189,14 @@ namespace kpengine::editor::ui
                 if (window.window_no_collapse) flags |= ImGuiWindowFlags_NoCollapse;
                 if (window.window_no_saved_settings) flags |= ImGuiWindowFlags_NoSavedSettings;
                 if (window.window_no_bring_to_front) flags |= ImGuiWindowFlags_NoBringToFrontOnFocus;
-                if (window.window_no_inputs) flags |= ImGuiWindowFlags_NoInputs;
+                // A drop preview must not take focus from the window being dragged.
+                if (window.window_no_inputs)
+                    flags |= ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing;
                 if (window.request_focus) ImGui::SetNextWindowFocus();
                 if (window.window_padding_zero) ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
                 if (window.window_no_border) ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
                 const bool visible = ImGui::Begin(internal_name.c_str(), open, flags);
+                window_move_ = ObserveWindowMove(window);
                 DrawWindowLockToggle(window);
                 window_padding_open_ = window.window_padding_zero;
                 window_border_open_ = window.window_no_border;
@@ -273,6 +287,62 @@ namespace kpengine::editor::ui
             bool WindowLockToggled() const noexcept override
             {
                 return window_lock_toggled_;
+            }
+
+            UiWindowMove CurrentWindowMove() const noexcept override
+            {
+                return window_id_ ? window_move_ : UiWindowMove::None;
+            }
+
+            UiWindowMove ObserveWindowMove(const UiControl &control)
+            {
+                const auto &context = *ImGui::GetCurrentContext();
+                const auto &io = context.IO;
+                const auto *window = context.CurrentWindow;
+                constexpr auto button = ImGuiMouseButton_Left;
+                if (title_drag_.id != control.id && !(io.MouseClicked[button] && context.HoveredWindow == window))
+                    return UiWindowMove::None;
+                constexpr auto blocked = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar |
+                                         ImGuiWindowFlags_NoMouseInputs;
+                const bool allowed = control.enabled && !control.window_locked && !(window->Flags & blocked) &&
+                    !io.AppFocusLost && ImGui::IsMousePosValid() && !ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+
+                // ImGui starts moving after this frame and clears MovingWindow before the release frame.
+                if (io.MouseClicked[button])
+                {
+                    if (allowed && window->TitleBarRect().Contains(io.MouseClickedPos[button]))
+                        title_drag_ = {control.id};
+                    return UiWindowMove::None;
+                }
+
+                const bool valid = allowed && ImGui::IsWindowFocused();
+                if (valid && context.MovingWindow == window && context.ActiveId == window->MoveId &&
+                    io.MouseDown[button])
+                {
+                    title_drag_.dragging |= ImGui::IsMouseDragging(button);
+                    return title_drag_.dragging ? UiWindowMove::Dragging : UiWindowMove::None;
+                }
+                const bool moved = title_drag_.dragging;
+                title_drag_ = {};
+                if (!moved) return UiWindowMove::None;
+                return valid && io.MouseReleased[button] ? UiWindowMove::Released : UiWindowMove::Cancelled;
+            }
+
+            UiToolShortcuts FocusedToolShortcuts() override
+            {
+                const auto &io = ImGui::GetIO();
+                if (io.KeyCtrl || io.KeyAlt || io.KeySuper || !HasKeyboardFocus() ||
+                    !ImGui::IsKeyPressed(ImGuiKey_Tab, ImGuiInputFlags_None, ImGuiKeyOwner_NoOwner))
+                    return {};
+
+                // NewFrame starts Tab navigation before a focused text field is submitted.
+                const auto &context = *ImGui::GetCurrentContext();
+                if (context.NavMoveSubmitted && (context.NavMoveFlags & ImGuiNavMoveFlags_IsTabbing) &&
+                    !(context.NavMoveFlags & ImGuiNavMoveFlags_FocusApi))
+                    ImGui::NavMoveRequestCancel();
+                ImGui::SetKeyOwner(ImGuiKey_Tab, ImGui::GetCurrentFocusScope(), ImGuiInputFlags_LockUntilRelease);
+                if (!ImGui::IsWindowFocused()) ImGui::SetWindowFocus();
+                return {io.KeyShift ? -1 : 1};
             }
 
             UiVec2 PointerPosition() const noexcept override
@@ -538,6 +608,7 @@ namespace kpengine::editor::ui
                     const bool has_icon = icon.IsValid();
                     const std::string label = has_icon ? "   " + control.label : control.label;
                     const ImVec2 cursor = ImGui::GetCursorScreenPos();
+                    if (control.request_focus && control.enabled) ImGui::SetKeyboardFocusHere();
                     result.activated = ImGui::Selectable(label.c_str(), selected, flags,
                                                          {control.width, control.height});
                     if (has_icon && ImGui::IsItemVisible())
@@ -638,15 +709,27 @@ namespace kpengine::editor::ui
                     ImGuiInputTextFlags flags = ImGuiInputTextFlags_None;
                     if (control.text_submit_on_enter)
                         flags |= ImGuiInputTextFlags_EnterReturnsTrue;
+                    TextInputCallbackState callback_state{&control};
                     if (control.text_input_handler)
                     {
                         flags |= ImGuiInputTextFlags_CallbackEdit;
                         if (control.text_complete_on_tab)
                             flags |= ImGuiInputTextFlags_CallbackCompletion;
+                        if (control.text_complete_on_shortcut && control.enabled && HasKeyboardFocus())
+                        {
+                            const auto id = ImGui::GetID(widget_label);
+                            if (ImGui::GetActiveID() == id &&
+                                ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Space, ImGuiInputFlags_None, id))
+                            {
+                                ImGui::SetKeyOwner(ImGuiKey_Space, id, ImGuiInputFlags_LockUntilRelease);
+                                // Request the live text buffer and caret only on the completion frame.
+                                callback_state.complete = true;
+                                flags |= ImGuiInputTextFlags_CallbackAlways;
+                            }
+                        }
                         if (control.text_history_navigation)
                             flags |= ImGuiInputTextFlags_CallbackHistory;
                     }
-                    TextInputCallbackState callback_state{&control};
                     const ImGuiInputTextCallback callback = control.text_input_handler
                         ? HandleTextInputCallback : nullptr;
                     bool submitted = false;
@@ -663,6 +746,11 @@ namespace kpengine::editor::ui
                             buffer->second.data(), buffer->second.size(), flags, callback,
                             &callback_state);
                     }
+                    // This ImGui version shrinks TextA to the replacement length on BufDirty.
+                    // Restore the fixed edit capacity so typing can continue after completion.
+                    if (callback_state.replaced)
+                        if (auto *edit = ImGui::GetInputTextState(ImGui::GetItemID()))
+                            edit->TextA.resize(edit->BufCapacityA);
                     const std::size_t text_length = buffer->second.find('\0');
                     if (text_length != std::string::npos)
                         buffer->second.resize(text_length);
@@ -680,9 +768,10 @@ namespace kpengine::editor::ui
                     else
                     {
                         result.value = buffer->second;
-                        result.activated = submitted;
+                        // Without EnterReturnsTrue, InputText returns true on every edit.
+                        result.activated = control.text_submit_on_enter && submitted;
                         result.committed = ImGui::IsItemDeactivatedAfterEdit();
-                        if (submitted) result.action = UiActionKind::Activate;
+                        if (result.activated) result.action = UiActionKind::Activate;
                         else if (result.committed) result.action = UiActionKind::Commit;
                         else if (result.changed) result.action = UiActionKind::Edit;
                     }
@@ -1146,6 +1235,7 @@ namespace kpengine::editor::ui
 
             UiFrameResult EndFrame(const std::uint64_t frame) override
             {
+                if (title_drag_.id && !window_bounds_.contains(title_drag_.id)) title_drag_ = {};
                 return {frame, true, ImGui::GetIO().WantTextInput,
                         ImGui::GetIO().WantCaptureMouse,
                         observe_ ? observations_ : std::vector<UiNodeObservation>{}};
@@ -1153,6 +1243,7 @@ namespace kpengine::editor::ui
 
             void AbortFrame() noexcept override
             {
+                title_drag_ = {};
                 while (!theme_stack_.empty())
                     PopTheme();
                 observations_.clear();
@@ -1160,6 +1251,7 @@ namespace kpengine::editor::ui
 
             void Shutdown() noexcept override
             {
+                title_drag_ = {};
                 text_buffers_.clear();
                 text_active_.clear();
                 text_revisions_.clear();
@@ -1266,6 +1358,12 @@ namespace kpengine::editor::ui
             std::uint64_t frame_ = 0;
             UiNodeId window_id_ = 0;
             bool window_lock_toggled_ = false;
+            UiWindowMove window_move_ = UiWindowMove::None;
+            struct TitleDrag
+            {
+                UiNodeId id = 0;
+                bool dragging = false;
+            } title_drag_;
             UiNodeId active_canvas_id_ = 0;
             std::uint32_t next_glow_region_id_ = 1;
             bool observe_ = false;

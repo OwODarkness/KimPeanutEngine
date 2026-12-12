@@ -42,7 +42,7 @@ namespace kpengine::editor
         bool ApplyLayoutState(const WorkspaceLayoutState &state)
         { return model_.ApplyLayoutState(state); }
         bool LayoutInteractionActive() const noexcept
-        { return !active_split_.empty() || panel_dragging_ || settings_slider_active_; }
+        { return !active_split_.empty() || panel_dragging_ || !moving_window_.empty() || settings_slider_active_; }
         ui::UiWorkspaceSnapshot Snapshot() const;
 
     private:
@@ -53,7 +53,9 @@ namespace kpengine::editor
             std::string panel;
             std::string region;
             bool locked = false;
+            WorkspaceRect floating_bounds{};
         };
+        void ResolvePanelDrop(ui::UiContext &context, const WorkspaceRect &area);
         void DrawWorkspaceHighlights(ui::UiContext &context);
         void RenderSplitters(ui::UiContext &context);
         void PollDeferredCloses();
@@ -77,6 +79,7 @@ namespace kpengine::editor
         std::vector<std::string> highlighted_regions_;
         std::vector<std::pair<std::string, WorkspaceRect>> highlighted_panels_;
         std::string drag_candidate_;
+        std::string moving_window_;
         bool panel_dragging_ = false;
         float drag_press_x_ = 0.0f;
         float drag_press_y_ = 0.0f;
