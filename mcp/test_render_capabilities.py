@@ -30,7 +30,7 @@ class RenderCapabilitiesTest(unittest.TestCase):
 
     def test_profiles_match_native_features_and_case_insensitive_api(self):
         names = {"rtgi", "path_tracing", "screen_gi", "raster", "ray_query_shadows",
-                 "transparency", "water_tank", "underwater"}
+                 "transparency", "water_tank", "underwater", "many_lights", "many_lights_rt"}
         self.assertEqual({profile.value for profile in RenderProfile}, set(PROFILES))
         for name in sorted(names):
             recipe = PROFILES[name]

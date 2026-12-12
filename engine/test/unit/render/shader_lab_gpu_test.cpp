@@ -13,6 +13,8 @@
 #include "asset/shader_program.h"
 #include "config/path.h"
 #include "render/frame_context.h"
+#include "render/light/clustered_lighting.h"
+#include "render/shader_lab/shader_lab_metrics.h"
 #include "render/shader_lab/shader_unit_cases.h"
 #include "resource/resource_pipeline.h"
 #include "window/window_system.h"
@@ -24,6 +26,13 @@ namespace
     class ShaderLabGpuTest : public testing::TestWithParam<GraphicsAPIType>
     {
     protected:
+        struct Draw
+        {
+            render::ShaderUnitCases &program;
+            uint32_t step;
+            const render::ClusteredLighting *clusters = nullptr;
+        };
+
         void SetUp() override
         {
             constexpr auto variable = "KPENGINE_RUN_SHADER_LAB_GPU_TESTS";
@@ -69,6 +78,7 @@ namespace
                 for (auto &frame : frames_)
                     frame.Cleanup();
                 cases_.Cleanup(*backend_);
+                sampled_.Cleanup(*backend_);
                 if (target_.IsValid())
                     backend_->DestroyRenderTarget(target_);
                 backend_->Cleanup();
@@ -79,9 +89,8 @@ namespace
                 window_->Cleanup();
         }
 
-        void RunCase(std::string_view case_id, const char *filename, uint32_t steps)
+        void PrepareCase(render::ShaderUnitCases &unit, std::string_view case_id, const char *filename)
         {
-            ASSERT_EQ(render::ShaderUnitCases::StepCount(case_id), steps);
             auto &assets = asset::AssetManager::GetInstance();
             const auto id = assets.LoadSync(GetShaderDirectory() + filename);
             ASSERT_TRUE(id.IsValid()) << filename;
@@ -97,8 +106,12 @@ namespace
             ASSERT_EQ(vertex->data->api, GetParam());
             ASSERT_EQ(fragment->data->api, GetParam());
             std::string error;
-            ASSERT_TRUE(cases_.Prepare(*backend_, *vertex->data, *fragment->data, case_id, error)) << error;
+            ASSERT_TRUE(unit.Prepare(*backend_, *vertex->data, *fragment->data, case_id, error)) << error;
+        }
 
+        void RunDraws(const std::vector<Draw> &draws)
+        {
+            const auto steps = static_cast<uint32_t>(draws.size());
             results_.resize(steps);
             std::vector<uint64_t> submissions;
             for (uint32_t step = 0; step < steps; ++step)
@@ -107,7 +120,7 @@ namespace
                 window_->PollEvents();
                 const auto before = backend_->GetLastSubmittedSerial();
                 backend_->BeginFrame();
-                RecordStep(step);
+                RecordStep(step, draws[step]);
                 backend_->EndFrame();
                 if (HasFatalFailure())
                     return;
@@ -130,6 +143,21 @@ namespace
                 ASSERT_EQ(image.submission_serial, submissions[step]);
                 ASSERT_EQ(image.width, kExtent);
                 ASSERT_EQ(image.height, kExtent);
+            }
+        }
+
+        void RunCase(std::string_view case_id, const char *filename, uint32_t steps)
+        {
+            ASSERT_EQ(render::ShaderUnitCases::StepCount(case_id), steps);
+            ASSERT_NO_FATAL_FAILURE(PrepareCase(cases_, case_id, filename));
+            std::vector<Draw> draws;
+            for (uint32_t step = 0; step < steps; ++step)
+                draws.push_back({cases_, step});
+            ASSERT_NO_FATAL_FAILURE(RunDraws(draws));
+            for (uint32_t step = 0; step < steps; ++step)
+            {
+                SCOPED_TRACE(step);
+                const auto &image = results_[step]->image;
                 const auto report = cases_.Evaluate(step, image.native_pixels);
                 EXPECT_TRUE(report.at("passed").get<bool>()) << report.dump();
             }
@@ -140,8 +168,13 @@ namespace
             EXPECT_FALSE(wrong_step.at("passed").get<bool>()) << wrong_step.dump();
         }
 
+        static constexpr uint32_t kExtent = render::ShaderUnitCases::kExtent;
+        render::ShaderUnitCases cases_;
+        render::ShaderUnitCases sampled_;
+        std::vector<std::optional<graphics::RenderTargetReadbackResult>> results_;
+
     private:
-        void RecordStep(uint32_t step)
+        void RecordStep(uint32_t step, const Draw &draw)
         {
             auto *recorder = backend_->GetCommandRecorder();
             ASSERT_NE(recorder, nullptr);
@@ -151,7 +184,9 @@ namespace
             frame.Begin(index, {step + 1}, {kExtent, kExtent});
             std::string error;
             const bool started = recorder->BeginRenderTarget(target_);
-            const bool recorded = started && cases_.Record(frame, *recorder, step, error);
+            const bool recorded = started && (draw.clusters
+                ? draw.program.RecordClustered(frame, *recorder, *draw.clusters, draw.step, error)
+                : draw.program.Record(frame, *recorder, draw.step, error));
             if (started)
                 recorder->EndRenderTarget();
             frame.End();
@@ -168,15 +203,12 @@ namespace
                 }));
         }
 
-        static constexpr uint32_t kExtent = render::ShaderUnitCases::kExtent;
         std::unique_ptr<WindowSystem> window_;
         std::unique_ptr<graphics::RenderBackend> backend_;
         bool initialized_ = false;
         bool drained_ = false;
-        render::ShaderUnitCases cases_;
         graphics::RenderTargetHandle target_;
         std::vector<render::FrameContext> frames_;
-        std::vector<std::optional<graphics::RenderTargetReadbackResult>> results_;
     };
 
     TEST_P(ShaderLabGpuTest, DirectionalNormalIncidence)
@@ -187,6 +219,91 @@ namespace
     TEST_P(ShaderLabGpuTest, GiComposeConfidence)
     {
         RunCase("gi.compose.confidence", "gi_compose.shader", 3);
+    }
+
+    TEST_P(ShaderLabGpuTest, ManyLightsDenseHdr)
+    {
+        using namespace kpengine::render;
+        constexpr auto fixture = "lighting.directional.normal_incidence";
+        ASSERT_NO_FATAL_FAILURE(PrepareCase(cases_, fixture, "deferred_lighting.shader"));
+        ASSERT_NO_FATAL_FAILURE(PrepareCase(sampled_, fixture, "many_lights.shader"));
+
+        // The fixture reconstructs the plane z=0 with an identity inverse view-projection.
+        ClusterLightingView view{Matrix4f::Identity(), Matrix4f::Identity(), kExtent, kExtent, .1f, 2, true};
+        view.view[2][3] = -1;
+        view.projection[2][3] = 1;
+        std::vector<LightGpuData> lights(1000);
+        for (size_t i = 0; i < lights.size(); ++i)
+        {
+            auto &light = lights[i];
+            const bool spot = i % 2 != 0;
+            light.enabled = 1;
+            light.type = static_cast<uint32_t>(spot ? LightGpuType::Spot : LightGpuType::Point);
+            light.position_range = {spot ? .4f : -.4f, .12f * static_cast<float>(i % 7) - .36f, .75f, 2};
+            light.direction_inner_cone = {0, 0, -1, .4f};
+            light.outer_cone_radians = .95f;
+            light.color_intensity = spot ? Vector4f{.3f, .8f, 1, .03f} : Vector4f{1, .6f, .2f, .02f};
+        }
+        lights[0].color_intensity.w_ = 2;
+        ClusteredLighting exact, dense, overflow, misses, disabled;
+        ClusterLightingSettings settings;
+        settings.depth_slices = 1;
+        settings.max_lights_per_cluster = 1024;
+        ASSERT_EQ(exact.Prepare(lights, view, settings).header.identity[0], kClusterLightingAbi);
+        settings.many_lights = true;
+        ASSERT_EQ(dense.Prepare(lights, view, settings).header.identity[0], kManyLightsAbi);
+        settings.max_lights_per_cluster = 128;
+        ASSERT_EQ(overflow.Prepare(lights, view, settings).dense_overflowed_clusters, 1u);
+        for (auto &light : lights) light.enabled = 0;
+        disabled.Prepare(lights, view, settings);
+        for (auto &light : lights)
+        {
+            light.enabled = 1;
+            if (light.type == static_cast<uint32_t>(LightGpuType::Point))
+                light.position_range.w_ = .25f;
+            else
+                light.direction_inner_cone.z_ = 1;
+        }
+        ASSERT_EQ(misses.Prepare(lights, view, settings).dense_overflowed_clusters, 1u);
+
+        constexpr uint32_t phases = 256;
+        std::vector<Draw> draws{{cases_, 0, &exact}, {sampled_, 0, &exact},
+                                {sampled_, 0, &misses}, {sampled_, 0, &disabled},
+                                {sampled_, 0, &dense}, {sampled_, 0, &overflow}};
+        const auto first = draws.size();
+        for (uint32_t phase = 0; phase < phases; ++phase)
+            draws.push_back({sampled_, phase, &overflow});
+        ASSERT_NO_FATAL_FAILURE(RunDraws(draws));
+
+        const auto pixels = [&](size_t i) -> const auto & { return results_[i]->image.native_pixels; };
+        EXPECT_EQ(pixels(0), pixels(1)) << "v2 must force the exact path";
+        EXPECT_EQ(pixels(4), pixels(5)) << "one cell gives identical ordered cell and slice domains";
+        EXPECT_EQ(pixels(5), pixels(first)) << "same phase must replay exactly";
+        EXPECT_NE(pixels(first), pixels(first + 1)) << "sampling never varied";
+        for (size_t i : {2u, 3u})
+        {
+            const auto dark = MeasureShaderLabGi(pixels(i), kExtent, kExtent, {0, 0, kExtent, kExtent}, false);
+            ASSERT_FALSE(dark.is_null());
+            EXPECT_EQ(dark.at("max").get<double>(), 0.0);
+        }
+
+        // Three vertical regions keep point and spot errors from cancelling across the image.
+        for (uint32_t x = 0; x < kExtent; x += 3)
+        {
+            SCOPED_TRACE(x);
+            double reference = 0, sum = 0;
+            for (size_t i = 0; i <= phases; ++i)
+            {
+                SCOPED_TRACE(i);
+                const auto &image = pixels(i == 0 ? 0 : first + i - 1);
+                const auto stats = MeasureShaderLabGi(image, kExtent, kExtent, {x, 0, 3, kExtent}, false);
+                ASSERT_FALSE(stats.is_null()) << "invalid, negative or nonfinite linear RGB";
+                if (i == 0) reference = stats.at("mean").get<double>();
+                else sum += stats.at("mean").get<double>();
+            }
+            ASSERT_GT(reference, 0);
+            EXPECT_NEAR(sum / phases, reference, .02 * reference);
+        }
     }
 
     INSTANTIATE_TEST_SUITE_P(Native, ShaderLabGpuTest,

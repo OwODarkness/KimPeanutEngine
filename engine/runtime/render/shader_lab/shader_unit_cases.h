@@ -3,6 +3,7 @@
 #include "render/passes/fullscreen_pass_resources.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -12,6 +13,7 @@
 
 namespace kpengine::render
 {
+    class ClusteredLighting;
     class FrameContext;
     class PreparedRenderAssetCatalog;
 
@@ -31,13 +33,18 @@ namespace kpengine::render
         bool Prepare(graphics::RenderBackend &backend, data::ShaderData &vertex, data::ShaderData &fragment,
                      std::string_view case_id, std::string &error);
         bool Record(FrameContext &frame, graphics::CommandRecorder &recorder, uint32_t step, std::string &error);
+        bool RecordClustered(FrameContext &frame, graphics::CommandRecorder &recorder,
+                             const ClusteredLighting &clusters, uint32_t phase, std::string &error);
         nlohmann::json Evaluate(uint32_t step, std::span<const uint8_t> rgba16f) const;
         void Cleanup(graphics::RenderBackend &backend);
 
     private:
         bool CreateInputs(graphics::RenderBackend &backend);
-        bool BindLighting(FrameContext &frame, uint32_t step, graphics::ResourceBindingSetDesc &bindings) const;
+        bool BindLighting(FrameContext &frame, std::span<const std::byte> payload, uint32_t phase,
+                          graphics::ResourceBindingSetDesc &bindings) const;
         bool BindGi(FrameContext &frame, uint32_t step, graphics::ResourceBindingSetDesc &bindings) const;
+        bool Draw(FrameContext &frame, graphics::CommandRecorder &recorder,
+                  const graphics::ResourceBindingSetDesc &desc, std::string &error);
 
         FullscreenPassResources fullscreen_;
         graphics::PipelineHandle pipeline_{};

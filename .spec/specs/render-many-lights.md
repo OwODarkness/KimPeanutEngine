@@ -1,6 +1,6 @@
 # Many-light rendering acceptance
 
-**Proposed · 2026-12-12 · Render**
+**In progress · 2026-12-12 · Render**
 
 [Parent roadmap](../../docs/render/TODO.md#many-light-rendering) ·
 [Design](../../docs/render/.plan/many-lights.md) ·

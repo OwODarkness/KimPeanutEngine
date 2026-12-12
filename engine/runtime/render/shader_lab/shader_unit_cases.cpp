@@ -170,22 +170,16 @@ namespace kpengine::render
         return true;
     }
 
-    bool ShaderUnitCases::BindLighting(FrameContext &frame, uint32_t step,
+    bool ShaderUnitCases::BindLighting(FrameContext &frame, std::span<const std::byte> payload, uint32_t phase,
                                        graphics::ResourceBindingSetDesc &bindings) const
     {
-        const auto &test = lights[step];
-        LightGpuData light{};
-        light.enabled = test.enabled ? 1u : 0u;
-        light.color_intensity = {1, 1, 1, test.intensity};
-        light.direction_inner_cone = {0, 0, test.direction_z, 0};
-        ClusterLightingData unclustered;
-        unclustered.header.identity[1] = 1;
-        const auto storage = frame.UploadReadOnlyStorage(unclustered.Pack(std::span(&light, 1)), 4);
+        const auto storage = frame.UploadReadOnlyStorage(payload, 4);
         if (!storage.buffer.IsValid()) return false;
 
         DeferredLightingGpuData camera{};
         camera.inverse_view_projection = Matrix4f::Identity();
         camera.camera_world_position = {0, 0, 1, 1};
+        camera.directional_shadow_params.w_ = static_cast<float>(phase);
         // Disabling IBL adds a constant ambient term. Sample black IBL instead.
         camera.environment_ibl_params = {1, 2, 1, 0};
         const auto constants = frame.AllocateUniform(camera);
@@ -233,9 +227,38 @@ namespace kpengine::render
         error.clear();
         if (!frame.IsActive() || step >= StepCount(case_id_)) return Reject(error, "invalid_shader_unit_step");
         graphics::ResourceBindingSetDesc desc{};
-        const bool bound = case_id_ == lighting ? BindLighting(frame, step, desc) : BindGi(frame, step, desc);
-        if (!bound)
+        if (case_id_ == lighting)
+        {
+            const auto &test = lights[step];
+            LightGpuData light{};
+            light.enabled = test.enabled ? 1u : 0u;
+            light.color_intensity = {1, 1, 1, test.intensity};
+            light.direction_inner_cone = {0, 0, test.direction_z, 0};
+            ClusterLightingData unclustered;
+            unclustered.header.identity[1] = 1;
+            if (!BindLighting(frame, unclustered.Pack(std::span(&light, 1)), 0, desc))
+                return Reject(error, "shader_unit_upload_failed");
+        }
+        else if (!BindGi(frame, step, desc))
             return Reject(error, "shader_unit_upload_failed");
+        return Draw(frame, recorder, desc, error);
+    }
+
+    bool ShaderUnitCases::RecordClustered(FrameContext &frame, graphics::CommandRecorder &recorder,
+                                          const ClusteredLighting &clusters, uint32_t phase, std::string &error)
+    {
+        error.clear();
+        if (!frame.IsActive() || case_id_ != lighting || clusters.Payload().empty())
+            return Reject(error, "invalid_shader_unit_lighting");
+        graphics::ResourceBindingSetDesc desc{};
+        if (!BindLighting(frame, clusters.Payload(), phase, desc))
+            return Reject(error, "shader_unit_upload_failed");
+        return Draw(frame, recorder, desc, error);
+    }
+
+    bool ShaderUnitCases::Draw(FrameContext &frame, graphics::CommandRecorder &recorder,
+                               const graphics::ResourceBindingSetDesc &desc, std::string &error)
+    {
         const auto bindings = frame.AllocateResourceBindingSet(pipeline_, desc);
         if (!bindings.IsValid() || !recorder.BindPipeline(pipeline_))
             return Reject(error, "shader_unit_pipeline_binding_failed");

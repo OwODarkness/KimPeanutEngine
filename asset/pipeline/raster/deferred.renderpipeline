@@ -3,6 +3,20 @@
   "kind": "fragment",
   "id": "deferred",
   "interface": {
+    "parameters": {
+      "many_lights": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 2
+      },
+      "cluster_max_lights": {
+        "type": "integer",
+        "default": 128,
+        "minimum": 0,
+        "maximum": 1024
+      }
+    },
     "inputs": {
       "taa_history": {
         "kind": "texture"
@@ -99,6 +113,10 @@
     },
     "lighting": {
       "asset": "../features/lighting/lighting.renderpipeline",
+      "parameters": {
+        "many_lights": {"parameter": "many_lights"},
+        "cluster_max_lights": {"parameter": "cluster_max_lights"}
+      },
       "inputs": {
         "gbuffer": "geometry.gbuffer",
         "directional": "shadows.directional",

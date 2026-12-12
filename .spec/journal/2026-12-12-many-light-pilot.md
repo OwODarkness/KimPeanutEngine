@@ -1,0 +1,114 @@
+# Dense local lighting pilot · 2026-12-12
+
+[Acceptance](../specs/render-many-lights.md) · [Plan](../../docs/render/.plan/many-lights.md)
+
+## Scope and ownership
+
+The question is whether a bounded number of local BRDF and visibility
+evaluations can reduce the Candle Dungeon lighting cost while preserving
+the original admitted records and converging to their direct lighting.
+Keep the original graph selectable, preserve sparse and invalid-grid
+behavior, test linear energy and report final-image quality separately.
+
+- Inspected the light record builder, clustered assignment and deferred
+  pass. Keep the 1,024-record admission and shadow bindings unchanged.
+  ClusteredLighting owns the cached primary and sampling domain. It can
+  reuse the conservative cell intersections and complete slice lists.
+  Disabled and sparse requests still upload v2.
+- Inspected GI preparation, the built-in asset catalog, graph instances
+  and the deferred fragment. The existing asset preparation path supplies
+  both variants of one new program. DeferredLightingPass lazily creates
+  and releases its two optional pipelines in the normal cleanup path.
+  Reuse FrameContext storage, the lighting constants, the existing shader
+  loop and graph access declarations. No new RHI binding, temporal image,
+  additional graph pass, external library or persistent reservoir.
+- Sampling applies only to Vulkan opaque deferred lighting. Directionals
+  and rectangles remain global. A primary is evaluated exactly. A dense
+  cell has two weighted reservoirs with eight draws each. Range, cone,
+  luminance and cosine determine the proxy. Primary and miss draws score
+  zero. Each retained sample uses the same BRDF and visibility functions
+  as the exact loop. The shader advances the phase only on accepted
+  sampled frames with TAA. Without TAA it uses a fixed phase.
+- The graph reports dense and overflowed dense cells even in exact mode
+  for baseline comparison. Candidate and sample metrics describe the
+  configured per-pixel budget. They are not hardware ray counters.
+  See [profiles and diagnostics](../../mcp/README.md#render-profiles).
+  No changes to Aurora GI, transparency, shadow generation or PT.
+
+## Validation
+
+Working tree based on `b614f2e2` with unrelated in-progress editor,
+animation, terrain and other changes. All launches used the local MCP
+server on the Default desktop. Discovery preceded launch, and live
+features and stats were checked again after residency. On some launches
+the first ready frame preceded cluster or TLAS activation. Repeating
+readiness after warm-up verified the requested profile. Path tracing
+stayed off. Debug Vulkan used the Khronos validation layer.
+
+The static fixture is `level/candle_dungeon.level`, camera `crypt_view`
+at (0, 1.68, 11.9), pitch 0°, yaw −90°, vertical FOV 59°. The level
+contains 1,000 candle points and one global directional light. Reject
+comparisons with camera input drift. Use the original RG6 cap of 128 and
+a separate exact control with the same 1,024 cap as the sampled root.
+Temporary controls change only the root ID and raster parameters.
+
+- Debug build targets were KimPeanutEngine, RenderSystemTest,
+  RenderPipelineTest, KimPeanutPipeline and ShaderLabGpuTest.
+  After a CTest name preview, 23 targeted cluster, pass, compiler and
+  capabilities tests passed. The MCP profile suite passed all ten tests.
+  The six GPU tests ran with `KPENGINE_RUN_SHADER_LAB_GPU_TESTS=1`.
+  The 9×9 RGBA16F test uses the real shader with 1,000 mixed point and
+  spot lights, checks zero contribution, replay, complete overflow and
+  three regional means over 256 phases within 2% of exact. It exercises
+  the OpenGL shader in isolation. OpenGL scene rendering remains exact.
+- At 1275 × 724 with TAA off, exact controls agreed in base color and
+  differed by at most one final RGB code. The mode view classified
+  922,783 pixels as dense and 317 as background. With a 32-entry cap
+  all 2,457 dense cells took the slice route instead of losing lights.
+
+## Image and timing results
+
+The initial proposal used eight uniform strata per reservoir. A fixed-seed
+non-TAA capture had mean absolute RGB error 8.66 and p95 36/255. Splitting
+16 strata between the two reservoirs and rotating their jitter by a
+van der Corput sequence gave 8.12 and 35/255. TAA remains important.
+The final Vulkan Debug captures after 100 frames at 1275 × 724 gave
+the following absolute RGB errors in 8-bit codes. A ray-query capture
+with a visibly shifted camera was discarded and repeated.
+
+| TAA on | Full p95 | Chandelier | Left pier | Gate | Floor | Candles | Full maximum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Raster | 4 | 5 | 5 | 4 | 1 | 4 | 73 |
+| Ray queries | 4 | 5 | 6 | 5 | 1 | 5 | 69 |
+
+The largest differences were at the candle edges around (451,484)
+and (705,418). These static final-color checks include temporal jitter.
+The unfiltered image shows obvious grain, especially on stone near the
+candles. The 256-phase linear unit test passed again with the revised draws.
+
+RelWithDebInfo, Vulkan mailbox with VSync off, no validation layer,
+RTX 4070 Laptop GPU driver 617.42, editor viewport 1920 × 1080, TAA on.
+Same build and static camera, 1,001 admitted with zero omitted, complete
+residency, complete GPU timestamps, ≥180 warm frames after sizing, 120
+distinct completed frames per row. FPS is the frame-counter delta over
+a separate six-second interval. Measurements precede the fullscreen change.
+
+| Visibility and path | Frame range | Lighting GPU ms p50 / p95 | Total GPU ms p50 | FPS |
+| --- | --- | ---: | ---: | ---: |
+| Raster exact, cap 128 | 666–864 | 13.80 / 14.79 | 16.19 | 51.9 |
+| Raster exact, cap 1024 | 1099–1341 | 6.13 / 6.18 | 8.06 | 95.0 |
+| Raster sampled, cap 1024 | 1209–1443 | 0.82 / 0.88 | 2.85 | 106.0 |
+| Ray queries exact, cap 1024 | 470–589 | 35.73 / 35.83 | 38.31 | 25.9 |
+| Ray queries sampled, cap 1024 | 1177–1413 | 1.95 / 1.97 | 3.72 | 105.1 |
+
+The 128 cap overflowed 1,514 of 8,160 cells. The 1,024 cap eliminated
+overflow on this view. At equal caps the sampling pass saved 86.7% with
+raster and 94.5% with ray queries. Payload grew from 2,416,560 to 2,496,156
+bytes. Sampled cached assignment took 0.007–0.008 ms median, upload
+0.23–0.28 ms. Frame pacing took 5.2–5.6 ms median in the sampled runs.
+The original-cap ray-query timing was discarded due to a viewport resize.
+
+These are pilot measurements. Repeated paired trials, sparse cost,
+moving lights and camera, light removal, shadow occlusion fixtures and
+reconstruction quality remain open. This evidence does not qualify the
+feature as a default.

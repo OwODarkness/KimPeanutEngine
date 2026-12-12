@@ -94,6 +94,22 @@ namespace
         EXPECT_EQ(LabCapabilities(&frame).at("frame_valid"), false);
     }
 
+    TEST(ShaderLabMetrics, ManyLightsRequiresAnActiveSamplerRatherThanARequest)
+    {
+        auto frame = LabFrame({"render.deferred_lighting"});
+        const auto many = [&] { return LabCapabilities(&frame).at("features").at("many_lights"); };
+        EXPECT_TRUE(many().at("active").is_null());
+        frame.passes[0].metrics = {{"many_lights_requested", 1}, {"many_lights_active", 0},
+                                    {"many_lights_fallback", 4}};
+        EXPECT_EQ(many().at("active"), false);
+        EXPECT_EQ(many().at("fallback"), 4);
+        frame.passes[0].metrics = {{"many_lights_active", 1}, {"many_lights_dense_clusters", 42},
+                                    {"many_lights_slice_clusters", 5}};
+        EXPECT_EQ(many().at("active"), true);
+        EXPECT_EQ(many().at("dense_clusters"), 42);
+        EXPECT_EQ(many().at("slice_clusters"), 5);
+    }
+
     TEST(ShaderLabMetrics, CapabilitiesRequireEffectiveWorldGiAndExecutedQuery)
     {
         auto frame = LabFrame({"render.world_trace", "render.world_query", "render.ssgi_compose"});

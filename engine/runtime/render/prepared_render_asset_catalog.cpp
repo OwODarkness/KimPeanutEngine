@@ -81,6 +81,7 @@ namespace kpengine::render
                 {BuiltInRenderAsset::ComputeFixtureFinalizeProgram, "shader/cg2_finalize.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ComputeFixtureRasterProgram, "shader/cg2_raster.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ShaderLabAoRadiusOne, "shader/shader_lab_ao.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ManyLightsProgram, "shader/many_lights.shader", asset::AssetType::KPAT_ShaderProgram},
             }};
 
         static_assert([] {

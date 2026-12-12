@@ -16,6 +16,7 @@
 #include "render/render_graph/render_graph_inspection.h"
 #include "render/passes/tone_map_pipeline_contract.h"
 #include "../../support/fake_render_backend.h"
+#include "../../support/production_pipeline_fixture.h"
 
 namespace
 {
@@ -262,6 +263,66 @@ TEST(PipelineCompilerTest, WaterTankBindsFixedStateAndPresentsOnlyTheIntegratedS
     ASSERT_FALSE(rejected);
     ASSERT_FALSE(rejected.diagnostics.empty());
     EXPECT_EQ(rejected.diagnostics.front().code, "provider_access");
+}
+
+TEST(PipelineCompilerTest, ManyLightsOptsIntoSamplingOnlyOnDeferredLighting)
+{
+    const auto catalog = CreateRenderFramePassCatalog();
+    const auto environment = CreateRenderFrameEnvironment({});
+    const auto exact = CompileRenderFramePlan(test::LoadPipelineRoot("pipeline/raster.renderpipeline"), catalog, environment);
+    const auto sampled = CompileRenderFramePlan(test::LoadPipelineRoot("pipeline/many_lights.renderpipeline"), catalog, environment);
+    ASSERT_TRUE(exact.Succeeded()) << exact.compilation.diagnostics.front().message;
+    ASSERT_TRUE(sampled.Succeeded()) << sampled.compilation.diagnostics.front().message;
+
+    const auto &baseline = Instance(exact, FixedRenderPassId::DeferredLighting).bindings;
+    const auto &lighting = Instance(sampled, FixedRenderPassId::DeferredLighting);
+    EXPECT_EQ(std::get<int64_t>(baseline.parameters.at("many_lights")), 0);
+    EXPECT_EQ(std::get<int64_t>(baseline.parameters.at("cluster_max_lights")), 128);
+    auto expected = baseline.parameters;
+    expected["many_lights"] = int64_t{1};
+    expected["cluster_max_lights"] = int64_t{1024};
+    EXPECT_EQ(lighting.bindings.parameters, expected);
+    EXPECT_EQ(lighting.bindings.id, baseline.id);
+    EXPECT_EQ(sampled.compilation.graph->Passes().size(), exact.compilation.graph->Passes().size());
+    EXPECT_EQ(lighting.contract->parameters.at("many_lights").impact,
+              PipelineParameterContract::Impact::RecordingOnly);
+    const auto gi = catalog.Find("render.gi_lighting");
+    ASSERT_NE(gi, nullptr);
+    EXPECT_FALSE(gi->parameters.contains("many_lights"));
+    for (const auto *id : {"many_lights_requested", "many_lights_active", "many_lights_dense_clusters",
+                           "many_lights_slice_clusters", "many_lights_fallback", "many_lights_candidates",
+                           "many_lights_samples", "many_lights_diagnostic"})
+    {
+        const auto matches = [id](const auto &metric) { return metric.id == id; };
+        EXPECT_TRUE(std::any_of(lighting.contract->metrics.begin(), lighting.contract->metrics.end(), matches)) << id;
+        EXPECT_FALSE(std::any_of(gi->metrics.begin(), gi->metrics.end(), matches)) << id;
+    }
+}
+
+TEST(PipelineCompilerTest, ManyLightsOverridesRetainCaptureAndRayQueriesAndRejectInvalidModes)
+{
+    const auto catalog = CreateRenderFramePassCatalog();
+    RenderFrameConditions conditions{};
+    conditions.diagnostic_capture = true;
+    conditions.ray_query_shadow = true;
+    const auto environment = CreateRenderFrameEnvironment(conditions);
+    const auto root = test::LoadPipelineRoot("pipeline/many_lights.renderpipeline");
+    const auto compile = [&](int64_t mode) {
+        auto candidate = std::make_shared<data::PipelineArtifact>(*root);
+        candidate->instance_parameters["raster/lighting"]["many_lights"] = mode;
+        return CompileRenderFramePlan(candidate, catalog, environment);
+    };
+    for (const int64_t mode : {0, 2})
+    {
+        const auto plan = compile(mode);
+        ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
+        const auto &lighting = Instance(plan, FixedRenderPassId::DeferredLighting).bindings;
+        EXPECT_EQ(std::get<int64_t>(lighting.parameters.at("many_lights")), mode);
+        EXPECT_TRUE(lighting.inputs.contains("tlas"));
+        EXPECT_TRUE(plan.pipeline->exports.contains("capture"));
+    }
+    EXPECT_FALSE(compile(-1).Succeeded());
+    EXPECT_FALSE(compile(3).Succeeded());
 }
 
 TEST(PipelineCompilerTest, TransparentLoadsLitHdrAndSamplesOnlyOpaqueDepth)

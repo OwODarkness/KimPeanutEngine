@@ -102,6 +102,18 @@ namespace kpengine::render
         lights["admitted_lights"] = Metric(executed, lighting, "admitted_lights");
         lights["light_admission_omitted"] = Metric(executed, lighting, "light_admission_omitted");
 
+        constexpr auto deferred = "render.deferred_lighting";
+        const auto sampling = Metric(executed, deferred, "many_lights_active");
+        if (!executed.contains(deferred)) feature("many_lights", false, "not_executed");
+        else if (sampling == 0 || sampling == 1)
+            feature("many_lights", sampling == 1, "many_lights_active_metric");
+        else feature("many_lights", std::nullopt, "unknown_many_lights");
+        auto &many = features["many_lights"];
+        many["display_name"] = "Many Lights";
+        for (const char *field : {"requested", "dense_clusters", "slice_clusters", "fallback",
+                                  "candidates", "samples", "diagnostic"})
+            many[field] = Metric(executed, deferred, std::string("many_lights_") + field);
+
         const auto compose = executed.contains("render.ssgi_compose")
             ? "render.ssgi_compose" : "render.gi_compose";
         const auto effective = Metric(executed, compose, "gi_effective_mode");

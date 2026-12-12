@@ -172,6 +172,13 @@ namespace kpengine::render
         c.inputs["tlas"] = Group(Role::SceneTlas, Kind::AccelerationStructure, Usage::AccelerationStructureRead, Stage::FragmentShader); c.inputs["tlas"].optional = true;
         c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment);
         auto gi_lighting = c;
+        auto &many_lights = c.parameters["many_lights"];
+        many_lights = {PipelineParameterContract::Kind::Integer, data::PipelineParameter{int64_t{0}}, 0.0, 2.0};
+        many_lights.impact = PipelineParameterContract::Impact::RecordingOnly;
+        for (const auto *metric : {"many_lights_requested", "many_lights_active", "many_lights_dense_clusters",
+                                   "many_lights_slice_clusters", "many_lights_fallback", "many_lights_candidates",
+                                   "many_lights_samples", "many_lights_diagnostic"})
+            c.metrics.push_back({metric, GraphMetricUnit::Count, GraphMetricAggregation::Sum, "ManyLights"});
         add(FixedRenderPassId::DeferredLighting, std::move(c));
         gi_lighting.type = "render.gi_lighting";
         gi_lighting.inputs["gbuffer"].scope = Scope::Colors(0b1100111, true);

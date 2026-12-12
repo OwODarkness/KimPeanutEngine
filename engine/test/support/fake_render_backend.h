@@ -58,6 +58,7 @@ namespace kpengine::test
         bool fail_render_target_usage = false;
         bool fail_buffer_usage = false;
         bool fail_storage_write = false;
+        GraphicsAPIType graphics_api = GraphicsAPIType::GRAPHICS_API_OPENGL;
         bool throw_storage_create = false;
         size_t fail_storage_above_bytes = SIZE_MAX;
         int storage_create_count = 0, buffer_destroy_count = 0;
@@ -479,7 +480,7 @@ namespace kpengine::test
 
         GraphicsAPIType GetGraphicsAPI() const override
         {
-            return GraphicsAPIType::GRAPHICS_API_OPENGL;
+            return probe_->graphics_api;
         }
 
         graphics::IEditorPresentationBridge *GetEditorPresentationBridge() override

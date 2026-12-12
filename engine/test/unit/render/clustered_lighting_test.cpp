@@ -59,6 +59,24 @@ namespace
         return lights;
     }
 
+    ClusterLightingView SingleTile()
+    {
+        auto view = View();
+        view.view = Matrix4f::Identity();
+        view.width = view.height = 64;
+        return view;
+    }
+
+    LightGpuData LocalPoint()
+    {
+        LightGpuData light{};
+        light.enabled = 1;
+        light.type = static_cast<uint32_t>(LightGpuType::Point);
+        light.color_intensity = {1, 1, 1, 1};
+        light.position_range = {0, 0, -1, .25f};
+        return light;
+    }
+
     void CheckConservative(bool orthographic, bool jitter)
     {
         auto view = View(orthographic);
@@ -211,4 +229,154 @@ TEST(ClusteredLightingTest, ExpandedEncodingCompactsInvalidRecordsAndReportsBoun
     EXPECT_EQ(records.size(), 128);
     EXPECT_EQ(records.front().type, static_cast<uint32_t>(LightGpuType::Point));
     EXPECT_TRUE(BuildLightGpuRecords(lights, {}, 0).empty());
+}
+
+TEST(ClusteredLightingTest, ManyLightsKeepsSparsePayloadsExactAndAddsDenseMetadataOnlyWhenRequested)
+{
+    const auto view = SingleTile();
+    for (const uint32_t count : {0u, 8u, 9u, 32u, 33u, 127u, 128u, 129u, 1000u, 1024u, 1025u})
+    {
+        SCOPED_TRACE(count);
+        std::vector<LightGpuData> lights(count, LocalPoint());
+        if (count > 1024) lights.back().color_intensity.w_ = 100;
+        ClusterLightingSettings settings;
+        settings.depth_slices = 1;
+        const auto exact = BuildClusteredLighting(lights, view, settings);
+        EXPECT_EQ(exact.header.identity[0], 2u);
+        EXPECT_EQ(exact.header.offsets[0], 0u);
+        settings.many_lights = true;
+        const auto sampled = BuildClusteredLighting(lights, view, settings);
+        const uint32_t admitted = std::min(count, 1024u);
+        EXPECT_EQ(sampled.header.identity[1], admitted);
+        EXPECT_EQ(sampled.dense_clusters, count > 32 ? 1u : 0u);
+        EXPECT_EQ(sampled.dense_overflowed_clusters, count > 128 ? 1u : 0u);
+        if (count <= 32)
+        {
+            EXPECT_EQ(sampled.Pack(lights), exact.Pack(lights));
+            continue;
+        }
+        EXPECT_EQ(sampled.header.identity[0], 3u);
+        const auto tail = sampled.header.offsets[0];
+        ASSERT_EQ(tail, exact.words.size());
+        ASSERT_EQ(sampled.words.size(), tail + 4 + admitted);
+        EXPECT_TRUE(std::equal(exact.words.begin(), exact.words.end(), sampled.words.begin()));
+        EXPECT_EQ(sampled.words[tail], admitted);
+        EXPECT_EQ(sampled.words[tail + 1], 0u);
+    }
+}
+
+TEST(ClusteredLightingTest, ManyLightsPacksFullSliceDomainsBeforeEitherOverflowWithoutGlobals)
+{
+    std::vector<LightGpuData> lights(1007, LocalPoint());
+    lights[0].type = static_cast<uint32_t>(LightGpuType::Directional);
+    lights[1].direction_inner_cone.w_ = 1;
+    lights[2].enabled = 0;
+    lights[1002].type = static_cast<uint32_t>(LightGpuType::Spot);
+    lights[1002].color_intensity.w_ = 10;
+    for (size_t i = 1003; i < lights.size(); ++i) lights[i].position_range.z_ = -10;
+
+    for (const bool exhaust_indices : {false, true})
+    {
+        SCOPED_TRACE(exhaust_indices);
+        ClusterLightingSettings settings;
+        settings.many_lights = true;
+        settings.depth_slices = 2;
+        if (exhaust_indices)
+        {
+            settings.max_lights_per_cluster = 1024;
+            settings.max_indices = 0;
+        }
+        const auto data = BuildClusteredLighting(lights, SingleTile(), settings);
+        ASSERT_EQ(data.header.identity[0], kManyLightsAbi);
+        EXPECT_EQ(data.header.grid[3], 2u);
+        EXPECT_EQ(data.dense_clusters, 1u);
+        EXPECT_EQ(data.dense_overflowed_clusters, 1u);
+        EXPECT_EQ(data.overflowed_clusters, exhaust_indices ? 2u : 1u);
+        EXPECT_FALSE(data.LocalCandidates(0));
+        EXPECT_EQ(data.LocalCandidates(1).has_value(), !exhaust_indices);
+
+        // One dense and one sparse cell, then two slice headers with absolute word offsets.
+        const auto tail = data.header.offsets[0];
+        std::vector<uint32_t> expected{1000, 1002, 4, kClusterFallback, tail + 8, 1000, tail + 1008, 4};
+        for (uint32_t i = 3; i < lights.size(); ++i) expected.push_back(i);
+        const auto bytes = data.Pack(lights);
+        const auto start = kClusterStoragePrefix + tail * sizeof(uint32_t);
+        ASSERT_EQ(data.header.offsets[3], tail + expected.size());
+        ASSERT_EQ(bytes.size(), start + expected.size() * sizeof(uint32_t));
+        EXPECT_EQ(std::memcmp(bytes.data() + start, expected.data(), expected.size() * sizeof(uint32_t)), 0);
+    }
+}
+
+TEST(ClusteredLightingTest, ManyLightsOverflowSlicesCoverEveryExactCellAcrossProjectionsAndJitter)
+{
+    for (const bool orthographic : {false, true})
+    {
+        auto view = View(orthographic);
+        view.projection[0][2] += .002f;
+        auto lights = Lights(view);
+        auto broad = LocalPoint();
+        broad.position_range.w_ = 1000;
+        lights.insert(lights.end(), 33, broad);
+        ClusterLightingSettings settings;
+        settings.max_lights_per_cluster = 1024;
+        const auto exact = BuildClusteredLighting(lights, view, settings);
+        settings.many_lights = true;
+        settings.max_indices = 0;
+        const auto data = BuildClusteredLighting(lights, view, settings);
+        ASSERT_EQ(data.header.identity[0], kManyLightsAbi);
+        const auto &grid = data.header.grid;
+        const auto cells = grid[0] * grid[1] * grid[2];
+        ASSERT_GT(cells, 0u);
+        ASSERT_EQ(data.dense_overflowed_clusters, cells);
+        const auto tail = data.header.offsets[0];
+        for (uint32_t cell = 0; cell < cells; ++cell)
+        {
+            const auto candidates = exact.LocalCandidates(cell);
+            ASSERT_TRUE(candidates);
+            ASSERT_EQ(data.words.at(tail + 2 * cell), candidates->size());
+            const auto primary = data.words.at(tail + 2 * cell + 1);
+            ASSERT_NE(std::find(candidates->begin(), candidates->end(), primary), candidates->end());
+            const auto slice = cell / (grid[0] * grid[1]);
+            const auto header = tail + 2 * (cells + slice);
+            const auto begin = data.words.at(header), count = data.words.at(header + 1);
+            ASSERT_LE(size_t{begin} + count, data.words.size());
+            const auto domain = std::span(data.words).subspan(begin, count);
+            ASSERT_TRUE(std::includes(domain.begin(), domain.end(), candidates->begin(), candidates->end()));
+        }
+    }
+}
+
+TEST(ClusteredLightingTest, ManyLightsRefreshesPrimaryOnMotionAndDropsTailOnGridOrPolicyChange)
+{
+    ClusteredLighting owner;
+    auto view = SingleTile();
+    std::vector<LightGpuData> lights(35, LocalPoint());
+    ClusterLightingSettings settings;
+    settings.depth_slices = 1;
+    settings.many_lights = true;
+    const auto primary = [&] {
+        const auto &data = owner.Prepare(lights, view, settings);
+        return data.words.at(data.header.offsets[0] + 1);
+    };
+    EXPECT_EQ(primary(), 0u);
+    EXPECT_EQ(primary(), 0u);
+    EXPECT_TRUE(owner.Reused());
+    lights[34].color_intensity.w_ = 20;
+    EXPECT_EQ(primary(), 34u);
+    EXPECT_FALSE(owner.Reused());
+    lights[34].position_range.x_ = 1000;
+    EXPECT_EQ(primary(), 0u);
+    EXPECT_FALSE(owner.Reused());
+    settings.many_lights = false;
+    EXPECT_EQ(owner.Prepare(lights, view, settings).header.identity[0], kClusterLightingAbi);
+    EXPECT_FALSE(owner.Reused());
+    settings.many_lights = true;
+    settings.depth_slices = 16;
+    view.width = 4096;
+    view.height = 2160;
+    const auto &fallback = owner.Prepare(lights, view, settings);
+    EXPECT_EQ(fallback.header.identity[0], kClusterLightingAbi);
+    EXPECT_FALSE(fallback.header.identity[3]);
+    EXPECT_EQ(fallback.header.identity[1], lights.size());
+    EXPECT_EQ(owner.Payload().size(), kClusterStoragePrefix);
 }

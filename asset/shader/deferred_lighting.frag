@@ -408,8 +408,9 @@ float spot_cone_attenuation(vec3 spot_direction, vec3 surface_to_light,
     return attenuation * attenuation;
 }
 
-bool find_cluster_list(vec3 world_position, out uint offset, out uint count)
+bool find_cluster_list(vec3 world_position, out uint offset, out uint count, out uint cluster)
 {
+    cluster = 0xffffffffu;
     if (frame_lighting.header.w == 0u) return false;
     vec4 world = vec4(world_position, 1.0);
     float depth = -(frame_lighting.cluster_view * world).z;
@@ -422,12 +423,86 @@ bool find_cluster_list(vec3 world_position, out uint offset, out uint count)
         : log(depth / domain.x) * domain.z;
     uvec3 grid = frame_lighting.cluster_grid.xyz;
     uvec3 cell = min(uvec3(vec3(uv, max(t, 0.0)) * vec3(grid)), grid - 1u);
-    uint cluster = (cell.z * grid.y + cell.y) * grid.x + cell.x;
+    cluster = (cell.z * grid.y + cell.y) * grid.x + cell.x;
     uint header_word = frame_lighting.cluster_offsets.y + cluster * 2u;
     offset = frame_lighting.cluster_words[header_word];
     count = frame_lighting.cluster_words[header_word + 1u];
     return count != 0xffffffffu;
 }
+
+#if KP_MANY_LIGHTS
+// v3 appends (raw count, primary) per cell, then (absolute offset, count) per slice.
+bool dense_domain(uint cell, inout uint offset, inout uint count, out uint primary)
+{
+    if (cell == 0xffffffffu || frame_lighting.header.x != 3u) return false;
+    uvec4 offsets = frame_lighting.cluster_offsets;
+    uint metadata = offsets.x + 2u * cell;
+    if (metadata + 1u >= offsets.w) return false;
+    uint raw = frame_lighting.cluster_words[metadata];
+    if (raw <= 32u) return false;
+    primary = frame_lighting.cluster_words[metadata + 1u];
+    if (primary >= frame_lighting.header.y) return false;
+    if (count == 0xffffffffu)
+    {
+        uvec3 grid = frame_lighting.cluster_grid.xyz;
+        uint plane = grid.x * grid.y;
+        uint slice = offsets.x + 2u * (plane * grid.z + cell / plane);
+        if (slice + 1u >= offsets.w) return false;
+        offset = frame_lighting.cluster_words[slice];
+        count = frame_lighting.cluster_words[slice + 1u];
+    }
+    return count >= raw && count <= frame_lighting.header.y &&
+           offset < offsets.w && count <= offsets.w - offset;
+}
+
+float random_unit(inout uint state)
+{
+    state = state * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return float(((word >> 22u) ^ word) >> 9u) * (1.0 / 8388608.0);
+}
+
+float local_importance(uint index, vec3 position, vec3 normal)
+{
+    LightGpuData light = frame_lighting.lights[index];
+    vec3 delta = light.position_range.xyz - position;
+    float distance_to_light = length(delta);
+    if (distance_to_light >= light.position_range.w) return 0.0;
+    vec3 direction = delta / max(distance_to_light, 1e-4);
+    float attenuation = point_range_attenuation(distance_to_light, light.position_range.w);
+    if (light.type == LIGHT_TYPE_SPOT)
+        attenuation *= spot_cone_attenuation(light.direction_inner_cone.xyz, direction,
+                                              light.direction_inner_cone.w, light.outer_cone_radians);
+    float power = dot(abs(light.color_intensity.rgb * light.color_intensity.a), vec3(.2126, .7152, .0722));
+    return power * attenuation * max(dot(normal, direction), 0.0);
+}
+
+// Interleave the two reservoirs across 16 strata. Rotate the jitter within
+// each stratum over submitted frames, independently of winner selection.
+uint sample_local(uint offset, uint count, uint primary, vec3 position, vec3 normal,
+                  uint parity, float rotation, inout uint jitter, inout uint rng, out float weight)
+{
+    const uint draws = 8u;
+    uint winner = primary;
+    float total = 0.0, retained = 0.0;
+    for (uint draw = 0u; draw < draws; ++draw)
+    {
+        float within = fract(random_unit(jitter) + rotation);
+        float u = (float(2u * draw + parity) + within) / float(2u * draws);
+        uint i = frame_lighting.cluster_words[offset + min(uint(u * float(count)), count - 1u)];
+        float score = i == primary ? 0.0 : local_importance(i, position, normal);
+        total += score;
+        if (random_unit(rng) * total < score)
+        {
+            winner = i;
+            retained = score;
+        }
+    }
+    // Conditional selection is retained / total. Count misses and the primary as zero draws.
+    weight = retained > 0.0 ? (total / retained) * (float(count) / (2.0 * float(draws))) : 0.0;
+    return winner;
+}
+#endif
 
 vec3 direct_brdf(vec3 normal, vec3 view_direction, vec3 light_direction,
                  vec3 albedo, float metallic, float roughness, vec3 f0)
@@ -450,6 +525,13 @@ void main()
     float depth = texture(gbuffer_depth, frag_texcoord).r;
     if (depth >= 0.999999)
     {
+#if KP_MANY_LIGHTS
+        if (lighting_constants.directional_shadow_params.w < 0.0)
+        {
+            out_color = vec4(0, 0, 0, 1);
+            return;
+        }
+#endif
 #if KP_RAY_QUERY
         // Keep the RT validation image focused on geometry and direct lighting.
         out_color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -476,16 +558,55 @@ void main()
     vec3 f0 = mix(vec3(0.04), albedo, metallic);
     vec3 direct = vec3(0.0);
 
-    uint light_count = frame_lighting.header.x == LIGHT_ABI_VERSION
-                           ? min(frame_lighting.header.y, MAX_FRAME_LIGHTS)
-                           : 0u;
-    uint list_offset = 0u, list_count = 0u;
-    bool clustered = find_cluster_list(world_position, list_offset, list_count);
+    uint light_count = min(frame_lighting.header.y, MAX_FRAME_LIGHTS);
+    uint list_offset, list_count, cell;
+    bool clustered = find_cluster_list(world_position, list_offset, list_count, cell);
+#if KP_MANY_LIGHTS
+    float phase = lighting_constants.directional_shadow_params.w;
+    uint primary;
+    bool dense = dense_domain(cell, list_offset, list_count, primary);
+    if (phase < 0.0)
+    {
+        vec3 color = dense ? (clustered ? vec3(0,0,1) : vec3(0,1,1))
+                           : (clustered || frame_lighting.header.w == 0u ? vec3(0,1,0) : vec3(1,0,0));
+        out_color = vec4(color, 1);
+        return;
+    }
+    uvec3 selected;
+    vec3 weights;
+    if (dense)
+    {
+        uint jitter = uint(gl_FragCoord.x) + (uint(gl_FragCoord.y) << 16u);
+        uint rng = jitter ^ ((uint(phase) + 1u) * 0x9e3779b9u);
+        float rotation = float(bitfieldReverse(uint(phase)) >> 9u) * (1.0 / 8388608.0);
+        selected.x = primary;
+        weights.x = 1.0;
+        selected.y = sample_local(list_offset, list_count, primary, world_position, normal,
+                                  0u, rotation, jitter, rng, weights.y);
+        selected.z = sample_local(list_offset, list_count, primary, world_position, normal,
+                                  1u, rotation, jitter, rng, weights.z);
+        clustered = true;
+        list_count = 3u;
+    }
+#else
+    if (frame_lighting.header.x != LIGHT_ABI_VERSION) light_count = 0u;
+#endif
     uint global_count = clustered ? frame_lighting.cluster_grid.w : 0u;
     uint iterations = clustered ? global_count + list_count : light_count;
     for (uint candidate = 0u; candidate < iterations; ++candidate)
     {
-        uint index = clustered ? (candidate < global_count
+        uint index;
+#if KP_MANY_LIGHTS
+        float sample_weight = 1.0;
+        if (dense && candidate >= global_count)
+        {
+            sample_weight = weights[candidate - global_count];
+            if (sample_weight == 0.0) continue;
+            index = selected[candidate - global_count];
+        }
+        else
+#endif
+        index = clustered ? (candidate < global_count
             ? frame_lighting.cluster_words[candidate]
             : frame_lighting.cluster_words[list_offset + candidate - global_count]) : candidate;
         LightGpuData light = frame_lighting.lights[index];
@@ -582,6 +703,9 @@ void main()
 
         vec3 brdf=direct_brdf(normal,view_direction,light_direction,albedo,metallic,roughness,f0);
         vec3 radiance = light.color_intensity.rgb * light.color_intensity.a * attenuation;
+#if KP_MANY_LIGHTS
+        radiance *= sample_weight;
+#endif
         float shadow_visibility = 1.0;
 #if KP_RAY_QUERY
         if (directional)

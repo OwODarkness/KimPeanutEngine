@@ -60,6 +60,22 @@
       "apis": ["vulkan"], "flags": ["--disable-path-tracing"],
       "expect": {"ray_query_shadows": true, "path_tracing": false, "rtgi": false}
     },
+    "many_lights": {
+      "display_name": "Many Lights",
+      "purpose": "Sample dense local lighting in Candle Dungeon with raster shadows.",
+      "pipeline": "pipeline/many_lights.renderpipeline",
+      "startup_level": "level/candle_dungeon.level",
+      "apis": ["vulkan"], "flags": ["--disable-ray-tracing"],
+      "expect": {"many_lights": true, "clustered_lighting": true, "ray_query_shadows": false, "path_tracing": false, "rtgi": false}
+    },
+    "many_lights_rt": {
+      "display_name": "Many Lights with Ray Query Shadows",
+      "purpose": "Sample dense local lighting with hardware ray-query shadows in Candle Dungeon.",
+      "pipeline": "pipeline/many_lights.renderpipeline",
+      "startup_level": "level/candle_dungeon.level",
+      "apis": ["vulkan"], "flags": ["--disable-path-tracing"],
+      "expect": {"many_lights": true, "clustered_lighting": true, "ray_query_shadows": true, "path_tracing": false, "rtgi": false}
+    },
     "screen_gi": {
       "display_name": "Screen Probe GI",
       "purpose": "Screen probes without world probes.",

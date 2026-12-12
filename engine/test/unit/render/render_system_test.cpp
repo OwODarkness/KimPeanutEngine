@@ -2716,9 +2716,12 @@ TEST(DeferredLightingPassTest, StorageAllocationFailureFallsBackToSameFullLightS
 {
     using namespace kpengine::render;
     const auto probe = std::make_shared<BackendProbe>();
+    probe->graphics_api = GraphicsAPIType::GRAPHICS_API_VULKAN;
     FakeBackend backend(probe);
     DeferredLightingPass pass;
-    ASSERT_TRUE(pass.PrepareResources(backend, *BuildPreparedCatalog(), false));
+    const auto assets = BuildPreparedCatalog();
+    ASSERT_TRUE(pass.PrepareResources(backend, *assets, false));
+    pass.PrepareManyLightsResources(backend, *assets, false);
     FullscreenPassResources fullscreen;
     ASSERT_TRUE(fullscreen.Initialize(backend));
     RendererFrameTargets targets;
@@ -2728,7 +2731,7 @@ TEST(DeferredLightingPassTest, StorageAllocationFailureFallsBackToSameFullLightS
     RenderCamera camera;
     camera.SetFarPlane(80);
     EnvironmentFrameBindings environment;
-    std::vector<LightGpuData> lights(32);
+    std::vector<LightGpuData> lights(64);
     for (auto &light : lights)
     {
         light.enabled = 1;
@@ -2745,11 +2748,14 @@ TEST(DeferredLightingPassTest, StorageAllocationFailureFallsBackToSameFullLightS
     probe->fail_storage_above_bytes = (kClusterStoragePrefix + 4095) / 4096 * 4096;
     for (const bool throw_failure : {false, true})
     {
+        inputs.many_lights = throw_failure ? ManyLightsMode::Sample : ManyLightsMode::Exact;
         probe->throw_storage_create = throw_failure;
         frame.Begin(0, {}, {320, 200});
         const auto result = pass.RecordLighting(frame, camera, inputs, fullscreen, *backend.GetCommandRecorder());
         ASSERT_TRUE(result.succeeded);
         EXPECT_EQ(result.storage_fallback, 1);
+        EXPECT_EQ(result.many_lights, ManyLightsMode::Exact);
+        EXPECT_EQ(result.many_lights_fallback, throw_failure ? ManyLightsFallback::Storage : ManyLightsFallback::None);
         EXPECT_EQ(result.clustered, 0);
         const auto &bindings = probe->resource_binding_snapshots.back().bindings;
         const auto storage = std::find_if(bindings.begin(), bindings.end(), [](const auto &value) {
@@ -2759,9 +2765,22 @@ TEST(DeferredLightingPassTest, StorageAllocationFailureFallsBackToSameFullLightS
         const auto &bytes = probe->storage_payloads.at(std::get<graphics::StorageBufferBinding>(*storage).buffer);
         ClusterLightingHeader header;
         std::memcpy(&header, bytes.data(), sizeof(header));
-        EXPECT_EQ(header.identity[1], 32);
+        EXPECT_EQ(header.identity[0], kClusterLightingAbi);
+        EXPECT_EQ(header.identity[1], lights.size());
         EXPECT_EQ(header.identity[3], 0);
         EXPECT_EQ(std::memcmp(bytes.data() + sizeof(header), lights.data(), lights.size() * sizeof(LightGpuData)), 0);
+        frame.End();
+    }
+    probe->fail_storage_above_bytes = SIZE_MAX;
+    probe->throw_storage_create = false;
+    for (const size_t count : {8u, 32u, 64u})
+    {
+        inputs.lights = std::span(lights).first(count);
+        frame.Begin(0, {}, {320, 200});
+        const auto result = pass.RecordLighting(frame, camera, inputs, fullscreen, *backend.GetCommandRecorder());
+        ASSERT_TRUE(result.succeeded);
+        EXPECT_EQ(result.many_lights_fallback, ManyLightsFallback::None);
+        EXPECT_EQ(result.many_lights, count > 32 ? ManyLightsMode::Sample : ManyLightsMode::Exact);
         frame.End();
     }
     probe->fail_storage_write = true;

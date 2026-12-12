@@ -1049,6 +1049,7 @@ namespace kpengine::render
     {
         const bool accepted = submitted && pending_frame_commit_;
         ray_tracing_scene_.CommitSubmittedFrame(accepted);
+        deferred_lighting_pass_.CommitSubmittedFrame(accepted);
         world_irradiance_pass_.Commit(accepted);
         area_shadow_pass_.Commit(accepted);
         water_tank_pass_.CommitSubmittedFrame(accepted);
@@ -1694,6 +1695,11 @@ namespace kpengine::render
             if (handles.size() == 1)
                 scene_tlas = handles.front();
         }
+        const auto many_lights = gi_inputs ? ManyLightsMode::Exact :
+            static_cast<ManyLightsMode>(std::get<int64_t>(active_instance_->parameters.at("many_lights")));
+        if (many_lights != ManyLightsMode::Exact)
+            deferred_lighting_pass_.PrepareManyLightsResources(*backend_, *prepared_assets_,
+                ray_query_requested && scene_tlas.IsValid() && deferred_lighting_pass_.HasRayQueryPipeline());
         const DeferredLightingFrameInputs inputs{
             deferred_lighting_pass_.FrameLighting(), environment_bindings_owner_.Active(),
             *gbuffer_target,
@@ -1713,7 +1719,8 @@ namespace kpengine::render
              static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_depth_slices"))),
              static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_max_lights"))),
              static_cast<uint32_t>(std::get<int64_t>(active_instance_->parameters.at("cluster_index_budget")))} , gi_inputs,
-             gi_inputs && active_instance_->inputs.contains("area_shadow") ? ResolveFrameTexture(RenderFrameResourceRole::AreaShadowHistoryWrite) : nullptr};
+             gi_inputs && active_instance_->inputs.contains("area_shadow") ? ResolveFrameTexture(RenderFrameResourceRole::AreaShadowHistoryWrite) : nullptr,
+             many_lights, profile_.temporal_aa_effective};
         const DeferredLightingRecordResult result = deferred_lighting_pass_.RecordLighting(
             *active_frame_context_, scene_camera_, inputs,
             fullscreen_pass_resources_, active_pass_context_->GetRecorder());
@@ -1724,6 +1731,18 @@ namespace kpengine::render
         active_pass_context_->RecordMetric("light_admission_omitted", static_cast<double>(active_lights_->size() - result.admitted_lights));
         active_pass_context_->RecordMetric("cluster_count", result.cluster_count);
         active_pass_context_->RecordMetric("cluster_overflow", result.overflowed_clusters);
+        if (!gi_inputs)
+        {
+            const bool sampling = result.succeeded && result.many_lights == ManyLightsMode::Sample;
+            active_pass_context_->RecordMetric("many_lights_requested", static_cast<uint32_t>(many_lights));
+            active_pass_context_->RecordMetric("many_lights_active", sampling);
+            active_pass_context_->RecordMetric("many_lights_dense_clusters", result.dense_clusters);
+            active_pass_context_->RecordMetric("many_lights_slice_clusters", result.slice_clusters);
+            active_pass_context_->RecordMetric("many_lights_fallback", static_cast<uint32_t>(result.many_lights_fallback));
+            active_pass_context_->RecordMetric("many_lights_candidates", sampling ? 16 : 0);
+            active_pass_context_->RecordMetric("many_lights_samples", sampling ? 2 : 0);
+            active_pass_context_->RecordMetric("many_lights_diagnostic", result.many_lights == ManyLightsMode::Diagnostic);
+        }
         active_pass_context_->RecordMetric("cluster_max_list", result.max_list);
         active_pass_context_->RecordMetric("cluster_mean_list", result.mean_list);
         active_pass_context_->RecordMetric("cluster_p95_list", result.p95_list);

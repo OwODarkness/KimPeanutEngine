@@ -8,6 +8,8 @@
 namespace kpengine::render
 {
     inline constexpr uint32_t kClusterLightingAbi = 2;
+    inline constexpr uint32_t kManyLightsAbi = 3;
+    inline constexpr uint32_t kManyLightsDenseThreshold = 32;
     inline constexpr uint32_t kClusterMaxLights = 1024;
     inline constexpr uint32_t kClusterFallback = UINT32_MAX;
 
@@ -18,6 +20,7 @@ namespace kpengine::render
         uint32_t depth_slices = 16;
         uint32_t max_lights_per_cluster = 128;
         uint32_t max_indices = 1024 * 1024;
+        bool many_lights = false;
         bool operator==(const ClusterLightingSettings &) const = default;
     };
 
@@ -37,6 +40,7 @@ namespace kpengine::render
         Vector4f depth{};
         Matrix4f view;
         Matrix4f view_projection;
+        // Word offsets: optional v3 sampling tail, cell headers, cell indices, end.
         std::array<uint32_t, 4> offsets{};
     };
     static_assert(sizeof(ClusterLightingHeader) == 192);
@@ -53,9 +57,12 @@ namespace kpengine::render
         uint32_t overflowed_clusters = 0;
         uint32_t max_list = 0, p95_list = 0;
         double mean_list = 0.0;
+        uint32_t dense_clusters = 0;
+        uint32_t dense_overflowed_clusters = 0;
+        bool small_light_set = false;
 
         std::vector<std::byte> Pack(std::span<const LightGpuData> lights) const;
-        // Empty optional means the shader must evaluate the full admitted list.
+        // No exact cell list. Only v3 dense cells have a sampling domain in the tail.
         std::optional<std::span<const uint32_t>> LocalCandidates(uint32_t cluster) const;
     };
 

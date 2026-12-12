@@ -6,10 +6,11 @@ details and stage checklists belong in the linked submodule documents.
 ## Many-light rendering
 
 [Sampling design](.plan/many-lights.md) · [Acceptance and fixtures](../../.spec/specs/render-many-lights.md)
+· [Vulkan pilot](../../.spec/journal/2026-12-12-many-light-pilot.md)
 
 - [ ] **ML0** — measure dense pixel coverage and separate shading, visibility,
   assignment and upload costs, starting with Candle Dungeon.
-- [ ] **ML1** — retain complete proposal coverage through both RG6 overflow paths.
+- [x] **ML1** — retain complete proposal coverage through both RG6 overflow paths.
 - [ ] **ML2** — test the bounded estimator against exact local lighting.
 - [ ] **ML3** — resolve measured noise and motion failures within the time budget.
 - [ ] **ML4** — qualify live performance, quality, recovery and backend fallback.

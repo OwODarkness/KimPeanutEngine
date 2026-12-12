@@ -23,6 +23,9 @@ namespace kpengine::render
 
     class RenderResourceResolver;
 
+    enum class ManyLightsMode : uint32_t { Exact, Sample, Diagnostic };
+    enum class ManyLightsFallback : uint32_t { None, Unsupported, Grid, Pipeline, Storage };
+
     struct DeferredLightingRecordResult
     {
         bool succeeded = false;
@@ -33,6 +36,9 @@ namespace kpengine::render
         uint32_t clustered = 0, admitted_lights = 0, overflowed_clusters = 0;
         uint32_t cluster_count = 0, max_list = 0, p95_list = 0;
         uint32_t assignment_reused = 0, storage_fallback = 0;
+        uint32_t dense_clusters = 0, slice_clusters = 0;
+        ManyLightsMode many_lights = ManyLightsMode::Exact;
+        ManyLightsFallback many_lights_fallback = ManyLightsFallback::None;
         uint32_t area_lights = 0, area_shadow_samples = 0;
         uint32_t area_shadow_reconstructed = 0;
         double mean_list = 0, assignment_cpu_ms = 0, upload_cpu_ms = 0;
@@ -63,6 +69,8 @@ namespace kpengine::render
         ClusterLightingSettings cluster_settings;
         bool gi_inputs = false;
         const RenderTarget *area_shadow = nullptr;
+        ManyLightsMode many_lights = ManyLightsMode::Exact;
+        bool advance_sampling = false;
     };
 
     class DeferredLightingPass final
@@ -81,6 +89,13 @@ namespace kpengine::render
                               const PreparedRenderAssetCatalog &assets,
                               bool ray_query_shadows_supported);
         void Cleanup(graphics::RenderBackend &backend);
+        void PrepareManyLightsResources(graphics::RenderBackend &backend,
+                                        const PreparedRenderAssetCatalog &assets, bool ray_query);
+        void CommitSubmittedFrame(bool accepted) noexcept
+        {
+            if (accepted && sampled_) ++sample_phase_;
+            sampled_ = false;
+        }
         bool PrepareGiResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool ray_query = false, bool area_shadow = false);
         bool HasRayQueryPipeline() const noexcept { return ray_query_pipeline_.IsValid(); }
         bool ResourcesReady(bool ray_query_shadows_supported) const noexcept
@@ -122,6 +137,10 @@ namespace kpengine::render
         graphics::PipelineHandle ray_query_pipeline_;
         graphics::PipelineHandle gi_pipeline_, gi_ray_query_pipeline_;
         graphics::PipelineHandle gi_area_shadow_pipeline_;
+        graphics::PipelineHandle many_lights_pipeline_, many_lights_ray_query_pipeline_;
+        uint32_t sample_phase_ = 0;
+        bool sampled_ = false;
+        bool many_lights_supported_ = false;
         bool ray_query_shadows_supported_ = false;
         bool ray_query_shadow_path_active_ = false;
     };

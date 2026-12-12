@@ -23,11 +23,10 @@ namespace kpengine::render
     {
         std::shared_ptr<const asset::ShaderProgramResource> GetDeferredLightingProgram(
             const PreparedRenderAssetCatalog &assets,
-            asset::ShaderProgramVariant variant, bool gi_ray_query = false, bool area_shadow = false)
+            asset::ShaderProgramVariant variant, BuiltInRenderAsset role)
         {
             const auto program = assets.Get<asset::ShaderProgramResource>(
-                assets.GetBuiltIn(area_shadow ? BuiltInRenderAsset::DeferredGiAreaShadowProgram :
-                    gi_ray_query ? BuiltInRenderAsset::DeferredGiRayQueryProgram : BuiltInRenderAsset::DeferredLightingProgram));
+                assets.GetBuiltIn(role));
             if (!program)
                 return nullptr;
             for (const ShaderStage stage : {ShaderStage::SHADER_STAGE_VERTEX,
@@ -45,9 +44,10 @@ namespace kpengine::render
                                     const PreparedRenderAssetCatalog &assets,
                                     asset::ShaderProgramVariant variant,
                                     graphics::PipelineHandle &pipeline,
-                                    bool ray_query, bool gi_inputs = false, bool area_shadow = false)
+                                    bool ray_query, bool gi_inputs = false, bool area_shadow = false,
+                                    BuiltInRenderAsset role = BuiltInRenderAsset::DeferredLightingProgram)
         {
-            const auto program = GetDeferredLightingProgram(assets, variant, gi_inputs && ray_query, area_shadow);
+            const auto program = GetDeferredLightingProgram(assets, variant, role);
             if (!program)
                 return false;
             const auto vertex = assets.Get<asset::ShaderResource>(program->GetData(
@@ -122,6 +122,7 @@ namespace kpengine::render
         bool ray_query_shadows_supported)
     {
         ray_query_shadows_supported_ = ray_query_shadows_supported;
+        many_lights_supported_ = backend.GetGraphicsAPI() == GraphicsAPIType::GRAPHICS_API_VULKAN;
         if (!CreateLightingPipeline(backend, assets, asset::ShaderProgramVariant::Bound,
                                     pipeline_, false))
             return false;
@@ -137,11 +138,29 @@ namespace kpengine::render
         auto &pipeline = area_shadow ? gi_area_shadow_pipeline_ : ray_query ? gi_ray_query_pipeline_ : gi_pipeline_;
         return pipeline.IsValid() || CreateLightingPipeline(backend, assets,
             ray_query ? asset::ShaderProgramVariant::RayQuery : asset::ShaderProgramVariant::DiffuseInputs,
-            pipeline, ray_query, true, area_shadow);
+            pipeline, ray_query, true, area_shadow,
+            area_shadow ? BuiltInRenderAsset::DeferredGiAreaShadowProgram :
+            ray_query ? BuiltInRenderAsset::DeferredGiRayQueryProgram : BuiltInRenderAsset::DeferredLightingProgram);
+    }
+
+    void DeferredLightingPass::PrepareManyLightsResources(
+        graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets, bool ray_query)
+    {
+        auto &pipeline = ray_query ? many_lights_ray_query_pipeline_ : many_lights_pipeline_;
+        if (!many_lights_supported_ || pipeline.IsValid()) return;
+        CreateLightingPipeline(backend, assets,
+            ray_query ? asset::ShaderProgramVariant::RayQuery : asset::ShaderProgramVariant::Bound,
+            pipeline, ray_query, false, false, BuiltInRenderAsset::ManyLightsProgram);
     }
 
     void DeferredLightingPass::Cleanup(graphics::RenderBackend &backend)
     {
+        if (many_lights_pipeline_.IsValid()) backend.DestroyPipelineResource(many_lights_pipeline_);
+        if (many_lights_ray_query_pipeline_.IsValid()) backend.DestroyPipelineResource(many_lights_ray_query_pipeline_);
+        many_lights_pipeline_ = {};
+        many_lights_ray_query_pipeline_ = {};
+        many_lights_supported_ = sampled_ = false;
+        sample_phase_ = 0;
         if (gi_area_shadow_pipeline_.IsValid()) backend.DestroyPipelineResource(gi_area_shadow_pipeline_);
         gi_area_shadow_pipeline_ = {};
         if (pipeline_.IsValid())
@@ -282,7 +301,7 @@ namespace kpengine::render
                    ray_query_shadows ? "ray_query" : "shadow_map_fallback");
             ray_query_shadow_path_active_ = ray_query_shadows;
         }
-        const graphics::PipelineHandle pipeline = inputs.gi_inputs ? (reconstructed ? gi_area_shadow_pipeline_ : ray_query_shadows ? gi_ray_query_pipeline_ : gi_pipeline_) :
+        graphics::PipelineHandle pipeline = inputs.gi_inputs ? (reconstructed ? gi_area_shadow_pipeline_ : ray_query_shadows ? gi_ray_query_pipeline_ : gi_pipeline_) :
             (ray_query_shadows ? ray_query_pipeline_ : pipeline_);
         if (!pipeline.IsValid() ||
             !fullscreen_resources.Mesh().IsValid() ||
@@ -297,7 +316,16 @@ namespace kpengine::render
             cluster_camera.proj.Transpose(),
             extent.width, extent.height, camera.GetNearPlane(), camera.GetFarPlane(),
             camera.GetProjectionMode() == CameraProjectionMode::Orthographic};
-        const auto &clusters = clustered_lighting_.Prepare(inputs.lights, cluster_view, inputs.cluster_settings);
+        const auto sampling_pipeline = ray_query_shadows ? many_lights_ray_query_pipeline_ : many_lights_pipeline_;
+        auto settings = inputs.cluster_settings;
+        settings.many_lights = inputs.many_lights != ManyLightsMode::Exact;
+        if (settings.many_lights && (!many_lights_supported_ || inputs.gi_inputs || !sampling_pipeline.IsValid()))
+        {
+            result.many_lights_fallback = !many_lights_supported_ || inputs.gi_inputs
+                ? ManyLightsFallback::Unsupported : ManyLightsFallback::Pipeline;
+            settings.many_lights = false;
+        }
+        const auto &clusters = clustered_lighting_.Prepare(inputs.lights, cluster_view, settings);
         result.assignment_cpu_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - assignment_start).count();
         result.assignment_reused = clustered_lighting_.Reused() ? 1u : 0u;
@@ -305,6 +333,8 @@ namespace kpengine::render
         result.clustered = clusters.header.identity[3];
         result.cluster_count = clusters.header.grid[0] * clusters.header.grid[1] * clusters.header.grid[2];
         result.overflowed_clusters = clusters.overflowed_clusters;
+        result.dense_clusters = clusters.dense_clusters;
+        result.slice_clusters = clusters.dense_overflowed_clusters;
         result.max_list = clusters.max_list;
         result.mean_list = clusters.mean_list;
         result.p95_list = clusters.p95_list;
@@ -320,6 +350,18 @@ namespace kpengine::render
             result.clustered = 0;
         }
         if (!storage.buffer.IsValid()) return result;
+        if (settings.many_lights)
+        {
+            if (result.storage_fallback)
+                result.many_lights_fallback = ManyLightsFallback::Storage;
+            else if (!result.clustered && !clusters.small_light_set)
+                result.many_lights_fallback = ManyLightsFallback::Grid;
+            else if (clusters.header.identity[0] == kManyLightsAbi || inputs.many_lights == ManyLightsMode::Diagnostic)
+            {
+                pipeline = sampling_pipeline;
+                result.many_lights = inputs.many_lights;
+            }
+        }
         result.storage_bytes = storage.range;
         result.upload_cpu_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - upload_start).count();
@@ -344,6 +386,14 @@ namespace kpengine::render
                 (shadow.projection * shadow.view).Transpose();
             lighting_data.directional_shadow_params = Vector4f{
                 0.0005f, 0.002f, 1.0f / static_cast<float>(shadow.job.resolution), 0.0f};
+        }
+        // Reserved component is consumed only by the sampling variants. Freeze the seed without TAA.
+        if (result.many_lights == ManyLightsMode::Diagnostic)
+            lighting_data.directional_shadow_params.w_ = -1.0f;
+        else if (result.many_lights == ManyLightsMode::Sample && inputs.advance_sampling)
+        {
+            lighting_data.directional_shadow_params.w_ = static_cast<float>(sample_phase_ & 0xffffu);
+            sampled_ = true;
         }
         if (inputs.spot_shadow != nullptr)
         {

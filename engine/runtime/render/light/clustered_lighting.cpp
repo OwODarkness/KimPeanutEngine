@@ -9,6 +9,13 @@ namespace kpengine::render
 {
     namespace
     {
+        constexpr uint32_t kMaxCells = 32768;
+        constexpr uint32_t kMaxSlices = 32;
+        constexpr uint32_t kMaxIndices = 1024 * 1024;
+        // Globals, both cell tables, RG6 indices, then all slice headers and lists.
+        static_assert(kClusterMaxLights + 4ull * kMaxCells + kMaxIndices +
+                      kMaxSlices * (2ull + kClusterMaxLights) < UINT32_MAX);
+
         bool Finite(const Vector4f &v)
         {
             return std::isfinite(v.x_) && std::isfinite(v.y_) &&
@@ -28,10 +35,10 @@ namespace kpengine::render
             Vector3f maximum{-std::numeric_limits<float>::max()};
         };
 
-        bool Intersects(const CellBounds &cell, const Vector3f &center, float radius)
+        bool Intersects(const CellBounds &cell, const Vector3f &center, float radius, float &distance_squared)
         {
             const float conservative_radius = radius + 1e-4f * std::max(1.0f, radius);
-            float distance_squared = 0.0f;
+            distance_squared = 0.0f;
             // Most cells are outside a finite light's depth interval.
             for (const size_t axis : {2u, 0u, 1u})
             {
@@ -40,6 +47,59 @@ namespace kpengine::render
                 distance_squared += delta * delta;
             }
             return distance_squared <= conservative_radius * conservative_radius;
+        }
+
+        struct PrimaryRank
+        {
+            double luminance, inverse_range_squared;
+            float distance_squared;
+        };
+
+        uint32_t SelectPrimary(std::span<const uint32_t> candidates, std::span<const PrimaryRank> ranks)
+        {
+            uint32_t primary = candidates.front();
+            double best = 0.0;
+            for (const uint32_t index : candidates)
+            {
+                // Nearest-point attenuation ignores occlusion and spot cones for ranking only.
+                const auto &rank = ranks[index];
+                const double ratio_squared = rank.distance_squared * rank.inverse_range_squared;
+                const double score = rank.luminance * std::max(0.0, 1.0 - ratio_squared * ratio_squared) /
+                                     std::max(1e-4f, rank.distance_squared);
+                if (score > best)
+                {
+                    best = score;
+                    primary = index;
+                }
+            }
+            return primary;
+        }
+
+        void AppendSamplingDomain(ClusterLightingData &data, std::span<const uint32_t> counts,
+                                  std::span<const uint32_t> primaries,
+                                  std::span<const std::vector<uint32_t>> slices)
+        {
+            auto &words = data.words;
+            data.header.identity[0] = kManyLightsAbi;
+            data.header.offsets[0] = static_cast<uint32_t>(words.size());
+            const size_t slice_headers = words.size() + 2 * counts.size();
+            const size_t slice_indices = slice_headers + 2 * slices.size();
+            size_t word_count = slice_indices;
+            for (const auto &slice : slices) word_count += slice.size();
+            words.reserve(word_count);
+            words.resize(slice_indices);
+            for (size_t i = 0; i < counts.size(); ++i)
+            {
+                const size_t cell = data.header.offsets[0] + 2 * i;
+                words[cell] = counts[i];
+                words[cell + 1] = primaries[i];
+            }
+            for (size_t z = 0; z < slices.size(); ++z)
+            {
+                words[slice_headers + 2 * z] = static_cast<uint32_t>(words.size());
+                words[slice_headers + 2 * z + 1] = static_cast<uint32_t>(slices[z].size());
+                words.insert(words.end(), slices[z].begin(), slices[z].end());
+            }
         }
     }
 
@@ -52,15 +112,15 @@ namespace kpengine::render
         result.header.view_projection = (view.projection * view.view).Transpose();
         const bool valid = settings.enabled && view.width != 0 && view.height != 0 &&
             settings.tile_size >= 16 && settings.tile_size <= 256 &&
-            settings.depth_slices >= 1 && settings.depth_slices <= 32 &&
+            settings.depth_slices >= 1 && settings.depth_slices <= kMaxSlices &&
             settings.max_lights_per_cluster <= kClusterMaxLights &&
-            settings.max_indices <= 1024 * 1024 && std::isfinite(view.near_depth) &&
+            settings.max_indices <= kMaxIndices && std::isfinite(view.near_depth) &&
             std::isfinite(view.far_depth) && view.near_depth > 0 && view.far_depth > view.near_depth;
         if (!valid) return result;
         const uint32_t nx = (view.width - 1) / settings.tile_size + 1;
         const uint32_t ny = (view.height - 1) / settings.tile_size + 1;
         const uint64_t cell_count = uint64_t{nx} * ny * settings.depth_slices;
-        if (cell_count > 32768) return result;
+        if (cell_count > kMaxCells) return result;
 
         std::vector<uint32_t> local_lights;
         for (uint32_t i = 0; i < result.header.identity[1]; ++i)
@@ -78,7 +138,12 @@ namespace kpengine::render
             }
         }
         // Small light sets avoid assignment; shader semantics and capacity stay identical.
-        if (local_lights.size() <= 8) { result.words.clear(); return result; }
+        if (local_lights.size() <= 8)
+        {
+            result.small_light_set = true;
+            result.words.clear();
+            return result;
+        }
         result.header.grid = {nx, ny, settings.depth_slices, static_cast<uint32_t>(result.words.size())};
         const uint32_t headers_offset = static_cast<uint32_t>(result.words.size());
         result.words.resize(headers_offset + static_cast<size_t>(cell_count) * 2);
@@ -115,12 +180,23 @@ namespace kpengine::render
         for (uint32_t z = 0; z <= settings.depth_slices; ++z)
             slice_depths[z] = SliceDepth(view, z, settings.depth_slices);
         std::vector<Vector3f> centers(result.header.identity[1]);
+        std::vector<PrimaryRank> ranks;
+        std::vector<uint32_t> primaries;
+        if (settings.many_lights && local_lights.size() > kManyLightsDenseThreshold)
+            ranks.resize(result.header.identity[1]);
         for (const uint32_t i : local_lights)
         {
             const Vector4f center = view.view * Vector4f{
                 lights[i].position_range.x_, lights[i].position_range.y_, lights[i].position_range.z_, 1.0f};
             if (!Finite(center)) return ClusterLightingData{result.header};
             centers[i] = {center.x_, center.y_, center.z_};
+            if (!ranks.empty())
+            {
+                const auto &c = lights[i].color_intensity;
+                const double range = std::max(1e-4f, lights[i].position_range.w_);
+                ranks[i] = {(0.2126 * c.x_ + 0.7152 * c.y_ + 0.0722 * c.z_) * c.w_,
+                            1.0 / (range * range), 0.0f};
+            }
         }
         std::vector<std::vector<uint32_t>> slice_lights(settings.depth_slices);
         for (uint32_t z = 0; z < settings.depth_slices; ++z)
@@ -158,8 +234,23 @@ namespace kpengine::render
             }
             candidates.clear();
             for (const uint32_t i : slice_lights[z])
-                if (Intersects(bounds, centers[i], lights[i].position_range.w_)) candidates.push_back(i);
+            {
+                float distance_squared;
+                if (!Intersects(bounds, centers[i], lights[i].position_range.w_, distance_squared)) continue;
+                candidates.push_back(i);
+                if (!ranks.empty()) ranks[i].distance_squared = distance_squared;
+            }
             const uint32_t count = static_cast<uint32_t>(candidates.size());
+            const bool dense = count > kManyLightsDenseThreshold;
+            if (dense)
+            {
+                ++result.dense_clusters;
+                if (!ranks.empty())
+                {
+                    if (primaries.empty()) primaries.resize(static_cast<size_t>(cell_count), kClusterFallback);
+                    primaries[counts.size()] = SelectPrimary(candidates, ranks);
+                }
+            }
             counts.push_back(count);
             result.max_list = std::max(result.max_list, count);
             result.mean_list += count;
@@ -170,6 +261,7 @@ namespace kpengine::render
             {
                 result.words[header + 1] = kClusterFallback;
                 ++result.overflowed_clusters;
+                if (dense) ++result.dense_overflowed_clusters;
             }
             else
             {
@@ -177,6 +269,7 @@ namespace kpengine::render
                 result.words.insert(result.words.end(), candidates.begin(), candidates.end());
             }
         }
+        if (!primaries.empty()) AppendSamplingDomain(result, counts, primaries, slice_lights);
         std::sort(counts.begin(), counts.end());
         result.mean_list /= static_cast<double>(cell_count);
         result.p95_list = counts[(counts.size() - 1) * 95 / 100];
@@ -220,9 +313,12 @@ namespace kpengine::render
     std::optional<std::span<const uint32_t>> ClusterLightingData::LocalCandidates(uint32_t cluster) const
     {
         const size_t header_word = header.offsets[1] + static_cast<size_t>(cluster) * 2;
-        if (!header.identity[3] || header_word + 1 >= header.offsets[2]) return std::nullopt;
+        if (!header.identity[3] || header_word + 1 >= header.offsets[2] || header_word + 1 >= words.size())
+            return std::nullopt;
         const uint32_t offset = words[header_word], count = words[header_word + 1];
-        if (count == kClusterFallback || offset > words.size() || count > words.size() - offset)
+        const size_t end = header.identity[0] == kManyLightsAbi ? header.offsets[0] : words.size();
+        if (count == kClusterFallback || end > words.size() || offset < header.offsets[2] ||
+            offset > end || count > end - offset)
             return std::nullopt;
         return std::span<const uint32_t>(words).subspan(offset, count);
     }

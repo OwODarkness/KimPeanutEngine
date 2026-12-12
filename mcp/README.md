@@ -103,6 +103,24 @@ world query. Use `world_initialized` and `world_dirty` to inspect probe warm-up.
 Feature names and tool keys are independent of development milestones.
 Existing asset paths stay compatible with scene references and scripts.
 Ray-query shadows and progressive path tracing are independent signals.
+
+For dense direct lighting use `many_lights` (raster shadows) or
+`many_lights_rt` (point ray queries) on Vulkan. Both open Candle Dungeon.
+Compare with `raster` or `ray_query_shadows` on the same level. Check
+`features.many_lights` after warm-up. Only a submitted frame with the
+sampling variant and a dense grid reports active. A sparse scene can
+correctly fail this profile check while rendering exactly.
+
+The `raster/lighting` parameter `many_lights` selects exact (0), sampled (1)
+or diagnostic (2). With TAA disabled, sampling uses a fixed phase. For
+the diagnostic view use TAA off and capture `scene_color`. Green denotes
+exact shading, blue a dense cell, cyan a slice, red full-list recovery
+and black the background. This view shows which receivers use each path.
+`dense_clusters` and `slice_clusters` count grid cells, including hidden
+cells. `candidates` and `samples` are per-dense-pixel budgets. Fallback
+codes are 0 for none, 1 for unsupported, 2 for rejected grid, 3 for missing
+pipeline and 4 for storage recovery.
+
 A pass executing does not establish image quality or convergence. For
 quality and timing follow the [Shader Lab workflow](../docs/render/AGENTS.md#shader-lab-workflow).
 

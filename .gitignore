@@ -50,6 +50,7 @@ deprecated/
 !/asset/pipeline/
 /asset/pipeline/**
 !/asset/pipeline/water.renderpipeline
+!/asset/pipeline/many_lights.renderpipeline
 !/asset/pipeline/transparent.renderpipeline
 !/asset/pipeline/underwater.renderpipeline
 !/asset/pipeline/features/lighting/gi_source.renderpipeline
@@ -84,6 +85,7 @@ deprecated/
 !/asset/shader/transparent.shader
 !/asset/shader/transparent.vert
 !/asset/shader/transparent.frag
+!/asset/shader/many_lights.shader
 !/asset/shader/underwater.shader
 !/asset/shader/underwater.frag
 !/asset/shader/water_surface.shader
