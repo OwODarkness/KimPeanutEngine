@@ -548,11 +548,15 @@ namespace kpengine::render
         bindings.insert(bindings.end(), cached_material->bindings.begin(),
                         cached_material->bindings.end());
         FrameResourceBinding resource_binding;
-        const bool frame_storage = std::any_of(draw_bindings.begin(), draw_bindings.end(),
-            [](const auto &binding) { return std::holds_alternative<graphics::StorageBufferBinding>(binding); });
-        if (frame_storage)
+        const bool frame_resources = std::any_of(draw_bindings.begin(), draw_bindings.end(),
+            [](const auto &binding)
+            {
+                return std::holds_alternative<graphics::StorageBufferBinding>(binding) ||
+                       std::holds_alternative<graphics::SampledTextureBinding>(binding);
+            });
+        if (frame_resources)
         {
-            // Frame-slot storage cannot enter persistent descriptor sets.
+            // Frame-slot storage and graph textures can change independently of the material.
             std::sort(bindings.begin(), bindings.end(), [](const auto &a, const auto &b)
             {
                 return std::visit([](const auto &v) { return v.binding; }, a) <

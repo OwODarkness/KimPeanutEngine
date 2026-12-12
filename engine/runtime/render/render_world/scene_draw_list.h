@@ -75,6 +75,9 @@ namespace kpengine::render
         static void SortOpaqueFrontToBack(std::vector<SceneDrawItem> &items,
                                           const Vector3f &camera_position,
                                           const Vector3f &camera_forward);
+        static void SortAlphaBackToFront(std::vector<SceneDrawItem> &items,
+                                         const Vector3f &camera_position,
+                                         const Vector3f &camera_forward);
     };
 }
 

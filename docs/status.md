@@ -1,5 +1,7 @@
 # Project Status
 
+- **Transparency and underwater lighting (2026-12-12)** — Two opt-in render graphs exercise depth-tested alpha blending and an underwater Cornell box with moving waves, RGB dispersion and approximate caustics. [Run instructions and checks](../.spec/journal/2026-12-12-transparent-water.md)
+
 - **Water tank (2026-12-12)** — Physics now drives a 192 × 192 GPU water simulation in an opt-in render graph. The same impact can be held for comparison on Vulkan and OpenGL. [Run instructions and evidence](../.spec/journal/2026-12-12-water-tank.md)
 
 - **Camera approach and TAA history (2026-12-12)** — Shadow refreshes now preserve object IDs and submitted transforms in the shared uniform slot. Local AA refreshes coverage as surfaces approach. In the stepped 58° conveyor replay, moving band error fell 78% across five poses. Two of the four nearest decks still fell below the contrast target. [Evidence and corrected zoom measurements](../.spec/journal/2026-12-12-fast-conveyor-taa.md#approach-correction)

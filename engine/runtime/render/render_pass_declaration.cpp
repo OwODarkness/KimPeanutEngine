@@ -511,7 +511,19 @@ namespace kpengine::render
         c.inputs["state"] = water_state(Role::WaterOutput, "water.output");
         c.outputs["color"] = Texture(Role::SceneColor, Usage::ColorAttachment);
         c.outputs["color"].required_provider = "frame.scene_color";
-        add(FixedRenderPassId::WaterSurface, std::move(c));
+        add(FixedRenderPassId::WaterSurface, c);
+        c.type = "render.water_volume";
+        c.inputs["hdr"] = Texture(Role::SceneHdr);
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0b11, true));
+        add(FixedRenderPassId::WaterVolume, std::move(c));
+
+        c = {}; c.type = "render.transparent"; c.owner = "Render/TransparentPass";
+        c.inputs["gbuffer"] = Texture(Role::GBuffer, Usage::Sampled, Scope::Colors(0, true));
+        c.outputs["hdr"] = Texture(Role::SceneHdr, Usage::ColorAttachment);
+        c.outputs["hdr"].layout = RendererFrameTargets::DescribeSceneHdr(1, 1);
+        c.outputs["hdr"].loads = {RenderGraphAttachmentOp::Load};
+        c.metrics.push_back({"transparent_draws", GraphMetricUnit::Count, GraphMetricAggregation::Sum, "TransparentPass"});
+        add(FixedRenderPassId::Transparent, std::move(c));
         return catalog;
     }
 

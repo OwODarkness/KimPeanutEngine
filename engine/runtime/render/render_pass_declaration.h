@@ -152,6 +152,8 @@ namespace kpengine::render
         WaterPredict,
         WaterIntegrate,
         WaterSurface,
+        Transparent,
+        WaterVolume,
 
         Count,
     };

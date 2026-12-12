@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <stdexcept>
 
 #include "asset/asset_manager.h"
 #include "asset/pipeline.h"
@@ -55,6 +56,37 @@ namespace
         hdr.color_attachments[0].format = TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM;
         result.providers["test.color"] = {data::PipelineResourceKind::Texture, hdr};
         return result;
+    }
+
+    CompiledRenderFramePlan CompileTransparentScene(const std::string &root,
+        std::vector<data::PipelineDependencyRevision> shader_ids)
+    {
+        asset::AssetRegisterInfo loaded{};
+        std::string error;
+        const auto path = std::string(KPENGINE_TEST_SOURCE_DIR) + "/asset/pipeline/" + root;
+        if (!asset::LoadPipelineAsset(path, loaded, &error)) throw std::runtime_error(error);
+        const auto source = std::dynamic_pointer_cast<asset::PipelineResource>(loaded.resource);
+        if (!source) throw std::runtime_error("Expected a pipeline asset");
+        for (const auto &shader : shader_ids)
+            EXPECT_EQ(source->document->dependencies.at(shader.name).type, "shader_program");
+        shader_ids.push_back({"_component_raster", 4, std::nullopt});
+        const auto prepared = resource::PreparePipelineBundle(source->bundle, std::move(shader_ids));
+        if (!prepared) throw std::runtime_error(prepared.diagnostics.front().message);
+        auto environment = CreateRenderFrameEnvironment({});
+        environment.width = 853;
+        environment.height = 479;
+        environment.capabilities["ray_tracing"] = environment.capabilities["path_tracing"] = false;
+        return CompileRenderFramePlan(prepared.artifact, CreateRenderFramePassCatalog(), environment);
+    }
+
+    const CompiledPipeline::Instance &Instance(const CompiledRenderFramePlan &plan, FixedRenderPassId id)
+    {
+        for (const auto &pass : plan.compilation.graph->Passes())
+        {
+            const auto &instance = plan.pipeline->instances.at(pass.user_key.value());
+            if (instance.contract->native_key == static_cast<uint64_t>(id)) return instance;
+        }
+        throw std::runtime_error("Missing required pass in compiled scene graph");
     }
 }
 
@@ -230,6 +262,53 @@ TEST(PipelineCompilerTest, WaterTankBindsFixedStateAndPresentsOnlyTheIntegratedS
     ASSERT_FALSE(rejected);
     ASSERT_FALSE(rejected.diagnostics.empty());
     EXPECT_EQ(rejected.diagnostics.front().code, "provider_access");
+}
+
+TEST(PipelineCompilerTest, TransparentLoadsLitHdrAndSamplesOnlyOpaqueDepth)
+{
+    const auto plan = CompileTransparentScene("transparent.renderpipeline", {{"transparent", 1, std::nullopt}});
+    ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
+    const auto &lighting = Instance(plan, FixedRenderPassId::DeferredLighting).bindings;
+    const auto &transparent = Instance(plan, FixedRenderPassId::Transparent);
+    const auto &tone_map = Instance(plan, FixedRenderPassId::ToneMap).bindings;
+    EXPECT_EQ(plan.compilation.graph->Transients().size(), 1U);
+    EXPECT_EQ(transparent.bindings.inputs.size(), 1U);
+    EXPECT_EQ(transparent.bindings.inputs.at("gbuffer"), lighting.inputs.at("gbuffer"));
+    EXPECT_EQ(transparent.contract->inputs.at("gbuffer").scope, RenderGraphAttachmentScope::Colors(0, true));
+    const auto lit = std::get<GraphTextureHandle>(lighting.outputs.at("hdr"));
+    const auto blended = std::get<GraphTextureHandle>(transparent.bindings.outputs.at("hdr"));
+    EXPECT_EQ(blended.resource, lit.resource);
+    EXPECT_EQ(blended.version, lit.version + 1);
+    const auto &passes = plan.compilation.graph->Passes();
+    const auto pass = std::find_if(passes.begin(), passes.end(), [&](const auto &p) {
+        return p.name == transparent.bindings.id;
+    });
+    ASSERT_NE(pass, passes.end());
+    EXPECT_TRUE(std::any_of(pass->uses.begin(), pass->uses.end(), [&](const auto &use) {
+        return use.handle == transparent.bindings.outputs.at("hdr") &&
+            use.usage == RenderGraphUsage::ColorAttachment && use.attachment_op == RenderGraphAttachmentOp::Load;
+    }));
+    EXPECT_EQ(tone_map.inputs.at("hdr"), transparent.bindings.outputs.at("hdr"));
+    EXPECT_EQ(plan.pipeline->exports.at("scene_color"), tone_map.outputs.at("color"));
+}
+
+TEST(PipelineCompilerTest, UnderwaterSamplesBlendedHdrAndIntegratedWavesBeforePresentation)
+{
+    const auto plan = CompileTransparentScene("underwater.renderpipeline",
+        {{"transparent", 1, std::nullopt}, {"water_step", 2, std::nullopt}, {"water_surface", 3, std::nullopt}});
+    ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
+    const auto &transparent = Instance(plan, FixedRenderPassId::Transparent).bindings;
+    const auto &predict = Instance(plan, FixedRenderPassId::WaterPredict).bindings;
+    const auto &integrate = Instance(plan, FixedRenderPassId::WaterIntegrate).bindings;
+    const auto &volume = Instance(plan, FixedRenderPassId::WaterVolume);
+    EXPECT_EQ(integrate.inputs.at("state"), predict.outputs.at("next"));
+    EXPECT_EQ(volume.bindings.inputs.at("state"), integrate.outputs.at("next"));
+    EXPECT_EQ(volume.bindings.inputs.at("hdr"), transparent.outputs.at("hdr"));
+    EXPECT_EQ(volume.bindings.inputs.at("gbuffer"), transparent.inputs.at("gbuffer"));
+    EXPECT_EQ(volume.contract->inputs.at("gbuffer").scope, RenderGraphAttachmentScope::Colors(0b11, true));
+    EXPECT_EQ(plan.pipeline->exports.at("scene_color"), volume.bindings.outputs.at("color"));
+    EXPECT_EQ(Instance(plan, FixedRenderPassId::EditorComposite).bindings.inputs.at("color"),
+              volume.bindings.outputs.at("color"));
 }
 
 TEST(PipelineCompilerTest, RejectsUnknownTypesAbiPortsParametersAndMissingProviders)

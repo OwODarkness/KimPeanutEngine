@@ -31,6 +31,7 @@
 #include "render/passes/capture_view_pass.h"
 #include "render/passes/scene_draw_recorder.h"
 #include "render/passes/fullscreen_pass_resources.h"
+#include "render/passes/transparent_pass.h"
 #include "render/passes/water_tank_pass.h"
 #include "render/path_trace_history_signature.h"
 #include "render/path_trace_history_progress.h"
@@ -2612,6 +2613,75 @@ TEST_F(SceneInstanceRecordingTest, AlphaBlendRetainsOrderedPacketsAndCannotOptIn
     EXPECT_TRUE(lists.opaque.empty()); ASSERT_EQ(lists.alpha_blend.size(), 2);
     EXPECT_EQ(lists.alpha_blend[0].proxy.handle, proxies[0].handle);
     EXPECT_EQ(lists.alpha_blend[1].proxy.handle, proxies[1].handle);
+}
+
+TEST_F(SceneInstanceRecordingTest, TransparentPassDrawsOnlyBlendedSectionsWithTransientDepth)
+{
+    using namespace kpengine::render;
+    TransparentPass transparent;
+    data::PipelineArtifact pipeline;
+    EXPECT_FALSE(transparent.PrepareResources(backend, *assets, pipeline));
+    const auto program = assets->GetBuiltIn(BuiltInRenderAsset::GBufferDebugProgram);
+    pipeline.dependencies.push_back({"transparent", program.Pack(), {}});
+    ASSERT_TRUE(transparent.PrepareResources(backend, *assets, pipeline));
+
+    MaterialTemplateDesc description;
+    description.shader_program = program;
+    description.compatible_passes = {MaterialPass::GBuffer};
+    description.pipeline_state.blend_mode = MaterialBlendMode::AlphaBlend;
+    const auto white = assets->GetBuiltIn(BuiltInRenderAsset::DefaultWhiteTexture);
+    const auto normal = assets->GetBuiltIn(BuiltInRenderAsset::DefaultFlatNormalTexture);
+    description.parameters = {{"base_color", Vector4f{1.f, 0.5f, 0.2f, 0.35f}},
+                              {"base_color_texture", MaterialTextureSamplerValue{white}, 2u},
+                              {"normal_texture", MaterialTextureSamplerValue{normal}, 5u},
+                              {"metallic_texture", MaterialTextureSamplerValue{white}, 6u},
+                              {"roughness_texture", MaterialTextureSamplerValue{white}, 7u},
+                              {"occlusion_texture", MaterialTextureSamplerValue{white}, 8u}};
+    const auto blended = materials.CreateInstance({materials.CreateTemplate(description), {}});
+    ASSERT_EQ(materials.GetInstanceResolution(blended).state, MaterialResourceState::Ready);
+
+    data::MeshData geometry;
+    geometry.vertices.resize(3);
+    geometry.indices = {0, 1, 2, 0, 2, 1};
+    geometry.sections = {{0, 3, 0}, {3, 3, 1}};
+    auto &proxy = items[0].proxy;
+    proxy.mesh = resolver->GetOrCreateMesh({73, 1, asset::AssetType::KPAT_Mesh}, geometry);
+    proxy.section_materials = {material, blended};
+    proxy.world_bounds = {{-0.1f, -0.1f, -0.1f}, {0.1f, 0.1f, 0.1f}};
+    items.resize(1);
+    recorder.CommitSubmittedFrame(false);
+    frame.End();
+    Begin(2);
+
+    FullscreenPassResources fullscreen;
+    ASSERT_TRUE(fullscreen.Initialize(backend));
+    RendererFrameTargets targets;
+    targets.Initialize(backend, 320, 200);
+    const auto *gbuffer = targets.GetTarget(RenderTargetName::GBuffer);
+    ASSERT_NE(gbuffer, nullptr);
+    const auto result = transparent.Record(frame, RenderCamera{}, {}, *gbuffer, fullscreen,
+                                           recorder, materials, *resolver, *backend.GetCommandRecorder());
+    ASSERT_TRUE(result.succeeded);
+    ASSERT_EQ(result.draw_calls, 1u);
+    EXPECT_EQ(result.sections, 1u);
+    EXPECT_FLOAT_EQ(Read<Vector4f>(3).w_, 0.35f);
+    const auto &desc = probe->binding_descriptions.at(probe->last_bound_set);
+    EXPECT_FALSE(desc.persistent);
+    ASSERT_EQ(desc.bindings.size(), 9u);
+    for (const unsigned index : {2u, 5u, 6u, 7u, 8u})
+    {
+        const auto &sampled = std::get<graphics::SampledTextureBinding>(desc.bindings[index]);
+        EXPECT_EQ(sampled.binding, index);
+        EXPECT_TRUE(sampled.texture.IsValid());
+    }
+    const auto &depth = std::get<graphics::SampledTextureBinding>(desc.bindings[4]);
+    EXPECT_EQ(depth.binding, 4u);
+    EXPECT_EQ(depth.texture, gbuffer->GetSampledDepthTexture());
+    recorder.CommitSubmittedFrame(true);
+    frame.End();
+    transparent.Cleanup(backend);
+    fullscreen.Cleanup(backend);
+    targets.Cleanup();
 }
 
 TEST(FrameContextTest, StorageUploadsReuseOnlyAfterFrameSlotRecycleAndCleanUp)

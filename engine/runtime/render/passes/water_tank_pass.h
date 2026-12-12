@@ -15,12 +15,18 @@ namespace kpengine::render
     class PreparedRenderAssetCatalog;
     class RenderCamera;
 
+    struct WaterSceneInputs
+    {
+        const RenderTarget &hdr;
+        const RenderTarget &gbuffer;
+    };
+
     class WaterTankPass final
     {
     public:
         static graphics::RenderTargetDesc DescribeState();
         bool PrepareResources(graphics::RenderBackend &backend, const PreparedRenderAssetCatalog &assets,
-                              const data::PipelineArtifact &pipeline);
+                              const data::PipelineArtifact &pipeline, bool volume = false);
         void Cleanup(graphics::RenderBackend &backend);
         void CommitSubmittedFrame(bool submitted) noexcept;
 
@@ -35,13 +41,15 @@ namespace kpengine::render
                         bool second, uint32_t freeze_frame = 0);
         bool RecordSurface(FrameContext &frame, const RenderTarget &state,
                            const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder,
-                           const RenderTarget &target, const RenderCamera &camera);
+                           const RenderTarget &target, const RenderCamera &camera,
+                           const WaterSceneInputs *scene = nullptr);
 
     private:
         enum class Stage { Idle, Predicted, Integrated, Presented };
 
         graphics::PipelineHandle step_{};
         graphics::PipelineHandle surface_{};
+        bool volume_ = false;
         // Both substeps leave the last accepted state untouched until submission.
         std::unique_ptr<RenderTarget> history_, scratch_, output_;
         Stage stage_ = Stage::Idle;

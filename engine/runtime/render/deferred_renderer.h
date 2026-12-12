@@ -28,6 +28,7 @@
 #include "render/passes/tone_map_pass.h"
 #include "render/passes/temporal_aa_pass.h"
 #include "render/passes/water_tank_pass.h"
+#include "render/passes/transparent_pass.h"
 #include "render/passes/height_fog_pass.h"
 #include "render/passes/gi_compose_pass.h"
 #include "render/passes/hierarchical_depth_pass.h"
@@ -171,6 +172,7 @@ namespace kpengine::render
         bool RecordHierarchicalDepthPass(bool initialize);
         bool RecordTemporalAaResolvePass();
         bool RecordWaterPass(FixedRenderPassId stage);
+        bool RecordTransparentPass();
         bool RecordDeferredLightingPass(bool gi_inputs = false);
         bool RecordToneMapPass();
         bool RecordRayTracingPathTracePass();
@@ -229,6 +231,7 @@ namespace kpengine::render
         ToneMapPass tone_map_pass_;
         TemporalAaPass temporal_aa_pass_;
         WaterTankPass water_tank_pass_;
+        TransparentPass transparent_pass_;
         HeightFogPass height_fog_pass_;
         GiComposePass gi_compose_pass_;
         HierarchicalDepthPass hierarchical_depth_pass_;

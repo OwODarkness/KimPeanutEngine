@@ -44,7 +44,7 @@ namespace kpengine::render
     };
 
     // Shares one revision-stable section snapshot and frame-local binding cache
-    // across shadow and GBuffer recording without owning frame or GPU resources.
+    // across mesh passes without owning frame or GPU resources.
     class SceneDrawRecorder final
     {
     public:
@@ -82,6 +82,11 @@ namespace kpengine::render
             const RenderResourceResolver &resource_resolver,
             graphics::CommandRecorder &recorder, MaterialPass pass,
             uint32_t section_index = std::numeric_limits<uint32_t>::max());
+        SceneDrawRecordResult RecordTransparentSection(
+            const SceneDrawItem &item, const UniformAllocation &per_pass,
+            graphics::PipelineHandle pipeline, graphics::SampledTextureBinding depth,
+            FrameContext &frame, const MaterialSystem &materials,
+            const RenderResourceResolver &resolver, graphics::CommandRecorder &recorder);
 
         std::optional<SceneDrawRecordResult> TryRecordMeshBatch(
             std::span<const SceneDrawItem> items, uint64_t batch_index,

@@ -8,6 +8,16 @@ namespace kpengine::render
 {
     namespace
     {
+        float SectionDepth(const SceneDrawItem &item, const Vector3f &camera_position,
+                           const Vector3f &forward)
+        {
+            const auto &bounds = item.proxy.world_bounds;
+            const Vector3f center = bounds.IsValid() ? (bounds.min_ + bounds.max_) * 0.5f
+                                                     : item.proxy.world_transform.position_;
+            const float depth = (center - camera_position).DotProduct(forward);
+            return std::isfinite(depth) ? depth : std::numeric_limits<float>::max();
+        }
+
         bool IsLessOpaqueBatchKey(const SceneDrawItem &lhs, const SceneDrawItem &rhs)
         {
             return std::tie(lhs.pipeline.id, lhs.pipeline.generation,
@@ -127,26 +137,26 @@ namespace kpengine::render
         const Vector3f &camera_forward)
     {
         const Vector3f forward = camera_forward.GetSafetyNormalize();
-        const auto depth = [&camera_position, &forward](const SceneDrawItem &item)
+        std::stable_sort(items.begin(), items.end(), [&](const SceneDrawItem &lhs, const SceneDrawItem &rhs)
         {
-            const spatial::AABB &bounds = item.proxy.world_bounds;
-            const Vector3f center = bounds.IsValid()
-                                         ? (bounds.min_ + bounds.max_) * 0.5f
-                                         : item.proxy.world_transform.position_;
-            const float result = (center - camera_position).DotProduct(forward);
-            return std::isfinite(result) ? result : std::numeric_limits<float>::max();
-        };
-
-        std::stable_sort(items.begin(), items.end(), [&depth](const SceneDrawItem &lhs,
-                                                               const SceneDrawItem &rhs)
-        {
-            const float lhs_depth = depth(lhs);
-            const float rhs_depth = depth(rhs);
+            const float lhs_depth = SectionDepth(lhs, camera_position, forward);
+            const float rhs_depth = SectionDepth(rhs, camera_position, forward);
             if (lhs_depth != rhs_depth)
             {
                 return lhs_depth < rhs_depth;
             }
             return IsLessOpaqueBatchKey(lhs, rhs);
+        });
+    }
+
+    void SceneDrawListBuilder::SortAlphaBackToFront(
+        std::vector<SceneDrawItem> &items, const Vector3f &camera_position,
+        const Vector3f &camera_forward)
+    {
+        const Vector3f forward = camera_forward.GetSafetyNormalize();
+        std::stable_sort(items.begin(), items.end(), [&](const SceneDrawItem &lhs, const SceneDrawItem &rhs)
+        {
+            return SectionDepth(lhs, camera_position, forward) > SectionDepth(rhs, camera_position, forward);
         });
     }
 }

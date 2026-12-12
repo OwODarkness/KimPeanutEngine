@@ -71,11 +71,17 @@ void main()
     vec2 p = gl_FragCoord.xy / inverse_dx - 1.0;
     if (water.sim.z > 0.5)
     {
+#if KP_WAVE_TANK
+        float eta = .046 * sin(4.71239*p.x) * cos(3.14159*p.y)
+                  + .017 * cos(9.42478*p.x) * sin(7.85398*p.y);
+        next_state = vec4(eta, 0.0, 0.0, 0.0);
+#else
         float eta = 0.105 * ring(p * vec2(0.86, 1.10), 0.395, 0.073)
                   + 0.048 * ring(p + vec2(0.17, -0.12), 0.57, 0.067)
                   + 0.034 * ring(p - vec2(0.05, 0.0), 0.75, 0.048);
         vec2 radial = p / max(length(p), 1e-6);
         next_state = vec4(eta, radial * (0.42 * eta), 0.62 * smoothstep(0.032, 0.09, eta));
+#endif
         return;
     }
 
@@ -98,6 +104,16 @@ void main()
              - flux(cell(pixel - dz, size), q, vec2(dz), capacity);
     float eta = q.r - ratio * net.r;
 
+    vec2 momentum = q.gb - ratio * net.gb;
+#if KP_WAVE_TANK
+    // Two wavemakers apply horizontal momentum near adjacent walls.
+    float phase = water.sim.x * 1.04719755;
+    vec2 edge = (p + vec2(.84,.86)) * vec2(13.,17.);
+    momentum += dt * exp(-edge*edge) *
+        vec2(.26*sin(3.*phase+2.8*p.y)+.11*sin(8.*phase-6.*p.y),
+             .17*cos(4.*phase-4.*p.x)+.07*sin(11.*phase+9.*p.x));
+    float entrainment = 0.0, jet = 0.0;
+#else
     vec3 body = water.motion.xyz;
     vec3 head = body + vec3(-0.32, 0.21, 0.12);
     vec3 impulse = contact(p - body.xz, body.y, vec3(0.43, 0.27, 0.29))
@@ -110,13 +126,14 @@ void main()
     float jet = exp(-74.0 * rim * rim) * smoothstep(0.0, 1.7, -water.motion.w)
               * smoothstep(0.0, 0.22, 0.32 - abs(body.y));
     float pressure = 0.014 + clamp(-1.08 * water.motion.w, -1.65, 1.65);
-    vec2 momentum = q.gb - ratio * net.gb + dt * (rest_depth + q.r) * pressure * impulse.xy;
+    momentum += dt * (rest_depth + q.r) * pressure * impulse.xy;
     momentum += dt * 3.4 * radial * jet;
+    float entrainment = smoothstep(0.15, 2.0, abs(water.motion.w)) * impulse.z;
+#endif
     momentum *= min(exp(-0.31 * dt), speed_limit * (rest_depth + eta) / max(length(momentum), 1e-6));
 
     float compression = -net.r * inverse_dx;
     float breaking = smoothstep(0.17, 0.64, compression) * smoothstep(0.012, 0.085, eta);
-    float entrainment = smoothstep(0.15, 2.0, abs(water.motion.w)) * impulse.z;
     float foam = (q.a - ratio * net.a) * exp(-1.8 * dt) + dt * (3.6 * breaking + 2.5 * entrainment + 2.0 * jet);
     next_state = vec4(eta, momentum, clamp(foam, 0.0, 1.0));
 }

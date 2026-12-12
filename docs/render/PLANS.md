@@ -195,6 +195,26 @@ and hold that frame. The `predict` graph metrics expose the phase in
 milliseconds, the history validity, cell count and texture payload in bytes.
 See the [water tank study](../../.spec/specs/water-tank.md).
 
+## Transparency and underwater lighting
+
+The `raster/transparent.renderpipeline` fragment loads the lit HDR target
+and draws blended StandardPbr sections from far to near. The shader
+multiplies the albedo texture by the material's RGBA tint, rejects fragments
+behind opaque depth and preserves destination alpha. This is unlit,
+straight-alpha blending. Section sorting cannot resolve intersecting triangles.
+The opaque depth view belongs to the frame, so it stays out of persistent
+material bindings. The pass owns its three culling pipelines.
+
+The `transparent` root tone maps the result directly. The `underwater` root
+instead pairs it with the existing Physics wave solver and a wave paddle
+variant. WaterTankPass binds the accepted simulation candidate, camera,
+HDR, depth, albedo and normal views for `render.water_volume`. The shader
+reconstructs positions inside a pool bounded by ±1 world unit. It estimates
+reflection, RGB refraction, absorption, shafts and caustics in screen space.
+The pool bounds and lamp belong to this Cornell fixture. Occluded and
+offscreen surfaces are unavailable for secondary rays.
+[Fixtures and verification](../../.spec/journal/2026-12-12-transparent-water.md)
+
 ## Rectangular PT emitters
 
 Scene-authored rectangular PT emitters reuse the local-light source lifecycle

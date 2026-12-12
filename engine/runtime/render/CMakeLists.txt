@@ -29,6 +29,7 @@ gi/screen_probe_gather.cpp
 passes/screen_probe_gather_pass.cpp
 passes/temporal_aa_pass.cpp
 passes/water_tank_pass.cpp
+passes/transparent_pass.cpp
 passes/height_fog_pass.cpp
 passes/capture_view_pass.cpp
 passes/path_tracing_pass.cpp

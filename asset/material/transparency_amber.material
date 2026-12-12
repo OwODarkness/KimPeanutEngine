@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "shader": "../shader/pbr_gbuffer.shader",
+  "surface": {
+    "shading_model": "standard_pbr",
+    "blend_mode": "alpha_blend",
+    "alpha_mode": "blend",
+    "cull_mode": "none",
+    "double_sided": true
+  },
+  "parameters": {
+    "base_color": [1, 0.24, 0.018, 0.58],
+    "metallic": 0,
+    "roughness": 0.32,
+    "occlusion": 1,
+    "emissive": [0, 0, 0, 1]
+  }
+}

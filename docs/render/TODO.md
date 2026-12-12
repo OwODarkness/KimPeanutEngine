@@ -5,6 +5,12 @@ details and stage checklists belong in the linked submodule documents.
 
 ## Water tank
 
+- [x] Exercise sorted alpha and underwater lighting in separate opt-in
+  [render graphs](PLANS.md#transparency-and-underwater-lighting). Compare
+  frozen simulation frames on Vulkan and OpenGL.
+- [ ] Evaluate refracted light splats against the current approximate
+  caustics on the walls and blocks of the underwater fixture.
+
 - [x] Bind the Physics surface solver to an opt-in pipeline, publish only
   accepted steps and compare held impact frames on Vulkan and OpenGL.
   [Design](PLANS.md#water-tank) and [checks](../../.spec/journal/2026-12-12-water-tank.md).

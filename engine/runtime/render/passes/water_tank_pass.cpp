@@ -31,6 +31,14 @@ namespace kpengine::render
         };
         static_assert(sizeof(StepConstants) == 48 && sizeof(SurfaceConstants) == 80);
 
+        struct alignas(16) VolumeConstants
+        {
+            SurfaceConstants surface;
+            Matrix4f inverse_view_projection;
+            Matrix4f view_projection;
+        };
+        static_assert(sizeof(VolumeConstants) == 208);
+
         StepConstants StepData(const physics::WaterStep &step, bool reset)
         {
             return {{static_cast<float>(step.time_seconds), step.dt, reset ? 1.0f : 0.0f, static_cast<float>(Simulation::kGrid)},
@@ -40,7 +48,7 @@ namespace kpengine::render
 
         graphics::PipelineHandle CreatePipeline(graphics::RenderBackend &backend,
             const PreparedRenderAssetCatalog &assets, const data::PipelineArtifact &pipeline,
-            std::string_view name, TextureFormat format)
+            std::string_view name, TextureFormat format, bool volume = false)
         {
             const auto program = assets.GetPipelineProgram(pipeline, name);
             if (!program) return {};
@@ -58,21 +66,39 @@ namespace kpengine::render
                  ShaderStage::SHADER_STAGE_FRAGMENT},
                 {1, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM, ShaderStage::SHADER_STAGE_FRAGMENT},
             }};
+            if (volume)
+            {
+                for (uint32_t binding = 2; binding <= 5; ++binding)
+                    desc.descriptor_binding_descs[0].push_back({binding, 1,
+                        graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
+            }
             return backend.CreatePipelineResource(desc);
         }
 
         template <typename Constants>
         bool Draw(FrameContext &frame, graphics::PipelineHandle pipeline,
                   const RenderTarget &state, const FullscreenPassResources &fullscreen,
-                  graphics::CommandRecorder &recorder, const Constants &data)
+                  graphics::CommandRecorder &recorder, const Constants &data, const WaterSceneInputs *scene = nullptr)
         {
             if (!pipeline.IsValid() || !state.IsValid() || !fullscreen.IsReady()) return false;
             const auto uniform = frame.AllocateUniform(data);
             if (!uniform.IsValid()) return false;
-            const auto bindings = frame.AllocateResourceBindingSet(pipeline, {0, {
+            graphics::ResourceBindingSetDesc desc{0, {
                 graphics::SampledTextureBinding{0, 0, state.GetColorAttachmentTexture(0), fullscreen.LinearSampler()},
                 graphics::UniformBufferBinding{0, 1, uniform.buffer, uniform.offset, uniform.range},
-            }});
+            }};
+            if (scene)
+            {
+                uint32_t binding = 2;
+                for (const auto texture : {scene->hdr.GetColorAttachmentTexture(0),
+                         scene->gbuffer.GetSampledDepthTexture(), scene->gbuffer.GetColorAttachmentTexture(0),
+                         scene->gbuffer.GetColorAttachmentTexture(1)})
+                {
+                    if (!texture.IsValid()) return false;
+                    desc.bindings.emplace_back(graphics::SampledTextureBinding{0, binding++, texture, fullscreen.LinearSampler()});
+                }
+            }
+            const auto bindings = frame.AllocateResourceBindingSet(pipeline, desc);
             if (!bindings.IsValid() || !recorder.BindPipeline(pipeline)) return false;
             recorder.BindMesh(fullscreen.Mesh());
             if (!recorder.BindResourceBindings(pipeline, bindings)) return false;
@@ -91,12 +117,13 @@ namespace kpengine::render
 
     bool WaterTankPass::PrepareResources(graphics::RenderBackend &backend,
                                          const PreparedRenderAssetCatalog &assets,
-                                         const data::PipelineArtifact &pipeline)
+                                         const data::PipelineArtifact &pipeline, bool volume)
     {
-        if (step_.IsValid() && surface_.IsValid()) return true;
+        if (step_.IsValid() && surface_.IsValid()) return volume_ == volume;
+        volume_ = volume;
         step_ = CreatePipeline(backend, assets, pipeline, "water_step", TextureFormat::TEXTURE_FORMAT_RGBA16F);
         if (!step_.IsValid()) return false;
-        surface_ = CreatePipeline(backend, assets, pipeline, "water_surface", TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB);
+        surface_ = CreatePipeline(backend, assets, pipeline, "water_surface", TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB, volume);
         if (!surface_.IsValid())
         {
             Cleanup(backend);
@@ -140,9 +167,9 @@ namespace kpengine::render
 
     bool WaterTankPass::RecordSurface(FrameContext &frame, const RenderTarget &state,
         const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder,
-        const RenderTarget &target, const RenderCamera &camera)
+        const RenderTarget &target, const RenderCamera &camera, const WaterSceneInputs *scene)
     {
-        if (stage_ != Stage::Integrated || &state != Output() || !target.IsValid() ||
+        if (stage_ != Stage::Integrated || &state != Output() || !target.IsValid() || volume_ != (scene != nullptr) ||
             target.GetColorAttachmentCount() != 1 ||
             target.GetDescription().color_attachments[0].format != TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB)
             return false;
@@ -154,7 +181,13 @@ namespace kpengine::render
             {static_cast<float>(target.GetWidth()), static_cast<float>(target.GetHeight()),
              math::DegreeToRadian(rotation.yaw_), math::DegreeToRadian(rotation.pitch_)},
             {camera.GetPosition(), (camera.GetProjectionMode() == CameraProjectionMode::Orthographic ? -1.0f : 1.0f) / scale}};
-        if (!Draw(frame, surface_, state, fullscreen, recorder, data)) return false;
+        if (scene)
+        {
+            const auto vp = camera.GetViewProjectionMatrix();
+            const VolumeConstants constants{data, vp.Inverse().Transpose(), vp.Transpose()};
+            if (!Draw(frame, surface_, state, fullscreen, recorder, constants, scene)) return false;
+        }
+        else if (!Draw(frame, surface_, state, fullscreen, recorder, data)) return false;
         stage_ = Stage::Presented;
         return true;
     }

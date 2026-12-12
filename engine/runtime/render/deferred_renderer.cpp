@@ -135,6 +135,7 @@ namespace kpengine::render
             tone_map_pass_.Cleanup(*backend_);
             temporal_aa_pass_.Cleanup(*backend_);
             water_tank_pass_.Cleanup(*backend_);
+            transparent_pass_.Cleanup(*backend_);
             height_fog_pass_.Cleanup(*backend_);
             gi_compose_pass_.Cleanup(*backend_);
             hierarchical_depth_pass_.Cleanup(*backend_);
@@ -278,9 +279,13 @@ namespace kpengine::render
                 temporal_aa_pass_.EnsureHistoryTargets(
                     *backend_, target->GetWidth(), target->GetHeight());
         }
-        if (ready && live(FixedRenderPassId::WaterSurface))
+        if (ready && live(FixedRenderPassId::Transparent))
             ready = fullscreen_pass_resources_.Initialize(*backend_) &&
-                water_tank_pass_.PrepareResources(*backend_, *prepared_assets_, *pipeline_artifact_);
+                transparent_pass_.PrepareResources(*backend_, *prepared_assets_, *pipeline_artifact_);
+        const bool water_volume = live(FixedRenderPassId::WaterVolume);
+        if (ready && (water_volume || live(FixedRenderPassId::WaterSurface)))
+            ready = fullscreen_pass_resources_.Initialize(*backend_) &&
+                water_tank_pass_.PrepareResources(*backend_, *prepared_assets_, *pipeline_artifact_, water_volume);
         if (ready && frame_mode_.height_fog)
             ready = fullscreen_pass_resources_.Initialize(*backend_) &&
                 height_fog_pass_.PrepareResources(*backend_, *prepared_assets_);
@@ -1418,6 +1423,8 @@ namespace kpengine::render
             {FixedRenderPassId::WaterPredict, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterPredict); }},
             {FixedRenderPassId::WaterIntegrate, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterIntegrate); }},
             {FixedRenderPassId::WaterSurface, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterSurface); }},
+            {FixedRenderPassId::WaterVolume, [this](const auto &) { return RecordWaterPass(FixedRenderPassId::WaterVolume); }},
+            {FixedRenderPassId::Transparent, [this](const auto &) { return RecordTransparentPass(); }},
             {FixedRenderPassId::TemporalAaResolve, [this](const auto &) { return RecordTemporalAaResolvePass(); }},
             {FixedRenderPassId::ToneMap, [this](const auto &) { return RecordToneMapPass(); }},
             {FixedRenderPassId::RayTracingToneMap, [this](const auto &) { return RecordToneMapPass(); }},
@@ -1929,6 +1936,19 @@ namespace kpengine::render
         return recorded;
     }
 
+    bool DeferredRenderer::RecordTransparentPass()
+    {
+        if (!active_frame_context_ || !active_pass_context_) return false;
+        const auto *gbuffer = ResolveFrameTexture(RenderFrameResourceRole::GBuffer);
+        if (!gbuffer) return false;
+        const auto result = transparent_pass_.Record(*active_frame_context_, scene_camera_, current_temporal_jitter_,
+            *gbuffer, fullscreen_pass_resources_, scene_draw_recorder_, *material_system_,
+            *resource_resolver_, active_pass_context_->GetRecorder());
+        active_pass_context_->RecordMetric("transparent_draws", static_cast<double>(result.draw_calls));
+        AddProfileDraws(result.draw_calls, result.sections);
+        return result.succeeded;
+    }
+
     bool DeferredRenderer::RecordWaterPass(FixedRenderPassId stage)
     {
         if (!active_frame_context_ || !active_pass_context_ || !active_instance_) return false;
@@ -1937,12 +1957,20 @@ namespace kpengine::render
         if (!state) return false;
         auto &recorder = active_pass_context_->GetRecorder();
         bool recorded = false;
-        if (stage == FixedRenderPassId::WaterSurface)
+        if (stage == FixedRenderPassId::WaterSurface || stage == FixedRenderPassId::WaterVolume)
         {
             const auto *color = active_pass_context_->ResolveTexture(
                 std::get<GraphTextureHandle>(active_instance_->outputs.at("color")), RenderGraphAccess::Write);
+            std::optional<WaterSceneInputs> scene;
+            if (stage == FixedRenderPassId::WaterVolume)
+            {
+                const auto *hdr = ResolveFrameTexture(RenderFrameResourceRole::SceneHdr);
+                const auto *gbuffer = ResolveFrameTexture(RenderFrameResourceRole::GBuffer);
+                if (!hdr || !gbuffer) return false;
+                scene.emplace(WaterSceneInputs{*hdr, *gbuffer});
+            }
             recorded = color && water_tank_pass_.RecordSurface(*active_frame_context_, *state,
-                fullscreen_pass_resources_, recorder, *color, scene_camera_);
+                fullscreen_pass_resources_, recorder, *color, scene_camera_, scene ? &*scene : nullptr);
         }
         else
         {

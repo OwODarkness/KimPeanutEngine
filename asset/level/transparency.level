@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "objects": [
+    {
+      "id": "cyan_near",
+      "name": "Cyan pane (front)",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/transparency_cyan.material",
+      "materials": ["material/transparency_cyan.material"],
+      "casts_shadow": false,
+      "transform": {
+        "position": [-0.76, 1.26, 0.58],
+        "rotation_degrees": [90, 0, 0],
+        "scale": [0.49, 1, 0.36]
+      }
+    },
+    {
+      "id": "amber_far",
+      "name": "Amber pane (back)",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/transparency_amber.material",
+      "materials": ["material/transparency_amber.material"],
+      "casts_shadow": false,
+      "transform": {
+        "position": [0.925, 1.61, -0.56],
+        "rotation_degrees": [90, 0, 0],
+        "scale": [0.595, 1, 0.46]
+      }
+    },
+    {
+      "id": "depth_sphere",
+      "name": "Sphere through cyan",
+      "kind": "static_mesh",
+      "model": "model/sphere/sphere.obj",
+      "material": "material/transparency_porcelain.material",
+      "materials": ["material/transparency_porcelain.material"],
+      "casts_shadow": true,
+      "transform": {
+        "position": [0, 0.84, 0.08],
+        "rotation_degrees": [0, 0, 0],
+        "scale": [0.84, 0.84, 0.84]
+      }
+    },
+    {
+      "id": "rear_sphere",
+      "name": "Sphere behind cyan",
+      "kind": "static_mesh",
+      "model": "model/sphere/sphere.obj",
+      "material": "material/transparency_porcelain.material",
+      "materials": ["material/transparency_porcelain.material"],
+      "casts_shadow": true,
+      "transform": {
+        "position": [-1.95, 0.55, -1.2],
+        "rotation_degrees": [0, 0, 0],
+        "scale": [0.55, 0.55, 0.55]
+      }
+    },
+    {
+      "id": "depth_cube",
+      "name": "Cube through amber",
+      "kind": "static_mesh",
+      "model": "model/transparency/cube.obj",
+      "material": "material/transparency_porcelain.material",
+      "materials": ["material/transparency_porcelain.material"],
+      "casts_shadow": true,
+      "transform": {
+        "position": [1.96, 0.49, -0.90],
+        "rotation_degrees": [0, 28, 0],
+        "scale": [0.98, 0.98, 0.98]
+      }
+    },
+    {
+      "id": "reference_stripe",
+      "name": "Continuous white reference",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/transparency_porcelain.material",
+      "materials": ["material/transparency_porcelain.material"],
+      "casts_shadow": false,
+      "transform": {
+        "position": [0, 2.39, -2.38],
+        "rotation_degrees": [90, 0, 0],
+        "scale": [1.52, 1, 0.016]
+      }
+    },
+    {
+      "id": "slate_backdrop",
+      "name": "Slate backdrop",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/transparency_slate.material",
+      "materials": ["material/transparency_slate.material"],
+      "casts_shadow": false,
+      "transform": {
+        "position": [0, 3, -2.4],
+        "rotation_degrees": [90, 0, 0],
+        "scale": [2, 1, 1]
+      }
+    },
+    {
+      "id": "slate_floor",
+      "name": "Slate floor",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/transparency_slate.material",
+      "materials": ["material/transparency_slate.material"],
+      "casts_shadow": false,
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation_degrees": [0, 0, 0],
+        "scale": [2, 1, 1.5]
+      }
+    },
+    {
+      "id": "transparency_camera",
+      "name": "Transparency camera",
+      "kind": "camera",
+      "transform": {
+        "position": [0, 1.48, 5.8],
+        "rotation_degrees": [0, -90, 0],
+        "scale": [1, 1, 1]
+      },
+      "projection": "perspective",
+      "near_plane": 0.05,
+      "far_plane": 50,
+      "field_of_view_degrees": 39,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "transparency_key",
+      "name": "Neutral key",
+      "kind": "directional_light",
+      "direction": [0.42, -0.84, -0.68],
+      "color": [1, 1, 1],
+      "intensity": 4.8,
+      "enabled": true,
+      "casts_shadow": true
+    }
+  ]
+}

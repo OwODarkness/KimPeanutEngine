@@ -50,6 +50,8 @@ deprecated/
 !/asset/pipeline/
 /asset/pipeline/**
 !/asset/pipeline/water.renderpipeline
+!/asset/pipeline/transparent.renderpipeline
+!/asset/pipeline/underwater.renderpipeline
 !/asset/pipeline/features/lighting/gi_source.renderpipeline
 !/asset/pipeline/gi3.renderpipeline
 !/asset/pipeline/raster/gi3.renderpipeline
@@ -64,6 +66,7 @@ deprecated/
 !/asset/pipeline/gi0_constant.renderpipeline
 !/asset/pipeline/raster/
 !/asset/pipeline/raster/gi0_constant.renderpipeline
+!/asset/pipeline/raster/transparent.renderpipeline
 
 !/asset/shader/
 /asset/shader/*
@@ -71,6 +74,12 @@ deprecated/
 /asset/shader/physics/*
 !/asset/shader/physics/water_step.shader
 !/asset/shader/physics/water_step.frag
+!/asset/shader/physics/water_waves.shader
+!/asset/shader/transparent.shader
+!/asset/shader/transparent.vert
+!/asset/shader/transparent.frag
+!/asset/shader/underwater.shader
+!/asset/shader/underwater.frag
 !/asset/shader/water_surface.shader
 !/asset/shader/water_surface.frag
 !/asset/shader/shader_lab_ao.shader
@@ -137,6 +146,8 @@ deprecated/
 !/asset/material/
 /asset/material/*
 !/asset/material/error.material
+!/asset/material/transparency_*.material
+!/asset/material/underwater_*.material
 !/asset/material/r7_fixture_*.material
 !/asset/material/taa_conveyor_*.material
 !/asset/material/gi0_*.material
@@ -279,3 +290,5 @@ logs/
 /asset/model/*
 !/asset/model/taa_conveyor/
 !/asset/model/taa_conveyor/*.obj
+!/asset/model/transparency/
+!/asset/model/transparency/cube.obj

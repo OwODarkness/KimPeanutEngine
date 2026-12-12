@@ -71,6 +71,24 @@ TEST(SceneDrawListTest, SortsOpaqueItemsFrontToBackWithDeterministicTieBreak)
     EXPECT_EQ(items[2].proxy.material.id, 1);
 }
 
+TEST(SceneDrawListTest, SortsAlphaBySectionDepthAndPreservesEqualDepthOrder)
+{
+    std::vector<SceneDrawItem> items{
+        MakeItem(1, 1, 1), MakeItem(3, 3, 1), MakeItem(2, 2, 1), MakeItem(4, 4, 1)};
+    // The first section is farthest radially but nearest on the camera axis.
+    items[0].proxy.world_bounds = {{-2.f, 0.f, 90.f}, {-1.f, 1.f, 91.f}};
+    items[1].proxy.world_bounds = {{-9.f, 0.f, 0.f}, {-8.f, 1.f, 1.f}};
+    items[2].proxy.world_bounds = {{-10.f, 0.f, 0.f}, {-7.f, 1.f, 1.f}};
+    items[3].proxy.world_bounds = {{-5.f, 0.f, 0.f}, {-4.f, 1.f, 1.f}};
+    SceneDrawListBuilder::SortAlphaBackToFront(items, {1.f, 0.f, 0.f}, {-1.f, 0.f, 0.f});
+
+    ASSERT_EQ(items.size(), 4u);
+    EXPECT_EQ(items[0].proxy.material.id, 3);
+    EXPECT_EQ(items[1].proxy.material.id, 2);
+    EXPECT_EQ(items[2].proxy.material.id, 4);
+    EXPECT_EQ(items[3].proxy.material.id, 1);
+}
+
 TEST(SceneDrawListTest, HeterogeneousStatesRemainScalarAndExplainTheirBoundary)
 {
     std::vector<SceneDrawItem> items;

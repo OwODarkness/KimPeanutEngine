@@ -217,6 +217,46 @@ TEST(MaterialAssetResolverTest, ReportsInvalidPendingAndBrokenReferences)
     std::filesystem::remove_all(directory, error);
 }
 
+TEST(MaterialAssetResolverTest, TexturedBlendKeepsTintAndOpacityWhileOpaqueUsesTextureAlone)
+{
+    using namespace kpengine;
+    const asset::AssetID material_id{7100, 1, asset::AssetType::KPAT_Material};
+    const asset::AssetID texture_id{7004, 1, asset::AssetType::KPAT_Texture};
+    constexpr std::array<float, 4> tint{0.2f, 0.4f, 0.6f, 0.35f};
+    for (bool blend : {true, false})
+    {
+        auto material = std::make_shared<asset::MaterialResource>();
+        material->version = 2;
+        material->shader_dependency_index = 0;
+        material->surface.shading_model = asset::MaterialShadingModel::StandardPbr;
+        material->surface.alpha_mode = blend ? asset::MaterialAlphaMode::Blend : asset::MaterialAlphaMode::Opaque;
+        material->surface.blend_mode = blend ? asset::MaterialBlendMode::AlphaBlend : asset::MaterialBlendMode::Opaque;
+        material->parameters.push_back({"base_color", asset::MaterialParameterSourceType::Vector4, tint});
+        asset::MaterialParameterSource texture{};
+        texture.name = "base_color_texture";
+        texture.type = asset::MaterialParameterSourceType::Texture;
+        texture.value = std::string{"albedo.texture"};
+        texture.texture_color_space = asset::MaterialTextureColorSpace::Srgb;
+        texture.dependency_index = 1;
+        material->parameters.push_back(texture);
+
+        ReadyMaterialResolver resource_resolver;
+        render::MaterialSystem materials;
+        materials.SetResourceResolver(&resource_resolver);
+        const auto catalog = BuildCatalog(material_id, material, {texture_id});
+        ASSERT_NE(catalog, nullptr);
+        render::MaterialAssetResolver resolver{materials, catalog};
+        render::MaterialInstanceHandle instance;
+        ASSERT_EQ(resolver.Resolve(material_id, instance).state, render::MaterialResourceState::Ready);
+        const auto *factor = materials.GetParameterValue(instance, render::MaterialParameterID{0});
+        ASSERT_NE(factor, nullptr);
+        ASSERT_TRUE(std::holds_alternative<Vector4f>(*factor));
+        for (size_t channel = 0; channel < tint.size(); ++channel)
+            EXPECT_FLOAT_EQ(std::get<Vector4f>(*factor)[channel], blend ? tint[channel] : 1.0f);
+        resolver.Clear();
+    }
+}
+
 TEST(MaterialAssetResolverTest, PreservesPackedChannelsAndAlphaMaskInTemplate)
 {
     using namespace kpengine;

@@ -350,8 +350,10 @@ namespace kpengine::render
             template_desc.parameters.push_back(std::move(desc));
         };
 
-        add_vector("base_color", base_color_texture ? Vector4f{1.f, 1.f, 1.f, 1.f}
-                                                    : base_color.value_or(Vector4f{1.f, 1.f, 1.f, 1.f}));
+        // A blended surface uses both the authored tint/opacity and the albedo sample.
+        const bool texture_only = base_color_texture && template_desc.pipeline_state.blend_mode == MaterialBlendMode::Opaque;
+        const Vector4f white_factor{1.f, 1.f, 1.f, 1.f};
+        add_vector("base_color", texture_only ? white_factor : base_color.value_or(white_factor));
         add_texture("base_color_texture", kBindingBaseColorTexture,
                     base_color_color_space.value_or(MaterialTextureColorSpace::Srgb),
                     base_color_texture.value_or(white),

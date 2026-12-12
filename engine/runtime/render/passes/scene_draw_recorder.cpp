@@ -345,6 +345,32 @@ namespace kpengine::render
         return {true, draw_count, draw_count};
     }
 
+    SceneDrawRecordResult SceneDrawRecorder::RecordTransparentSection(
+        const SceneDrawItem &item, const UniformAllocation &per_pass,
+        graphics::PipelineHandle pipeline, graphics::SampledTextureBinding depth,
+        FrameContext &frame, const MaterialSystem &materials,
+        const RenderResourceResolver &resolver, graphics::CommandRecorder &recorder)
+    {
+        const auto &proxy = item.proxy;
+        if (!pipeline.IsValid() || !per_pass.IsValid() || !proxy.mesh.IsValid() || !proxy.flags.visible)
+            return {};
+        const auto object = frame.UpdateStableUniform(GetObjectUniformKey(proxy.handle),
+                                                      BuildObjectData(proxy, transform_history_));
+        if (!object.IsValid()) return {};
+
+        // Use the same bound PBR material layout with the single-target forward pipeline.
+        const auto binding = frame.CreateMaterialBinding(materials, resolver, proxy.material,
+            {graphics::UniformBufferBinding{0, 0, per_pass.buffer, per_pass.offset, per_pass.range},
+             graphics::UniformBufferBinding{0, 1, object.buffer, object.offset, object.range},
+             depth}, MaterialPass::GBuffer, pipeline);
+        if (!frame.IsMaterialBindingCurrent(binding) || !recorder.BindPipeline(pipeline)) return {};
+        recorder.BindMesh(proxy.mesh);
+        if (!recorder.BindResourceBindings(pipeline, binding.descriptor_set, binding.dynamic_offsets)) return {};
+        const auto count = DrawMeshSections(resolver, recorder, proxy.mesh, item.section_index);
+        profile_counters_.scalar_draws += count;
+        return {!recorder.HasRecordingFailure(), count, count};
+    }
+
     std::vector<size_t> SceneDrawRecorder::BuildScalarUniformReserves(
         std::span<const SceneDrawItem> items, const MaterialSystem &materials,
         const FrameContext &frame_context) const
