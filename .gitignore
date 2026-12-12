@@ -148,6 +148,7 @@ deprecated/
 !/asset/material/error.material
 !/asset/material/transparency_*.material
 !/asset/material/underwater_*.material
+!/asset/material/dungeon_*.material
 !/asset/material/r7_fixture_*.material
 !/asset/material/taa_conveyor_*.material
 !/asset/material/gi0_*.material
@@ -292,3 +293,5 @@ logs/
 !/asset/model/taa_conveyor/*.obj
 !/asset/model/transparency/
 !/asset/model/transparency/cube.obj
+!/asset/model/candle_dungeon/
+!/asset/model/candle_dungeon/*.obj
