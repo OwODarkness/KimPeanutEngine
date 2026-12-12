@@ -32,6 +32,7 @@
 #include "path_trace_probe_mode.h"
 #include "path_trace_settings.h"
 #include "cluster_geometry/compute_indirect_fixture.h"
+#include "shader_lab/shader_lab.h"
 #include "cluster_geometry/cluster_residency.h"
 #include "cluster_geometry/cluster_gpu_selection.h"
 #include "platform/gpu_stats_sampler.h"
@@ -201,6 +202,7 @@ namespace kpengine::render
         ClusterGpuStatus GetClusterGpuStatus() const {return *cluster_gpu_status_.load();}
         bool RequestComputeIndirectFixture(std::string mode) { return compute_fixture_.Request(std::move(mode)); }
         ComputeIndirectFixtureStatus GetComputeIndirectFixtureStatus() const { return compute_fixture_.Status(); }
+        std::string ExecuteShaderLab(std::string_view operation, std::string_view arguments);
         void SetDebugViewDemand(DebugViewConsumer consumer,
                                 std::optional<CaptureView> view);
         bool RequestPathTraceSettings(PathTraceSettings settings);
@@ -327,6 +329,8 @@ namespace kpengine::render
         mutable std::mutex request_mutex_;
         std::atomic<GeometryDiagnosticView> geometry_diagnostic_view_{GeometryDiagnosticView::Lit};
         ComputeIndirectFixture compute_fixture_;
+        ShaderLab shader_lab_;
+        bool shader_lab_frame_ = false;
         std::atomic<std::shared_ptr<const ClusterReferenceSettings>> cluster_settings_{std::make_shared<const ClusterReferenceSettings>()};
         std::atomic<std::shared_ptr<const ClusterReferenceStatus>> cluster_status_{std::make_shared<const ClusterReferenceStatus>()};
         std::atomic<std::shared_ptr<const ClusterGpuStatus>> cluster_gpu_status_{std::make_shared<const ClusterGpuStatus>()};

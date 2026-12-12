@@ -106,7 +106,7 @@ namespace kpengine::graphics
         void ResetCurrentFrameGeometryBuffers() noexcept;
         void DestroyGeometryBuffers();
         OpenglRenderTargetReadbackSource GetRenderTargetReadbackSource(
-            RenderTargetHandle handle) const;
+            const RenderTargetReadbackRequest &request) const;
     private:
         std::unique_ptr<class MeshManager> mesh_manager_;
         std::deque<std::pair<uint64_t, GLsync>> submission_fences_;

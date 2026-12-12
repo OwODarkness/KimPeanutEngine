@@ -112,6 +112,8 @@ namespace kpengine::graphics
             if (desc.depth->shader_readable)
             {
                 depth_settings.usage = depth_settings.usage | TextureUsage::TEXTURE_USAGE_SAMPLE;
+                if (desc.depth->format == TextureFormat::TEXTURE_FORMAT_D32 && desc.sample_count == 1)
+                    depth_settings.usage = depth_settings.usage | TextureUsage::TEXTURE_USAGE_TRANSFER_SRC;
             }
             depth_settings.aspect = ImageAspect::IMAGE_ASPECT_DEPTH;
             target.depth = texture_manager_->CreateTexture(context_, data, depth_settings);
@@ -245,40 +247,24 @@ namespace kpengine::graphics
                 TextureOrigin::TopLeft};
     }
 
-    bool VulkanRenderTargetManager::CanReadback(RenderTargetHandle handle) const
-    {
-        const uint32_t index = handles_.Get(handle);
-        return index < targets_.size() && !targets_[index].color_attachments.empty() &&
-               targets_[index].color_attachments[0].IsValid() &&
-               IsRgba8TextureFormat(targets_[index].desc.color_attachments[0].format);
-    }
-
-    bool VulkanRenderTargetManager::GetReadbackSource(RenderTargetHandle handle,
-                                                       ReadbackSource &out_source) const
+    bool VulkanRenderTargetManager::GetReadbackSource(const RenderTargetReadbackRequest &request,
+                                                      ReadbackSource &out_source) const
     {
         out_source = {};
-        const uint32_t index = handles_.Get(handle);
-        if (index >= targets_.size() || targets_[index].color_attachments.empty() ||
-            !IsRgba8TextureFormat(targets_[index].desc.color_attachments[0].format))
-        {
-            return false;
-        }
-        const Texture *const color_texture =
-            texture_manager_->GetTexture(targets_[index].color_attachments[0]);
-        if (color_texture == nullptr)
-        {
-            return false;
-        }
-        const VulkanTextureResource color =
-            ConvertToVulkanTextureResource(color_texture->GetTextueHandle());
-        if (color.image == VK_NULL_HANDLE ||
-            states_[index].color_layouts.empty() ||
-            states_[index].color_layouts[0] == VK_IMAGE_LAYOUT_UNDEFINED)
-        {
-            return false;
-        }
-        out_source = {color.image, states_[index].color_layouts[0],
-                      targets_[index].desc.width, targets_[index].desc.height};
+        const uint32_t index = handles_.Get(request.target);
+        if (index >= targets_.size() || !request.Matches(targets_[index].desc)) return false;
+        const auto &target = targets_[index];
+        const auto &state = states_[index];
+        const bool depth = request.plane == ReadbackPlane::Depth32F;
+        const uint32_t color = request.color_attachment;
+        const auto layout = depth ? state.depth_layout : state.color_layouts[color];
+        if (layout == VK_IMAGE_LAYOUT_UNDEFINED) return false;
+        const auto *texture = texture_manager_->GetTexture(depth ? target.depth : target.color_attachments[color]);
+        if (!texture) return false;
+        const auto resource = ConvertToVulkanTextureResource(texture->GetTextueHandle());
+        if (resource.image == VK_NULL_HANDLE) return false;
+        const VkImageAspectFlags aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+        out_source = {resource.image, layout, aspect, target.desc.width, target.desc.height};
         return true;
     }
 

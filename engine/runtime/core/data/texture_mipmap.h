@@ -22,6 +22,8 @@ namespace kpengine::data
     TextureSemantic ClassifyTextureSemantic(std::string_view path);
 
     bool IsTextureFormatBlockCompressed(TextureFormat format) noexcept;
+    uint16_t FloatToHalf(float value) noexcept;
+    float HalfToFloat(uint16_t value) noexcept;
     std::size_t TextureFormatBlockByteCount(TextureFormat format) noexcept;
     std::size_t GetTextureMipByteCount(std::uint32_t width, std::uint32_t height,
                                        TextureFormat format) noexcept;

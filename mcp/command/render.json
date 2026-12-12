@@ -1,6 +1,308 @@
 {
   "commands": [
     {
+      "arguments": [
+        {
+          "enum_values": [
+            "source",
+            "full",
+            "flat",
+            "bvh",
+            "gpu"
+          ],
+          "name": "mode",
+          "required": false,
+          "type": "enum"
+        },
+        {
+          "enum_values": [],
+          "name": "threshold",
+          "required": false,
+          "type": "float"
+        },
+        {
+          "enum_values": [],
+          "name": "resident_mib",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "scratch_mib",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "default": false,
+          "enum_values": [],
+          "name": "reload",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "enum_values": [],
+          "name": "fail_upload",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [],
+          "name": "culling",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [],
+          "name": "full_detail",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "enum_values": [],
+          "name": "compare",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "enum_values": [],
+          "name": "queue_limit",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "command_limit",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "fail_reset",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Query or select CG3 resident full-detail/CPU oracle diagnostics",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::ClusterReference",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "command_limit": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "compare": {
+            "default": false,
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "culling": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "fail_reset": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "fail_upload": {
+            "default": false,
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "full_detail": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "source",
+              "full",
+              "flat",
+              "bvh",
+              "gpu"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "queue_limit": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "reload": {
+            "default": false,
+            "type": "boolean",
+            "x-command-type": "boolean"
+          },
+          "resident_mib": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "scratch_mib": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "threshold": {
+            "type": "number",
+            "x-command-type": "float"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.geometry.cluster",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 96,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.geometry.cluster [mode] [threshold] [resident_mib] [scratch_mib] [reload] [fail_upload] [culling] [full_detail] [compare] [queue_limit] [command_limit] [fail_reset]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [
+            "normal",
+            "empty",
+            "fail_binding",
+            "fail_producer",
+            "skip_producer",
+            "invalid_range"
+          ],
+          "name": "mode",
+          "required": false,
+          "type": "enum"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Run or query the bounded CG2 compute/indirect graph and pixel readback",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::ComputeIndirectFixture",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "normal",
+              "empty",
+              "fail_binding",
+              "fail_producer",
+              "skip_producer",
+              "invalid_range"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.geometry.compute_fixture",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 89,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.geometry.compute_fixture [mode]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [
+            "lit",
+            "triangles",
+            "clusters"
+          ],
+          "name": "mode",
+          "required": false,
+          "type": "enum"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Query or request geometry diagnostic shading; effective reports the latest rendered frame",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::GeometryView",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "lit",
+              "triangles",
+              "clusters"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.geometry.view",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 82,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.geometry.view [mode]"
+    },
+    {
       "arguments": [],
       "category": "Render",
       "conditions": {
@@ -595,6 +897,399 @@
         "path": "engine/runtime/render/command/render_commands.commands.h"
       },
       "usage": "render.height_fog.configure <enabled> <affect_sky> <density> <reference_height> <height_falloff> <max_distance> <red> <green> <blue>"
+    },
+    {
+      "arguments": [],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "List shader unit cases and the currently selectable SSAO filter",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::LabDescribe",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.lab.describe",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 109,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.lab.describe"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "selection",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Capture one frame and verify exact production replay before publishing a fixture",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::LabFreeze",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "selection": {
+            "type": "string",
+            "x-command-type": "string"
+          }
+        },
+        "required": [
+          "selection"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.lab.freeze",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 116,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.lab.freeze <selection>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "selection",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "enum_values": [],
+          "name": "x",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "y",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "width",
+          "required": true,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "height",
+          "required": true,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Measure linear GI source and irradiance over a top-left pixel region on one frame",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::LabMeasureGi",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "selection": {
+            "type": "string",
+            "x-command-type": "string"
+          },
+          "width": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "x": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "y": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          }
+        },
+        "required": [
+          "selection",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.lab.measure_gi",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 148,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.lab.measure_gi <selection> <x> <y> <width> <height>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "experiment",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "fixture",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Cancel a running experiment or release a frozen fixture",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::LabRelease",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "experiment": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "fixture": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.lab.release",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 141,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.lab.release [experiment] [fixture]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
+          "name": "experiment",
+          "required": false,
+          "type": "unsigned integer"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Read the latest report or poll a shader experiment by ID",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::LabReport",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "experiment": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.lab.report",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 134,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.lab.report [experiment]"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [
+            "lighting.directional.normal_incidence",
+            "gi.compose.confidence"
+          ],
+          "name": "case_id",
+          "required": false,
+          "type": "enum"
+        },
+        {
+          "enum_values": [],
+          "name": "fixture",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [
+            "production",
+            "ao.radius1"
+          ],
+          "name": "candidate",
+          "required": false,
+          "type": "enum"
+        },
+        {
+          "enum_values": [
+            "quick",
+            "benchmark"
+          ],
+          "name": "policy",
+          "required": false,
+          "type": "enum"
+        }
+      ],
+      "category": "Render",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": [
+          "RenderSystem"
+        ]
+      },
+      "description": "Execute one isolated shader case or compare a candidate against a frozen fixture",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/runtime/render/command/render_commands.commands.h::LabRun",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate": {
+            "enum": [
+              "production",
+              "ao.radius1"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "case_id": {
+            "enum": [
+              "lighting.directional.normal_incidence",
+              "gi.compose.confidence"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          },
+          "fixture": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
+          "policy": {
+            "enum": [
+              "quick",
+              "benchmark"
+            ],
+            "type": "string",
+            "x-command-type": "enum"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "module": "render",
+      "name": "render.lab.run",
+      "provider": "RenderDiagnostics",
+      "source": {
+        "line": 123,
+        "path": "engine/runtime/render/command/render_commands.commands.h"
+      },
+      "usage": "render.lab.run [case_id] [fixture] [candidate] [policy]"
     },
     {
       "arguments": [
@@ -1729,7 +2424,36 @@
             "screen_space_ao_raw",
             "screen_space_ao_filtered",
             "motion_vectors",
+            "temporal_difference",
             "fog_transmittance",
+            "diffuse_source",
+            "diffuse_irradiance",
+            "gi_confidence",
+            "hiz_min",
+            "hiz_max",
+            "hiz_validity",
+            "ssgi_raw",
+            "ssgi_filtered",
+            "ssgi_coverage",
+            "ssgi_steps",
+            "ssgi_hit_class",
+            "ssgi_unknown",
+            "ssgi_temporal",
+            "ssgi_history_length",
+            "ssgi_history_weight",
+            "ssgi_temporal_confidence",
+            "probe_anchors",
+            "probe_radiance",
+            "probe_ray_work",
+            "probe_acceptance",
+            "world_irradiance",
+            "world_distance",
+            "world_coverage",
+            "world_probes",
+            "world_rays",
+            "area_shadow_raw",
+            "area_shadow_visibility",
+            "area_shadow_history_length",
             "host_output",
             "live2d"
           ],
@@ -1740,6 +2464,12 @@
         {
           "enum_values": [],
           "name": "max_dimension",
+          "required": false,
+          "type": "unsigned integer"
+        },
+        {
+          "enum_values": [],
+          "name": "delay_frames",
           "required": false,
           "type": "unsigned integer"
         }
@@ -1765,6 +2495,12 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "delay_frames": {
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer",
+            "x-command-type": "unsigned integer"
+          },
           "max_dimension": {
             "maximum": 18446744073709551615,
             "minimum": 0,
@@ -1792,7 +2528,36 @@
               "screen_space_ao_raw",
               "screen_space_ao_filtered",
               "motion_vectors",
+              "temporal_difference",
               "fog_transmittance",
+              "diffuse_source",
+              "diffuse_irradiance",
+              "gi_confidence",
+              "hiz_min",
+              "hiz_max",
+              "hiz_validity",
+              "ssgi_raw",
+              "ssgi_filtered",
+              "ssgi_coverage",
+              "ssgi_steps",
+              "ssgi_hit_class",
+              "ssgi_unknown",
+              "ssgi_temporal",
+              "ssgi_history_length",
+              "ssgi_history_weight",
+              "ssgi_temporal_confidence",
+              "probe_anchors",
+              "probe_radiance",
+              "probe_ray_work",
+              "probe_acceptance",
+              "world_irradiance",
+              "world_distance",
+              "world_coverage",
+              "world_probes",
+              "world_rays",
+              "area_shadow_raw",
+              "area_shadow_visibility",
+              "area_shadow_history_length",
               "host_output",
               "live2d"
             ],
@@ -1810,7 +2575,7 @@
         "line": 71,
         "path": "engine/runtime/render/command/render_commands.commands.h"
       },
-      "usage": "render.screenshot [path] [view] [max_dimension]"
+      "usage": "render.screenshot [path] [view] [max_dimension] [delay_frames]"
     },
     {
       "arguments": [
@@ -1873,7 +2638,7 @@
       "usage": "render.temporal_aa.configure <enabled> <history_weight>"
     }
   ],
-  "definition_hash": "de9862e369ac33abfdeaa0d6c575211b676737453b4087cbab03544c27789e0e",
+  "definition_hash": "6f054ae0c1318ebca5270eb72ea8a8a972f3f46dedf9d7f336672e9dccdd7006",
   "module": "render",
   "schema_version": "2"
 }

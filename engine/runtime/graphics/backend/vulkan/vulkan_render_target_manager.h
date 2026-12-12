@@ -8,6 +8,7 @@
 #include "base/handle.h"
 #include "common/command_recorder.h"
 #include "common/render_target.h"
+#include "common/render_target_readback.h"
 
 namespace kpengine::graphics
 {
@@ -23,6 +24,7 @@ namespace kpengine::graphics
         {
             VkImage image = VK_NULL_HANDLE;
             VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
             uint32_t width = 0;
             uint32_t height = 0;
         };
@@ -38,8 +40,7 @@ namespace kpengine::graphics
         TextureHandle GetDepthAttachment(RenderTargetHandle handle) const;
         TextureHandle GetSampledDepthAttachment(RenderTargetHandle handle) const;
         RenderTargetView GetView(RenderTargetHandle handle) const;
-        bool CanReadback(RenderTargetHandle handle) const;
-        bool GetReadbackSource(RenderTargetHandle handle, ReadbackSource &out_source) const;
+        bool GetReadbackSource(const RenderTargetReadbackRequest &request, ReadbackSource &out_source) const;
         const RenderTargetDesc *GetDesc(RenderTargetHandle handle) const;
         bool SetTransientLeaseDesc(RenderTargetHandle handle, const RenderTargetDesc &desc);
 

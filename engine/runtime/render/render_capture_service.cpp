@@ -210,7 +210,7 @@ namespace kpengine::render
 
     void RenderCaptureService::CompletePendingCapture(CapturedImage image)
     {
-        if (!image.IsValid())
+        if (image.plane != graphics::ReadbackPlane::Rgba8 || !image.IsValid())
         {
             Complete({CaptureResultStatus::Failed, {},
                       "Readback completion did not contain tightly packed RGBA8 pixels"});
@@ -221,7 +221,8 @@ namespace kpengine::render
 
     void RenderCaptureService::CompletePendingWindowCapture(CaptureResult result)
     {
-        if (result.status == CaptureResultStatus::Captured && !result.image.IsValid())
+        if (result.status == CaptureResultStatus::Captured &&
+            (result.image.plane != graphics::ReadbackPlane::Rgba8 || !result.image.IsValid()))
         {
             result.status = CaptureResultStatus::Failed;
             result.diagnostic = "Window capture completion did not contain RGBA8 pixels";

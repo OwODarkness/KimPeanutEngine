@@ -11,23 +11,6 @@
 
 namespace kpengine::graphics
 {
-    namespace
-    {
-        size_t GetByteCount(uint32_t width, uint32_t height)
-        {
-            constexpr size_t kBytesPerPixel = 4;
-            if (width == 0 || height == 0 ||
-                static_cast<size_t>(width) > std::numeric_limits<size_t>::max() / height)
-            {
-                return 0;
-            }
-            const size_t pixel_count = static_cast<size_t>(width) * height;
-            return pixel_count <= std::numeric_limits<size_t>::max() / kBytesPerPixel
-                       ? pixel_count * kBytesPerPixel
-                       : 0;
-        }
-    }
-
     VulkanRenderTargetReadback::VulkanRenderTargetReadback(
         VkDevice logical_device, VulkanFrameContext &frame_context,
         VulkanBufferManager &buffer_manager, VulkanRenderTargetManager &render_target_manager)
@@ -43,7 +26,8 @@ namespace kpengine::graphics
         {
             return false;
         }
-        if (!request.IsValid() || !render_target_manager_->CanReadback(request.target))
+        const auto *desc = request.IsValid() ? render_target_manager_->GetDesc(request.target) : nullptr;
+        if (!desc || !request.Matches(*desc))
         {
             on_completed({RenderTargetReadbackStatus::InvalidTarget, {},
                           "Vulkan render-target readback source is invalid"});
@@ -51,6 +35,9 @@ namespace kpengine::graphics
         }
 
         std::scoped_lock lock(mutex_);
+        if (request.plane != ReadbackPlane::Rgba8 &&
+            queued_.size() + submitted_.size() >= kMaxPendingNativeReadbacks)
+            return false;
         queued_.push_back({request, std::move(on_completed), {}, 0});
         return true;
     }
@@ -73,12 +60,12 @@ namespace kpengine::graphics
         for (PendingReadback &entry : pending)
         {
             VulkanRenderTargetManager::ReadbackSource source{};
-            if (!render_target_manager_->GetReadbackSource(entry.request.target, source))
+            if (!render_target_manager_->GetReadbackSource(entry.request, source))
             {
                 failed.push_back(std::move(entry));
                 continue;
             }
-            const size_t byte_count = GetByteCount(source.width, source.height);
+            const size_t byte_count = ReadbackByteCount(source.width, source.height, entry.request.plane);
             if (byte_count == 0 || byte_count > std::numeric_limits<VkDeviceSize>::max())
             {
                 failed.push_back(std::move(entry));
@@ -110,10 +97,10 @@ namespace kpengine::graphics
             frame_context_->TransitionImageLayout(
                 command_buffer, source.image, source.layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_MEMORY_READ_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT, 0, 1);
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                source.aspect, 0, 1);
             VkBufferImageCopy copy{};
-            copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            copy.imageSubresource.aspectMask = source.aspect;
             copy.imageSubresource.layerCount = 1;
             copy.imageExtent = {source.width, source.height, 1};
             vkCmdCopyImageToBuffer(command_buffer, source.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -121,9 +108,11 @@ namespace kpengine::graphics
             frame_context_->TransitionImageLayout(
                 command_buffer, source.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source.layout,
                 VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT, VK_ACCESS_2_MEMORY_READ_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT, 0, 1);
+                VK_ACCESS_2_TRANSFER_READ_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+                source.aspect, 0, 1);
             entry.submission_serial = submission_serial;
+            entry.width = source.width;
+            entry.height = source.height;
             std::scoped_lock lock(mutex_);
             submitted_.push_back(std::move(entry));
         }
@@ -153,7 +142,8 @@ namespace kpengine::graphics
                 }
                 else
                 {
-                    *first_pending++ = std::move(*current);
+                    if (first_pending != current) *first_pending = std::move(*current);
+                    ++first_pending;
                 }
             }
             submitted_.erase(first_pending, submitted_.end());
@@ -161,20 +151,21 @@ namespace kpengine::graphics
 
         for (PendingReadback &entry : completed)
         {
-            VulkanRenderTargetManager::ReadbackSource source{};
-            const bool has_source = render_target_manager_->GetReadbackSource(entry.request.target, source);
-            const size_t byte_count = has_source ? GetByteCount(source.width, source.height) : 0;
+            // A transient target may have been re-leased since the recorded copy.
+            const size_t byte_count = ReadbackByteCount(entry.width, entry.height, entry.request.plane);
             void *const mapped = byte_count == 0 ? nullptr :
                 buffer_manager_->GetMappedAddress(entry.staging_buffer, static_cast<VkDeviceSize>(byte_count));
             if (mapped != nullptr)
             {
                 CapturedImage image{};
-                image.width = source.width;
-                image.height = source.height;
+                image.width = entry.width;
+                image.height = entry.height;
                 image.frame_number = entry.request.frame_number;
                 image.submission_serial = entry.submission_serial;
-                image.rgba8_pixels.resize(byte_count);
-                std::memcpy(image.rgba8_pixels.data(), mapped, byte_count);
+                image.plane = entry.request.plane;
+                auto &pixels = image.plane == ReadbackPlane::Rgba8 ? image.rgba8_pixels : image.native_pixels;
+                pixels.resize(byte_count);
+                std::memcpy(pixels.data(), mapped, byte_count);
                 buffer_manager_->DestroyBufferResource(logical_device_, entry.staging_buffer);
                 entry.on_completed({RenderTargetReadbackStatus::Captured, std::move(image), {}});
             }
@@ -211,7 +202,8 @@ namespace kpengine::graphics
                     }
                     else
                     {
-                        *first_remaining++ = std::move(*current);
+                        if (first_remaining != current) *first_remaining = std::move(*current);
+                        ++first_remaining;
                     }
                 }
                 entries.erase(first_remaining, entries.end());

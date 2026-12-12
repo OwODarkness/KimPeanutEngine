@@ -105,3 +105,51 @@ KP_COMMAND(ClusterReference,
         Arg(culling, Boolean, Optional), Arg(full_detail, Boolean, Optional),
         Arg(compare, Boolean, Optional, Default(false)), Arg(queue_limit, UnsignedInteger, Optional),
         Arg(command_limit, UnsignedInteger, Optional), Arg(fail_reset, Boolean, Optional)))
+
+KP_COMMAND(LabDescribe,
+    Name("render.lab.describe"), Provider("RenderDiagnostics"),
+    Description("List shader unit cases and the currently selectable SSAO filter"),
+    Category(Render), Thread(Game), Flags(AgentAllowed),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments())
+
+KP_COMMAND(LabFreeze,
+    Name("render.lab.freeze"), Provider("RenderDiagnostics"),
+    Description("Capture one frame and verify exact production replay before publishing a fixture"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(Arg(selection, String, Required)))
+
+KP_COMMAND(LabRun,
+    Name("render.lab.run"), Provider("RenderDiagnostics"),
+    Description("Execute one isolated shader case or compare a candidate against a frozen fixture"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(
+        Arg(case_id, Enum, Optional, Values("lighting.directional.normal_incidence", "gi.compose.confidence")),
+        Arg(fixture, UnsignedInteger, Optional),
+        Arg(candidate, Enum, Optional, Values("production", "ao.radius1")),
+        Arg(policy, Enum, Optional, Values("quick", "benchmark"))))
+
+KP_COMMAND(LabReport,
+    Name("render.lab.report"), Provider("RenderDiagnostics"),
+    Description("Read the latest report or poll a shader experiment by ID"),
+    Category(Render), Thread(Game), Flags(AgentAllowed),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(Arg(experiment, UnsignedInteger, Optional)))
+
+KP_COMMAND(LabRelease,
+    Name("render.lab.release"), Provider("RenderDiagnostics"),
+    Description("Cancel a running experiment or release a frozen fixture"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(Arg(experiment, UnsignedInteger, Optional), Arg(fixture, UnsignedInteger, Optional)))
+
+KP_COMMAND(LabMeasureGi,
+    Name("render.lab.measure_gi"), Provider("RenderDiagnostics"),
+    Description("Measure linear GI source and irradiance over a top-left pixel region on one frame"),
+    Category(Render), Thread(Game), Flags(AgentAllowed, MutatesState),
+    Registration(ProviderAttached), Requires(RenderSystem),
+    Arguments(Arg(selection, String, Required), Arg(x, UnsignedInteger, Required),
+        Arg(y, UnsignedInteger, Required), Arg(width, UnsignedInteger, Required),
+        Arg(height, UnsignedInteger, Required)))

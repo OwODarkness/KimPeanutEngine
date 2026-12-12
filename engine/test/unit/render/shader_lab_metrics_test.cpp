@@ -1,0 +1,267 @@
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <vector>
+
+#include "render/shader_lab/shader_lab_metrics.h"
+
+namespace
+{
+    using namespace kpengine::render;
+
+    using GiPixel = std::array<uint16_t, 4>;
+
+    std::span<const uint8_t> GiBytes(std::span<const GiPixel> pixels)
+    {
+        return {reinterpret_cast<const uint8_t *>(pixels.data()), pixels.size_bytes()};
+    }
+
+    TEST(ShaderLabMetrics, MeasuresNativeLinearGiInTopLeftCoordinatesForBothRowOrders)
+    {
+        constexpr uint16_t one = 0x3c00, two = 0x4000, nan = 0x7e00;
+        constexpr GiPixel red{one, 0, 0, nan}, green{0, one, 0, nan}, blue{0, 0, one, nan};
+        constexpr GiPixel hdr{two, two, two, nan}, outside{nan, nan, nan, nan};
+        constexpr std::array top_down{outside, outside, outside, outside, red, green, outside, blue, hdr};
+        constexpr std::array bottom_up{outside, blue, hdr, outside, red, green, outside, outside, outside};
+        const auto report = MeasureShaderLabGi(GiBytes(top_down), 3, 3, {1, 1, 2, 2}, false);
+        ASSERT_FALSE(report.is_null());
+        EXPECT_EQ(report, MeasureShaderLabGi(GiBytes(bottom_up), 3, 3, {1, 1, 2, 2}, true));
+        EXPECT_EQ(report.at("extent"), nlohmann::json::array({3, 3}));
+        EXPECT_EQ(report.at("pixels"), 4);
+        EXPECT_EQ(report.at("worst_xy"), nlohmann::json::array({2, 2}));
+        EXPECT_NEAR(report.at("mean").get<double>(), .75, 1e-12);
+        EXPECT_NEAR(report.at("p95").get<double>(), 1.80728, 1e-12);
+        EXPECT_NEAR(report.at("max").get<double>(), 2., 1e-12);
+        const auto single = MeasureShaderLabGi(GiBytes(top_down), 3, 3, {1, 2, 1, 1}, false);
+        EXPECT_DOUBLE_EQ(single.at("p95").get<double>(), .0722);
+    }
+
+    TEST(ShaderLabMetrics, GiPeakUsesFirstDisplayPixelAndRejectsInvalidRgb)
+    {
+        std::array<GiPixel, 6> plane{};
+        const auto measure = [&] { return MeasureShaderLabGi(GiBytes(plane), 3, 2, {1, 0, 2, 2}, true); };
+        EXPECT_EQ(measure().at("worst_xy"), nlohmann::json::array({1, 0}));
+        for (const GiPixel bad : {GiPixel{0xbc00, 0x4400, 0, 0}, GiPixel{0, 0x7c00, 0, 0},
+                                  GiPixel{0, 0, 0x7e00, 0}})
+        {
+            plane[2] = bad;
+            EXPECT_TRUE(measure().is_null());
+        }
+    }
+
+    TEST(ShaderLabMetrics, RejectsInvalidNativeGiExtentsAndBoundsScratch)
+    {
+        constexpr std::array<uint8_t, 9> bytes{};
+        const auto whole = std::span(bytes).first<8>();
+        EXPECT_TRUE(MeasureShaderLabGi({}, 0, 1, {0, 0, 1, 1}, false).is_null());
+        EXPECT_TRUE(MeasureShaderLabGi(bytes, 1, 1, {0, 0, 1, 1}, false).is_null());
+        EXPECT_TRUE(MeasureShaderLabGi(whole, 1, 2, {0, 0, 1, 1}, false).is_null());
+        EXPECT_TRUE(MeasureShaderLabGi(whole, 1, 1, {0, 0, 0, 1}, false).is_null());
+        EXPECT_TRUE(MeasureShaderLabGi(whole, 1, 1, {UINT32_MAX, 0, 2, 1}, true).is_null());
+        EXPECT_TRUE(MeasureShaderLabGi(whole, 1, 1, {0, UINT32_MAX, 1, 2}, true).is_null());
+        const std::vector<uint8_t> large(1001 * 1000 * 8);
+        EXPECT_TRUE(MeasureShaderLabGi(large, 1001, 1000, {0, 0, 1001, 1000}, false).is_null());
+    }
+
+    TEST(ShaderLabMetrics, CountsBothSidesOfSilhouetteWithoutWrappingRows)
+    {
+        constexpr std::array<uint8_t, 6> reference{10, 20, 30, 40, 50, 60};
+        constexpr std::array<uint8_t, 6> candidate{0, 20, 50, 40, 50, 60};
+        constexpr std::array depth{0.2f, 0.3f, 0.999999f, 0.2f, 0.3f, 1.f};
+        const auto report = CompareShaderLabAo(reference, candidate, depth, 3, 2);
+        ASSERT_TRUE(report.at("valid").get<bool>());
+        EXPECT_EQ(report.at("pixels"), 6);
+        EXPECT_EQ(report.at("changed"), 2);
+        EXPECT_EQ(report.at("foreground_pixels"), 4);
+        EXPECT_EQ(report.at("foreground_changed"), 1);
+        EXPECT_EQ(report.at("edge_pixels"), 4);
+        EXPECT_EQ(report.at("edge_changed"), 1);
+        EXPECT_EQ(report.at("mean_code"), 5);
+        EXPECT_DOUBLE_EQ(report.at("p95_code").get<double>(), 17.5);
+        EXPECT_EQ(report.at("max_code"), 20);
+        EXPECT_EQ(report.at("worst").at("x"), 2);
+        EXPECT_EQ(report.at("worst").at("y"), 0);
+        EXPECT_EQ(report.at("worst").at("reference"), 30);
+        EXPECT_EQ(report.at("worst").at("candidate"), 50);
+    }
+
+    TEST(ShaderLabMetrics, MissingSupportOrInputCannotProduceAPerfectScore)
+    {
+        constexpr std::array<uint8_t, 1> white{255};
+        constexpr std::array sky{1.f};
+        const auto unchanged = CompareShaderLabAo(white, white, sky, 1, 1);
+        EXPECT_EQ(unchanged.at("max_code"), 0);
+        EXPECT_TRUE(unchanged.at("edge_mean_code").is_null());
+        EXPECT_TRUE(unchanged.at("foreground_max_code").is_null());
+        EXPECT_TRUE(unchanged.at("reference_edge_gain").is_null());
+        EXPECT_TRUE(unchanged.at("worst").is_null());
+        EXPECT_TRUE(unchanged.at("worst_detail").is_null());
+        const auto bad_size = CompareShaderLabAo(white, white, sky, UINT32_MAX, UINT32_MAX);
+        EXPECT_FALSE(bad_size.at("valid").get<bool>());
+        EXPECT_TRUE(bad_size.at("max_code").is_null());
+        EXPECT_EQ(CompareShaderLabAo(white, {}, sky, 1, 1).at("reason"), "extent_mismatch");
+        constexpr std::array invalid{std::numeric_limits<float>::quiet_NaN()};
+        EXPECT_EQ(CompareShaderLabAo(white, white, invalid, 1, 1).at("reason"), "invalid_depth");
+    }
+
+    TEST(ShaderLabMetrics, LostContactLineFailsLocalDetailDespiteZeroGlobalP95)
+    {
+        constexpr uint32_t width = 1280, height = 720;
+        std::vector<uint8_t> reference(width * height, 255);
+        const auto erased = reference;
+        const std::vector<float> depth(width * height, 0.5f);
+        for (uint32_t y = 260; y < 460; ++y)
+            reference[y * width + 639] = reference[y * width + 640] = 191;
+
+        const auto report = CompareShaderLabAo(reference, erased, depth, width, height);
+        EXPECT_EQ(report.at("changed"), 400);
+        EXPECT_EQ(report.at("edge_pixels"), 0);
+        EXPECT_EQ(report.at("max_code"), 64);
+        EXPECT_EQ(report.at("p95_code"), 0);
+        EXPECT_NEAR(report.at("mean_code").get<double>(), 1.0 / 36, 1e-12);
+        EXPECT_EQ(report.at("reference_edge_gain"), 0);
+        EXPECT_EQ(report.at("worst_detail").at("reference_edge_gain"), 0);
+        EXPECT_EQ(report.at("worst").at("x"), 639);
+        EXPECT_EQ(report.at("worst").at("y"), 260);
+        EXPECT_EQ(report.at("gradient_pairs"), (width - 1) * height + width * (height - 1));
+    }
+
+    TEST(ShaderLabMetrics, MeasuresContrastAcrossTileSeamsAndSeparatesUniformOffsets)
+    {
+        std::array<uint8_t, 17> reference{}, half{}, offset{};
+        std::array<float, 17> depth{};
+        reference.back() = 100;
+        half.back() = 50;
+        offset.fill(10);
+        offset.back() = 110;
+        const auto blurred = CompareShaderLabAo(reference, half, depth, 17, 1);
+        EXPECT_EQ(blurred.at("reference_edge_gain"), 0.5);
+        EXPECT_EQ(blurred.at("worst_detail").at("x"), 0);
+        const auto shifted = CompareShaderLabAo(reference, offset, depth, 17, 1);
+        EXPECT_EQ(shifted.at("reference_edge_gain"), 1);
+        EXPECT_EQ(shifted.at("changed"), 17);
+        EXPECT_EQ(shifted.at("gradient_rms_code"), 0);
+        EXPECT_TRUE(shifted.at("worst_detail").is_null());
+    }
+
+    TEST(ShaderLabMetrics, InterpolatesTheMedianAndRetainsNoisyTails)
+    {
+        constexpr std::array cpu{2., 3., 0., 1.};
+        constexpr std::array gpu{1., 41., 1., 1.};
+        const auto report = ShaderLabTiming(cpu, gpu, 4);
+        EXPECT_TRUE(report.at("complete").get<bool>());
+        EXPECT_EQ(report.at("cpu_p50_ms"), 1.5);
+        EXPECT_NEAR(report.at("cpu_p95_ms").get<double>(), 2.85, 1e-12);
+        EXPECT_EQ(report.at("gpu_p50_ms"), 1);
+        EXPECT_NEAR(report.at("gpu_p95_ms").get<double>(), 35., 1e-12);
+    }
+
+    TEST(ShaderLabMetrics, RejectsIncompleteDuplicateAndInvalidTimingWindows)
+    {
+        constexpr std::array cpu{1., 1.};
+        constexpr std::array partial{1.};
+        const auto report = ShaderLabTiming(cpu, partial, 2);
+        EXPECT_FALSE(report.at("complete").get<bool>());
+        EXPECT_EQ(report.at("cpu_p50_ms"), 1);
+        EXPECT_EQ(report.at("gpu_samples"), 1);
+        EXPECT_TRUE(report.at("gpu_p50_ms").is_null());
+        EXPECT_TRUE(report.at("gpu_p95_ms").is_null());
+        EXPECT_FALSE(ShaderLabTiming(cpu, cpu, 1).at("complete").get<bool>());
+        EXPECT_FALSE(ShaderLabTiming({}, {}, 0).at("complete").get<bool>());
+        constexpr std::array invalid{-1., std::numeric_limits<double>::infinity()};
+        const auto bad = ShaderLabTiming(invalid, cpu, 2);
+        EXPECT_EQ(bad.at("cpu_valid_samples"), 0);
+        EXPECT_EQ(bad.at("cpu_reason"), "invalid_duration");
+        EXPECT_TRUE(bad.at("cpu_p95_ms").is_null());
+    }
+
+    nlohmann::json Comparison(bool control, std::array<double, 3> b_medians, bool quick = false)
+    {
+        constexpr std::array<uint8_t, 3> reference{255, 191, 255}, white{255, 255, 255};
+        constexpr std::array depth{0.5f, 0.5f, 1.f};
+        const auto identity = CompareShaderLabAo(reference, reference, depth, 3, 1);
+        nlohmann::json report{{"candidate", control ? "production" : "ao.radius1"},
+            {"policy", quick ? "quick" : "benchmark"}, {"build_configuration", "RelWithDebInfo"},
+            {"identity", identity}, {"error", control ? identity : CompareShaderLabAo(reference, white, depth, 3, 1)}};
+        const uint32_t samples = quick ? 8 : 120;
+        std::array<std::vector<double>, 2> cpu, gpu;
+        constexpr std::array order{0, 1, 1, 0, 0, 1};
+        for (size_t i = 0; i < (quick ? 2 : order.size()); ++i)
+        {
+            const auto arm = order[i];
+            const std::vector<double> records(samples, arm && !control ? 2. : 1.);
+            const std::vector<double> draws(samples, arm ? b_medians[i / 2] : 10.);
+            cpu[arm].insert(cpu[arm].end(), records.begin(), records.end());
+            gpu[arm].insert(gpu[arm].end(), draws.begin(), draws.end());
+            auto window = ShaderLabTiming(records, draws, samples);
+            window["arm"] = arm ? "b" : "a";
+            report["windows"].push_back(window);
+        }
+        for (const int arm : {0, 1})
+            report[arm ? "b" : "a"] = ShaderLabTiming(cpu[arm], gpu[arm], samples * (quick ? 1 : 3));
+        return report;
+    }
+
+    TEST(ShaderLabMetrics, QuickAndDebugRunsNeverCalibrateBenchmarkNoise)
+    {
+        auto quick = Comparison(true, {10., 10., 10.}, true);
+        auto debug = Comparison(true, {10., 10., 10.});
+        debug["build_configuration"] = "Debug";
+        for (auto *report : {&quick, &debug})
+        {
+            FinalizeShaderLabComparison(*report);
+            EXPECT_EQ(report->at("passed"), true);
+            EXPECT_EQ(report->at("performance"), "diagnostic_only");
+            EXPECT_TRUE(report->at("aa_max_delta_ms").is_null());
+        }
+    }
+
+    TEST(ShaderLabMetrics, EveryPairedSavingMustExceedLargestControlSpread)
+    {
+        auto aa = Comparison(true, {10.5, 8., 10.5});
+        FinalizeShaderLabComparison(aa);
+        EXPECT_EQ(aa.at("gpu_paired_delta_ms"), nlohmann::json::array({0.5, -2., 0.5}));
+        ASSERT_EQ(aa.at("aa_max_delta_ms"), 2.);
+        auto ab = Comparison(false, {7., 8., 7.});
+        FinalizeShaderLabComparison(ab, aa.at("aa_max_delta_ms").get<double>());
+        EXPECT_EQ(ab.at("gpu_delta_percent"), -30);
+        EXPECT_EQ(ab.at("performance"), "inconclusive");
+        EXPECT_EQ(ab.at("verdict"), "inconclusive");
+    }
+
+    TEST(ShaderLabMetrics, CheaperGpuCannotWaiveLocalLossOrClaimAnImprovement)
+    {
+        auto ab = Comparison(false, {5., 6., 5.});
+        FinalizeShaderLabComparison(ab, 2.);
+        EXPECT_EQ(ab.at("gpu_delta_ms"), -5.);
+        EXPECT_EQ(ab.at("cpu_delta_ms"), 1.);
+        EXPECT_EQ(ab.at("cpu_p95_delta_ms"), 1.);
+        EXPECT_EQ(ab.at("performance"), "all_pairs_beyond_aa_noise");
+        EXPECT_EQ(ab.at("verdict"), "quality_tradeoff_requires_live_review");
+        EXPECT_EQ(ab.at("quality_improvement"), "unverified");
+        EXPECT_EQ(ab.at("motion"), "pending");
+        EXPECT_EQ(ab.at("passed"), false);
+        const auto &reasons = ab.at("reasons");
+        EXPECT_NE(std::find(reasons.begin(), reasons.end(), "edge_error"), reasons.end());
+        EXPECT_NE(std::find(reasons.begin(), reasons.end(), "local_detail_loss"), reasons.end());
+    }
+
+    TEST(ShaderLabMetrics, MissingControlOrIncompletePairsCannotProvideSpeedEvidence)
+    {
+        auto missing = Comparison(false, {5., 5., 5.});
+        FinalizeShaderLabComparison(missing);
+        EXPECT_EQ(missing.at("performance"), "inconclusive");
+        auto partial = Comparison(true, {10., 10., 10.});
+        partial["windows"][1]["complete"] = false;
+        FinalizeShaderLabComparison(partial);
+        EXPECT_TRUE(partial.at("aa_max_delta_ms").is_null());
+        EXPECT_EQ(partial.at("passed"), false);
+        auto wrong_order = Comparison(false, {5., 5., 5.});
+        wrong_order["windows"][2]["arm"] = "a";
+        FinalizeShaderLabComparison(wrong_order, 1.);
+        EXPECT_EQ(wrong_order.at("performance"), "inconclusive");
+    }
+}

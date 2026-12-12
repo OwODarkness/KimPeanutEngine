@@ -86,10 +86,15 @@ namespace kpengine::render
                 CreateAoPipeline(backend, assets,
                     BuiltInRenderAsset::ScreenSpaceAoEstimateProgram, false,
                     estimate_pipeline_)) &&
-               (filter_pipeline_.IsValid() ||
-                CreateAoPipeline(backend, assets,
-                    BuiltInRenderAsset::ScreenSpaceAoFilterProgram, true,
-                    filter_pipeline_));
+               PrepareFilter(backend, assets, false);
+    }
+
+    bool ScreenSpaceAoPass::PrepareFilter(graphics::RenderBackend &backend,
+                                         const PreparedRenderAssetCatalog &assets, bool radius_one)
+    {
+        return filter_pipeline_.IsValid() || CreateAoPipeline(backend, assets,
+            radius_one ? BuiltInRenderAsset::ShaderLabAoRadiusOne :
+                         BuiltInRenderAsset::ScreenSpaceAoFilterProgram, true, filter_pipeline_);
     }
 
     void ScreenSpaceAoPass::Cleanup(graphics::RenderBackend &backend)
@@ -141,17 +146,25 @@ namespace kpengine::render
         FrameContext &frame_context, RenderTarget &gbuffer, RenderTarget &raw_ao,
         const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder)
     {
-        if (!filter_pipeline_.IsValid() || !gbuffer.IsValid() || !raw_ao.IsValid() ||
+        if (!gbuffer.IsValid() || !raw_ao.IsValid()) return false;
+        return RecordFilter(frame_context, raw_ao.GetColorAttachmentTexture(0),
+                            gbuffer.GetSampledDepthTexture(), gbuffer.GetColorAttachmentTexture(1),
+                            fullscreen, recorder);
+    }
+
+    bool ScreenSpaceAoPass::RecordFilter(
+        FrameContext &frame_context, graphics::TextureHandle raw, graphics::TextureHandle depth,
+        graphics::TextureHandle normal, const FullscreenPassResources &fullscreen,
+        graphics::CommandRecorder &recorder)
+    {
+        if (!filter_pipeline_.IsValid() || !raw.IsValid() || !depth.IsValid() || !normal.IsValid() ||
             !fullscreen.Mesh().IsValid() || !fullscreen.LinearSampler().IsValid())
             return false;
         const graphics::DescriptorSetHandle bindings = frame_context.AllocateResourceBindingSet(
             filter_pipeline_, {0, {
-                graphics::SampledTextureBinding{0, 0, raw_ao.GetColorAttachmentTexture(0),
-                    fullscreen.LinearSampler()},
-                graphics::SampledTextureBinding{0, 1, gbuffer.GetSampledDepthTexture(),
-                    fullscreen.LinearSampler()},
-                graphics::SampledTextureBinding{0, 2, gbuffer.GetColorAttachmentTexture(1),
-                    fullscreen.LinearSampler()},
+                graphics::SampledTextureBinding{0, 0, raw, fullscreen.LinearSampler()},
+                graphics::SampledTextureBinding{0, 1, depth, fullscreen.LinearSampler()},
+                graphics::SampledTextureBinding{0, 2, normal, fullscreen.LinearSampler()},
             }});
         if (!bindings.IsValid())
             return false;

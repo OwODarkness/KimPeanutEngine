@@ -1,4 +1,5 @@
 #include "deferred_renderer.h"
+#include "shader_lab/shader_lab.h"
 #include "gi/hierarchical_depth.h"
 #include "render_profile_legacy.h"
 #include "render_graph/pipeline_composition.h"
@@ -1602,6 +1603,12 @@ namespace kpengine::render
         if (recorded)
             AddProfileDraws(1, 1);
         return recorded;
+    }
+
+    void DeferredRenderer::CaptureShaderLab(ShaderLab &lab) const
+    {
+        if (active_frame_plan_ && active_frame_plan_->pipeline)
+            lab.Capture(*backend_, *active_frame_plan_->pipeline, frame_bindings_, graph_executor_);
     }
 
     bool DeferredRenderer::RecordScreenSpaceAoFilterPass()

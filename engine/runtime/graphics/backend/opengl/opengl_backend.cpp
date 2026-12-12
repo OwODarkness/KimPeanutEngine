@@ -44,8 +44,9 @@ namespace kpengine::graphics
     {
         context_.backend = this;
         render_target_readback_ = std::make_unique<OpenglRenderTargetReadback>(
-            [this](RenderTargetHandle handle)
-            { return GetRenderTargetReadbackSource(handle); });
+            [this](const RenderTargetReadbackRequest &request)
+            { return GetRenderTargetReadbackSource(request); },
+            [this]() { return GetCompletedSubmissionSerial(); });
     }
 
     OpenglBackend::~OpenglBackend() = default;
@@ -192,6 +193,7 @@ namespace kpengine::graphics
             bindless_texture_table_->EndFrame();
         }
         ++profile_submission_serial_;
+        render_target_readback_->SubmitNativeReadbacks(profile_submission_serial_);
         if (const auto fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0))
             submission_fences_.emplace_back(profile_submission_serial_, fence);
         if (profile_active_slot_ < profile_frames_.size())
@@ -1092,26 +1094,25 @@ namespace kpengine::graphics
     }
 
     OpenglRenderTargetReadbackSource OpenglBackend::GetRenderTargetReadbackSource(
-        RenderTargetHandle handle) const
+        const RenderTargetReadbackRequest &request) const
     {
         OpenglRenderTargetReadbackSource source{};
-        const uint32_t index = render_target_handles_.Get(handle);
+        const uint32_t index = render_target_handles_.Get(request.target);
         if (index >= render_targets_.size())
         {
             return source;
         }
         const RenderTargetResource &target = render_targets_[index];
-        if (target.color_attachments.empty())
-        {
-            return source;
-        }
-        Texture *const color_texture = texture_manager_->GetTexture(target.color_attachments[0]);
-        if (!color_texture)
+        if (!request.Matches(target.desc)) return source;
+        const TextureHandle attachment = request.plane == ReadbackPlane::Depth32F
+            ? target.depth : target.color_attachments[request.color_attachment];
+        Texture *const texture = texture_manager_->GetTexture(attachment);
+        if (!texture)
         {
             return source;
         }
         const OpenglTextureResource resource =
-            ConvertToOpenglTextureResource(color_texture->GetTextueHandle());
+            ConvertToOpenglTextureResource(texture->GetTextueHandle());
         source.image = resource.image;
         source.width = target.desc.width;
         source.height = target.desc.height;

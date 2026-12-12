@@ -38,6 +38,8 @@ namespace kpengine::graphics
             RenderTargetReadbackCallback on_completed;
             BufferHandle staging_buffer;
             uint64_t submission_serial = 0;
+            uint32_t width = 0;
+            uint32_t height = 0;
         };
 
         void CompleteCancelled(std::vector<PendingReadback> pending, const std::string &diagnostic);

@@ -1,9 +1,8 @@
 # Shader Sandbox — Overview Plan
 
-- Status: design only; implementation deferred until render graph completion.
-- Parent: [Render plans](../PLANS.md), [Render roadmap](../TODO.md#shader-sandbox).
-- Prerequisite: [render graph completion program](../render_graph/TODO.md#completion-program),
-  including [RG8 integrated acceptance](../render_graph/.plan/RG8.md).
+The [SL1 pilot](SL1.md#command-loop) implements isolated shader tests,
+GI region measurements and the raster SSAO slot. General subgraph replay
+remains on the [Render roadmap](../TODO.md#shader-sandbox).
 
 ## Purpose and developer workflow
 
@@ -33,19 +32,18 @@ test, and returns to the real environment. Editor controls and Runtime commands
 should expose the same Render-owned session; neither owns replay correctness.
 Passing a sandbox test permits live-scene verification, not automatic publication.
 
+**Shader Lab** is the command-driven test harness for this sandbox.
+[Isolation](SL1.md#isolation-as-a-lab-feature) can mean running a single
+shader on synthetic inputs, replaying a captured pass or reproducing a scene
+issue in a smaller fixture. Start with lighting and GI shader unit tests.
+Use SSAO for the first live graph capture. Return to the original workload
+to verify a fix found in a reduced scene.
+
 ## Dependency gate
 
-Begin implementation only after the existing RG1--RG8 completion program has
-accepted evidence in its roadmap, including the RG3.5/RG3.6 authoring work and
-RG8 runtime, visual, lifetime and performance gates. RG4 activation alone does
-not unlock Shader Sandbox. This feature is a later consumer of the completed
-graph and must not expand or delay that program's acceptance criteria.
-
-Before implementation, recheck the accepted graph APIs and write a focused
-execution spec and first-stage design. This overview establishes the direction;
-it does not freeze C++ interfaces, commands, fixture encoding or editor layout.
-Aliasing, async queues and pass fusion remain separately gated extensions, not
-extra prerequisites for this feature.
+The explicitly requested pilot uses the existing graph and readback APIs.
+The broader implementation remains gated on [RG8 integrated acceptance](../render_graph/.plan/RG8.md).
+The pilot does not close that program or change its acceptance criteria.
 
 ## Architecture and existing integration points
 
@@ -114,14 +112,13 @@ insufficient. Portability across devices/backends must be declared and tested.
 
 ## Proposed delivery sequence
 
-These are overview milestones. Detail each stage only when its prerequisites
-are accepted; none is currently authorized for implementation by this plan.
+These are planning milestones. The graph prerequisite still applies to source work.
 
 | Milestone | Scope and acceptance |
 | --- | --- |
-| Eligibility and input contract | Recheck the completed graph; inventory all lighting inputs and side effects; define capture boundary, supported formats, budgets and failure behavior |
-| In-process capture/replay | Replay one stateless raster deferred-lighting pass at original resolution using captured G-buffer, light, environment, AO and raster-shadow inputs; reproduce baseline HDR without geometry/shadow execution or live-state mutation |
-| Shader iteration and inspection | Prepare compatible candidate shader artifacts, replay the same fixture, inspect HDR/numeric differences and reject invalid candidates without losing the baseline |
+| [SL1 — Shader Lab](SL1.md) | Run one lighting or GI shader against known inputs, reproduce a GI symptom in a controlled scene and prove byte-exact SSAO capture/replay with paired measurements |
+| Shader iteration | Prepare compatible source edits in isolation, repeat SL1 without a C++ build and reject invalid edits without losing the baseline |
+| Full raster lighting capture | Inventory all live inputs and side effects. Capture G-buffer, light/cluster records, environment, AO and raster shadows. Reproduce HDR at original resolution without geometry/shadow execution or live-state mutation. Require native-precision comparison |
 | Saved fixtures and regression tests | Export/import a versioned fixture, reproduce after restart, run bounded GPU tests with explicit assertions, and retain results with revision provenance |
 | Live-scene verification | Apply the reviewed fix through the accepted production lifecycle, validate canonical scenes and recovery, and retain the fixture as a regression case |
 
@@ -162,8 +159,7 @@ validation only and makes no implementation or runtime acceptance claim.
 
 ## Open decisions and references
 
-Defer fixture encoding/storage policy, command/API names, shader reflection
-coverage, UI layout and memory limits to the first concrete stage. Capture must
+Saved fixture encoding, broader shader reflection and UI remain open. Capture must
 reject undeclared global/bindless dependencies until their closure is supported.
 Small pixel regions may need neighborhood data or full-frame coordinates; keep
 the pilot at original resolution to avoid changing the failing conditions.

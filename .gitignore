@@ -66,6 +66,7 @@ deprecated/
 
 !/asset/shader/
 /asset/shader/*
+!/asset/shader/shader_lab_ao.shader
 !/asset/shader/directional_shadow_depth.shader
 !/asset/shader/tone_map.shader
 !/asset/shader/tone_map.frag

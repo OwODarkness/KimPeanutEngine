@@ -73,12 +73,16 @@ details and stage checklists belong in the linked submodule documents.
 - [x] **Overview planning (2026-11-29):** capture/replay workflow, ownership,
   immutable fixtures, staged scope and acceptance recorded in the
   [overview plan](.plan/shader-sandbox.md).
-- [ ] **Implementation deferred until render graph completion:** close the
-  [RG1--RG8 program](render_graph/TODO.md#completion-program), including
-  [RG8 acceptance](render_graph/.plan/RG8.md), before starting sandbox source work.
-  Then define a focused spec for stateless raster lighting capture/replay;
-  require baseline parity, skipped upstream passes and isolated writable state
-  before shader iteration, saved fixtures and live-scene verification.
+- [x] **SL1 design (2026-12-12)** — [Shader Lab slots and metrics](.plan/SL1.md)
+  and [pilot acceptance](../../.spec/specs/render-shader-lab.md).
+- [x] **SL1 pilot** — [native command loop](.plan/SL1.md#command-loop),
+  two isolated GPU cases, exact same-frame SSAO replay, paired measurements
+  and [GI reduction](../../tools/validation/shader_lab/README.md).
+- [ ] **SL1 acceptance** — finish the [quality and recovery matrix](../../.spec/specs/render-shader-lab.md#stages-and-acceptance)
+  and reproduce a controlled GI defect on both scenes. Broader replay follows
+  [RG8 acceptance](render_graph/.plan/RG8.md).
+- [ ] **Extensions** — source iteration, full raster lighting with HDR comparison,
+  saved fixtures and live verification per the [delivery sequence](.plan/shader-sandbox.md#proposed-delivery-sequence).
 
 ## Submodule roadmaps
 

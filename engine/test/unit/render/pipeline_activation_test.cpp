@@ -112,6 +112,25 @@ TEST_F(PipelineActivationTest, TestRestoresAfterExactFrameBudget)
     EXPECT_EQ(Status("one").at("candidate").at("status"), "tested");
 }
 
+TEST_F(PipelineActivationTest, RetainedPresentationExtendsLifetimeThroughLabSubmission)
+{
+    Call(Request());
+    Tick();
+    controller.CompleteFrame(active, true, true, 10, {});
+    controller.MarkPresentationSubmitted(14);
+    auto request = Request("restore", "rollback");
+    request["expected_active_revision"] = "one-revision";
+    ASSERT_EQ(Call(request, {}).at("status"), "queued");
+    Tick();
+    ASSERT_EQ(active.get(), original);
+    probe->completed_submission_serial = 13;
+    Tick();
+    EXPECT_EQ(Status().at("retired_generations"), 1);
+    probe->completed_submission_serial = 14;
+    Tick();
+    EXPECT_EQ(Status().at("retired_generations"), 0);
+}
+
 TEST_F(PipelineActivationTest, RollbackRestoresCoherentRetainedGeneration)
 {
     Call(Request()); Tick(); controller.CompleteFrame(active, true, true, 10, {});

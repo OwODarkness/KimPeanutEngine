@@ -353,6 +353,68 @@ TEST(RenderTargetReadbackContract, ValidatesOwnedRgba8Output)
     EXPECT_FALSE(image.IsValid());
 }
 
+TEST(RenderTargetReadbackContract, RequiresTheSelectedStoredPlaneAndSingleSample)
+{
+    using namespace kpengine::graphics;
+    RenderTargetDesc desc{};
+    desc.width = 9;
+    desc.height = 7;
+    desc.color_attachments = {{TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM},
+                              {TextureFormat::TEXTURE_FORMAT_RGBA16F},
+                              {TextureFormat::TEXTURE_FORMAT_R8_UNORM}};
+    desc.depth.emplace();
+    RenderTargetReadbackRequest request{{0, 1}, 42};
+    EXPECT_TRUE(request.Matches(desc));
+    request.color_attachment = 1;
+    EXPECT_FALSE(request.Matches(desc));
+    request.plane = ReadbackPlane::Rgba16F;
+    EXPECT_TRUE(request.Matches(desc));
+    request.color_attachment = 3;
+    EXPECT_FALSE(request.Matches(desc));
+    request.color_attachment = 2;
+    request.plane = ReadbackPlane::R8;
+    EXPECT_TRUE(request.Matches(desc));
+    desc.color_attachments[2].store_op = RenderTargetStoreOp::DontCare;
+    EXPECT_FALSE(request.Matches(desc));
+    request.plane = ReadbackPlane::Depth32F;
+    EXPECT_FALSE(request.IsValid());
+    request.color_attachment = 0;
+    EXPECT_FALSE(request.Matches(desc));
+    desc.depth->shader_readable = true;
+    EXPECT_TRUE(request.Matches(desc));
+    desc.sample_count = 4;
+    EXPECT_FALSE(request.Matches(desc));
+    desc.sample_count = 1;
+    desc.depth->format = TextureFormat::TEXTURE_FORMAT_D24S8;
+    EXPECT_FALSE(request.Matches(desc));
+    request.plane = ReadbackPlane::Rgba16F;
+    request.color_attachment = 1;
+    desc.width = desc.height = 8192;
+    EXPECT_FALSE(request.Matches(desc));
+}
+
+TEST(RenderTargetReadbackContract, NativePlanesAreTightlyPackedAndDistinctFromScreenshots)
+{
+    using namespace kpengine::graphics;
+    EXPECT_EQ(ReadbackByteCount(9, 7, ReadbackPlane::R8), 63u);
+    EXPECT_EQ(ReadbackByteCount(9, 7, ReadbackPlane::Depth32F), 252u);
+    EXPECT_EQ(ReadbackByteCount(9, 7, ReadbackPlane::Rgba16F), 504u);
+    EXPECT_EQ(ReadbackByteCount(UINT32_MAX, UINT32_MAX, ReadbackPlane::Rgba16F), 0u);
+    EXPECT_EQ(ReadbackByteCount(1, 1, static_cast<ReadbackPlane>(255)), 0u);
+    RenderTargetReadbackResult result{};
+    result.status = RenderTargetReadbackStatus::Captured;
+    auto &image = result.image;
+    image.width = 9;
+    image.height = 7;
+    image.plane = ReadbackPlane::Rgba16F;
+    image.rgba8_pixels.resize(504);
+    EXPECT_FALSE(result.IsSuccess());
+    image.native_pixels.swap(image.rgba8_pixels);
+    EXPECT_TRUE(result.IsSuccess());
+    image.native_pixels.pop_back();
+    EXPECT_FALSE(result.IsSuccess());
+}
+
 TEST(RenderTargetReadbackContract, RejectsInvalidTargetsAndTerminalTransitions)
 {
     const kpengine::graphics::RenderTargetReadbackRequest invalid_request{};

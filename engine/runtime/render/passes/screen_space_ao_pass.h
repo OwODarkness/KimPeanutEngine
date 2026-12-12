@@ -27,6 +27,11 @@ namespace kpengine::render
         bool RecordFilter(FrameContext &frame_context, RenderTarget &gbuffer,
                           RenderTarget &raw_ao, const FullscreenPassResources &fullscreen,
                           graphics::CommandRecorder &recorder);
+        bool PrepareFilter(graphics::RenderBackend &backend,
+                           const PreparedRenderAssetCatalog &assets, bool radius_one);
+        bool RecordFilter(FrameContext &frame_context, graphics::TextureHandle raw,
+                          graphics::TextureHandle depth, graphics::TextureHandle normal,
+                          const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder);
 
     private:
         graphics::PipelineHandle estimate_pipeline_{};

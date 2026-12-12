@@ -31,6 +31,7 @@ namespace kpengine::render
                            bool submitted, uint64_t serial, const RenderProfileSnapshot &,
                            std::optional<uint64_t> environment_epoch = {});
         const DeferredRenderer *Presentation(const DeferredRenderer *active) const;
+        void MarkPresentationSubmitted(uint64_t serial);
         bool IsTrial() const;
         void InvalidateRetainedTextureBindings();
         void Shutdown();

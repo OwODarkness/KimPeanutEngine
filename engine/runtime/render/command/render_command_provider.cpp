@@ -4,6 +4,7 @@
 #include <limits>
 #include <cmath>
 #include <utility>
+#include <nlohmann/json.hpp>
 
 #include "render_commands.commands.h"
 #include "render/render_system.h"
@@ -422,6 +423,34 @@ namespace kpengine::render
                      {"command_capacity",r.command_capacity},{"node_capacity",r.node_capacity},
                      {"generation",r.generation},{"oracle_builds",r.oracle_builds},{"requested_revision",s.revision}}};
             })))return result;
+
+        const auto lab = [resolve_render_system](const command::CommandCall &call,
+                                                  const command::CommandContext &context)
+        {
+            auto *system = resolve_render_system();
+            if (!system)
+                return command::CommandResult{command::CommandStatus::Failed,
+                                              "RenderSystem is unavailable", context.request_id, {}};
+            auto arguments = nlohmann::json::object();
+            for (const auto &[key, value] : call.arguments)
+            {
+                if (const auto *text = std::get_if<std::string>(&value)) arguments[key] = *text;
+                else if (const auto *id = std::get_if<uint64_t>(&value)) arguments[key] = *id;
+            }
+            const auto operation = std::string_view(call.name).substr(std::string_view("render.lab.").size());
+            auto response = system->ExecuteShaderLab(operation, arguments.dump());
+            const auto json = nlohmann::json::parse(response);
+            const bool failed = json.contains("error") && json.at("error").is_string();
+            command::CommandResult reply{failed ? command::CommandStatus::Failed : command::CommandStatus::Success,
+                                         failed ? json.at("error").get<std::string>() : json.value("state", "ok"),
+                                         context.request_id, {}};
+            reply.structured_json.emplace("lab", std::move(response));
+            return reply;
+        };
+        if (!add(command_specs::Bind_LabDescribe(lab)) || !add(command_specs::Bind_LabFreeze(lab)) ||
+            !add(command_specs::Bind_LabRun(lab)) || !add(command_specs::Bind_LabReport(lab)) ||
+            !add(command_specs::Bind_LabRelease(lab)) || !add(command_specs::Bind_LabMeasureGi(lab)))
+            return result;
         result.succeeded = true;
         return result;
     }

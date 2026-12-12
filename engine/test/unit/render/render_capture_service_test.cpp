@@ -96,6 +96,29 @@ TEST(RenderCaptureServiceTest, DefersEngineWindowCaptureUntilAfterPresentation)
     EXPECT_FALSE(service.HasPendingCapture());
 }
 
+TEST(RenderCaptureServiceTest, RejectsNativePlanesAtBothScreenshotBoundaries)
+{
+    RenderCaptureService service;
+    CapturedImage image{};
+    image.width = image.height = 1;
+    image.plane = kpengine::graphics::ReadbackPlane::Rgba16F;
+    image.native_pixels.resize(8);
+    ASSERT_TRUE(image.IsValid());
+    for (const auto view : {CaptureView::SceneColor, CaptureView::EngineWindow})
+    {
+        std::optional<CaptureResult> result;
+        ASSERT_TRUE(service.RequestCapture({view}, [&](CaptureResult value) { result = std::move(value); }));
+        if (view == CaptureView::EngineWindow)
+            service.CompletePendingWindowCapture({CaptureResultStatus::Captured, image, {}});
+        else
+            service.CompletePendingCapture(image);
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->status, CaptureResultStatus::Failed);
+        EXPECT_TRUE(result->image.native_pixels.empty());
+        EXPECT_FALSE(service.HasPendingCapture());
+    }
+}
+
 TEST(RenderCaptureServiceTest, DefersResolvedViewReadbackUntilRenderRecordsItsPass)
 {
     FakeReadback readback;

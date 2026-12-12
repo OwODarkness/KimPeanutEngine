@@ -8,12 +8,33 @@
 #include <string>
 #include <vector>
 
-#include "api.h"
+#include "render_target.h"
 
 namespace kpengine::graphics
 {
-    // Backend-normalized readback output. Pixels are tightly packed RGBA8 and
-    // owned by the caller once the completion callback runs.
+    enum class ReadbackPlane : uint8_t { Rgba8, Rgba16F, R8, Depth32F };
+
+    inline constexpr size_t kMaxNativeReadbackBytes = 128u * 1024u * 1024u;
+    inline constexpr size_t kMaxPendingNativeReadbacks = 8;
+
+    constexpr size_t ReadbackByteCount(uint32_t width, uint32_t height, ReadbackPlane plane) noexcept
+    {
+        size_t stride = 0;
+        switch (plane)
+        {
+        case ReadbackPlane::Rgba8:
+        case ReadbackPlane::Depth32F: stride = 4; break;
+        case ReadbackPlane::Rgba16F: stride = 8; break;
+        case ReadbackPlane::R8: stride = 1; break;
+        default: return 0;
+        }
+        if (height == 0 || width > std::numeric_limits<size_t>::max() / stride / height)
+            return 0;
+        return static_cast<size_t>(width) * height * stride;
+    }
+
+    // RGBA8 screenshots are top-left. Raw planes retain native texel row order
+    // for same-backend replay. Both payloads are tightly packed and CPU-owned.
     struct CapturedImage
     {
         uint32_t width = 0;
@@ -21,27 +42,21 @@ namespace kpengine::graphics
         uint64_t frame_number = 0;
         uint64_t submission_serial = 0;
         std::vector<uint8_t> rgba8_pixels;
+        ReadbackPlane plane = ReadbackPlane::Rgba8;
+        std::vector<uint8_t> native_pixels;
 
         size_t ExpectedByteCount() const
         {
-            constexpr size_t k_bytes_per_pixel = 4;
-            if (width == 0 || height == 0 ||
-                static_cast<size_t>(width) > std::numeric_limits<size_t>::max() / height)
-            {
-                return 0;
-            }
-            const size_t pixel_count = static_cast<size_t>(width) * height;
-            if (pixel_count > std::numeric_limits<size_t>::max() / k_bytes_per_pixel)
-            {
-                return 0;
-            }
-            return pixel_count * k_bytes_per_pixel;
+            return ReadbackByteCount(width, height, plane);
         }
 
         bool IsValid() const
         {
             const size_t expected_byte_count = ExpectedByteCount();
-            return expected_byte_count != 0 && rgba8_pixels.size() == expected_byte_count;
+            if (!expected_byte_count) return false;
+            if (plane == ReadbackPlane::Rgba8)
+                return native_pixels.empty() && rgba8_pixels.size() == expected_byte_count;
+            return rgba8_pixels.empty() && native_pixels.size() == expected_byte_count;
         }
     };
 
@@ -49,8 +64,31 @@ namespace kpengine::graphics
     {
         RenderTargetHandle target;
         uint64_t frame_number = 0;
+        ReadbackPlane plane = ReadbackPlane::Rgba8;
+        uint32_t color_attachment = 0;
 
-        bool IsValid() const { return target.IsValid(); }
+        bool IsValid() const
+        {
+            return target.IsValid() && (plane != ReadbackPlane::Depth32F || color_attachment == 0);
+        }
+
+        bool Matches(const RenderTargetDesc &desc) const
+        {
+            const size_t bytes = ReadbackByteCount(desc.width, desc.height, plane);
+            if (!IsValid() || desc.sample_count != 1 || !bytes ||
+                (plane != ReadbackPlane::Rgba8 && bytes > kMaxNativeReadbackBytes))
+                return false;
+            if (plane == ReadbackPlane::Depth32F)
+                return desc.depth && desc.depth->shader_readable &&
+                       desc.depth->store_op == RenderTargetStoreOp::Store &&
+                       desc.depth->format == TextureFormat::TEXTURE_FORMAT_D32;
+            if (color_attachment >= desc.color_attachments.size()) return false;
+            const auto &color = desc.color_attachments[color_attachment];
+            if (color.store_op != RenderTargetStoreOp::Store) return false;
+            return (plane == ReadbackPlane::Rgba8 && IsRgba8TextureFormat(color.format)) ||
+                   (plane == ReadbackPlane::Rgba16F && color.format == TextureFormat::TEXTURE_FORMAT_RGBA16F) ||
+                   (plane == ReadbackPlane::R8 && color.format == TextureFormat::TEXTURE_FORMAT_R8_UNORM);
+        }
     };
 
     enum class RenderTargetReadbackStatus : uint8_t

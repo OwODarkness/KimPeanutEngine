@@ -57,68 +57,64 @@ namespace kpengine::render
             if (!vertex || !fragment || !vertex->data || !fragment->data)
                 return false;
 
-            graphics::PipelineDesc desc{};
-            desc.vert_shader = vertex->data.get();
-            desc.frag_shader = fragment->data.get();
-            desc.color_attachment_formats.assign(gi_inputs ? 3 : 1, TextureFormat::TEXTURE_FORMAT_RGBA16F);
-            desc.depth_attachment_format = TextureFormat::TEXTURE_FORMAT_UNKNOW;
-            desc.binding_descs = {{0, sizeof(data::Vertex), false}};
-            desc.attri_descs = {
-                {0, 0, graphics::VertexFormat::VERTEX_FORMAT_TWO_FLOATS,
-                 offsetof(data::Vertex, position)},
-                {1, 0, graphics::VertexFormat::VERTEX_FORMAT_TWO_FLOATS,
-                 offsetof(data::Vertex, tex_coord)},
-            };
-            desc.raster_state.front_face = graphics::FrontFace::FRONT_FACE_COUNTER_CLOCKWISE;
-            desc.raster_state.cull_mode = graphics::CullMode::CULL_MODE_BACK;
-            desc.descriptor_binding_descs = {{
-                {0, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {1, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {2, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {3, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {4, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {5, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {6, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {11, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {12, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {13, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {7, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {8, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {9, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {10, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-                {15, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
-                 ShaderStage::SHADER_STAGE_FRAGMENT},
-            }};
-            desc.descriptor_binding_descs[0].push_back({16, 1,
-                graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
-            if (area_shadow)
-                for (uint32_t binding = 17; binding <= 19; ++binding)
-                    desc.descriptor_binding_descs[0].push_back({binding, 1,
-                        graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
-            if (ray_query)
-            {
-                desc.descriptor_binding_descs[0].push_back({
-                    14, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE,
-                    ShaderStage::SHADER_STAGE_FRAGMENT});
-            }
             if (!pipeline.IsValid())
-                pipeline = backend.CreatePipelineResource(desc);
+                pipeline = backend.CreatePipelineResource(DeferredLightingPass::DescribePipeline(
+                    *vertex->data, *fragment->data, ray_query, gi_inputs, area_shadow));
             return pipeline.IsValid();
         }
+    }
+
+    graphics::PipelineDesc DeferredLightingPass::DescribePipeline(
+        data::ShaderData &vertex, data::ShaderData &fragment,
+        bool ray_query, bool gi_inputs, bool area_shadow)
+    {
+        auto desc = FullscreenPassResources::DescribePipeline(vertex, fragment);
+        desc.color_attachment_formats.assign(gi_inputs ? 3 : 1, TextureFormat::TEXTURE_FORMAT_RGBA16F);
+        desc.descriptor_binding_descs = {{
+            {0, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {1, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {2, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {3, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {4, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {5, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {6, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {11, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {12, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {13, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {7, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {8, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {9, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {10, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+            {15, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER,
+             ShaderStage::SHADER_STAGE_FRAGMENT},
+        }};
+        desc.descriptor_binding_descs[0].push_back({16, 1,
+            graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
+        if (area_shadow)
+            for (uint32_t binding = 17; binding <= 19; ++binding)
+                desc.descriptor_binding_descs[0].push_back({binding, 1,
+                    graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
+        if (ray_query)
+        {
+            desc.descriptor_binding_descs[0].push_back({
+                14, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE,
+                ShaderStage::SHADER_STAGE_FRAGMENT});
+        }
+        return desc;
     }
 
     bool DeferredLightingPass::PrepareResources(

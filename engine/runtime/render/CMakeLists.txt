@@ -1,4 +1,12 @@
+set_source_files_properties(shader_lab/shader_lab.cpp PROPERTIES
+    COMPILE_DEFINITIONS "KPENGINE_BUILD_CONFIGURATION=\"$<CONFIG>\"")
+
 add_library(Render
+shader_lab/shader_unit_cases.cpp
+shader_lab/shader_lab.cpp
+shader_lab/shader_lab_capture.cpp
+shader_lab/shader_lab_metrics.cpp
+shader_lab/frozen_ao.cpp
 render_system.cpp
 pipeline_activation.cpp
 render_system_pipeline.cpp

@@ -1,5 +1,9 @@
 #version 450
 
+#ifndef KP_AO_FILTER_RADIUS
+#define KP_AO_FILTER_RADIUS 2
+#endif
+
 layout(binding = 0) uniform sampler2D raw_ao;
 layout(binding = 1) uniform sampler2D gbuffer_depth;
 layout(binding = 2) uniform sampler2D gbuffer_normal;
@@ -19,9 +23,9 @@ void main()
     vec3 center_normal = normalize(texelFetch(gbuffer_normal, pixel, 0).xyz);
     float total_weight = 0.0;
     float visibility = 0.0;
-    for (int y = -2; y <= 2; ++y)
+    for (int y = -KP_AO_FILTER_RADIUS; y <= KP_AO_FILTER_RADIUS; ++y)
     {
-        for (int x = -2; x <= 2; ++x)
+        for (int x = -KP_AO_FILTER_RADIUS; x <= KP_AO_FILTER_RADIUS; ++x)
         {
             ivec2 sample_pixel = pixel + ivec2(x, y);
             if (any(lessThan(sample_pixel, ivec2(0))) ||

@@ -23,17 +23,17 @@ namespace kpengine::graphics
         bool IsValid() const { return image != 0 && width != 0 && height != 0; }
     };
 
-    // OpenGL-private readback owner. OpenGL executes commands synchronously, so
-    // there is no pending/staging lifecycle: enqueue validates the request and
-    // collect performs one direct texture read. Ownership mirrors the Vulkan path.
+    // Native planes are copied to pack buffers under the frame's submission fence.
     class OpenglRenderTargetReadback final : public IRenderTargetReadback
     {
     public:
         explicit OpenglRenderTargetReadback(
-            std::function<OpenglRenderTargetReadbackSource(RenderTargetHandle)> resolve_source);
+            std::function<OpenglRenderTargetReadbackSource(const RenderTargetReadbackRequest &)> resolve_source,
+            std::function<uint64_t()> completed_serial);
 
         bool EnqueueRenderTargetReadback(RenderTargetReadbackRequest request,
                                          RenderTargetReadbackCallback on_completed) override;
+        void SubmitNativeReadbacks(uint64_t submission_serial);
         void CollectCompletedReadbacks() override;
         void CancelTarget(RenderTargetHandle target, std::string diagnostic);
         void DrainPendingReadbacks(std::string diagnostic) override;
@@ -43,11 +43,16 @@ namespace kpengine::graphics
         {
             RenderTargetReadbackRequest request;
             RenderTargetReadbackCallback on_completed;
+            GLuint staging = 0;
+            uint64_t submission_serial = 0;
+            uint32_t width = 0;
+            uint32_t height = 0;
         };
 
         void CompleteCancelled(std::vector<PendingReadback> pending, const std::string &diagnostic);
 
-        std::function<OpenglRenderTargetReadbackSource(RenderTargetHandle)> resolve_source_;
+        std::function<OpenglRenderTargetReadbackSource(const RenderTargetReadbackRequest &)> resolve_source_;
+        std::function<uint64_t()> completed_serial_;
         std::mutex mutex_;
         std::vector<PendingReadback> queued_;
     };

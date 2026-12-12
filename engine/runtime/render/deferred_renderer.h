@@ -111,6 +111,7 @@ namespace kpengine::render
                                                    float viewport_aspect) const;
         graphics::RenderTargetView GetViewportRenderTargetView(CaptureView view) const;
         graphics::RenderTargetHandle GetCaptureTarget(CaptureView view) const;
+        void CaptureShaderLab(class ShaderLab &lab) const;
         uint64_t GetTriangleCount() const { return triangle_count_; }
         RenderProfileSnapshot GetProfileSnapshot() const { return profile_; }
         bool IsPathTracingAvailable() const noexcept

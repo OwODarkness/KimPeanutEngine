@@ -80,6 +80,7 @@ namespace kpengine::render
                 {BuiltInRenderAsset::ComputeFixtureTraverseProgram, "shader/cg2_traverse.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ComputeFixtureFinalizeProgram, "shader/cg2_finalize.shader", asset::AssetType::KPAT_ShaderProgram},
                 {BuiltInRenderAsset::ComputeFixtureRasterProgram, "shader/cg2_raster.shader", asset::AssetType::KPAT_ShaderProgram},
+                {BuiltInRenderAsset::ShaderLabAoRadiusOne, "shader/shader_lab_ao.shader", asset::AssetType::KPAT_ShaderProgram},
             }};
 
         static_assert([] {

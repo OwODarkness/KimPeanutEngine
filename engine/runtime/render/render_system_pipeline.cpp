@@ -20,7 +20,7 @@ namespace kpengine::render
     {
         const auto *accepted = GetPresentationRenderer();
         auto *recorder = backend_->GetCommandRecorder();
-        if (!accepted || !recorder || accepted == deferred_renderer_.get()) return false;
+        if (!accepted || !recorder || (!shader_lab_frame_ && accepted == deferred_renderer_.get())) return false;
         const auto scene = accepted->GetCaptureTarget(CaptureView::SceneColor);
         const auto debug = accepted->GetCaptureTarget(debug_view_);
         for (const auto target : {scene, debug})

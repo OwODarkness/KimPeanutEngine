@@ -84,6 +84,7 @@ namespace kpengine::render
         ComputeFixtureTraverseProgram,
         ComputeFixtureFinalizeProgram,
         ComputeFixtureRasterProgram,
+        ShaderLabAoRadiusOne,
         Count,
     };
 

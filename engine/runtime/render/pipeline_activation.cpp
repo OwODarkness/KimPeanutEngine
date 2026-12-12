@@ -269,6 +269,14 @@ namespace kpengine::render
         report.update({{"status", "trial"}, {"history", "isolated_reset"}, {"isolation", "separate_outputs_histories_shadows_and_AS"}});
     }
 
+    void PipelineActivation::MarkPresentationSubmitted(uint64_t serial)
+    {
+        // A lab submission samples the retained scene without accepting a new scene frame.
+        std::lock_guard lock(impl_->mutex);
+        auto &last = impl_->trial && impl_->backup ? impl_->backup_serial : impl_->active_serial;
+        last = std::max(last, serial);
+    }
+
     void PipelineActivation::CompleteFrame(std::unique_ptr<DeferredRenderer> &active, bool recorded,
         bool submitted, uint64_t serial, const RenderProfileSnapshot &profile, std::optional<uint64_t> environment_epoch)
     {

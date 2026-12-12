@@ -60,6 +60,7 @@ namespace kpengine::render
         friend class WorldIrradiancePass;
         friend class AreaShadowPass;
         friend class ComputeIndirectFixture;
+        friend class ShaderLab;
         friend class ClusterGpuSelection;
 
         void Initialize(graphics::RenderBackend &backend, const graphics::RenderTargetDesc &desc);

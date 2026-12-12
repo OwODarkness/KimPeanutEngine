@@ -22,6 +22,15 @@ namespace kpengine::graphics
             glTextureStorage3D(resource_.image, settings.mip_levels, texture_gpu_format, data.width, data.height, data.depth);
         }
 
+        // R8 planes and their mip levels have no row padding, including odd widths.
+        const bool packed_r8 = settings.format == TextureFormat::TEXTURE_FORMAT_R8_UNORM &&
+                               (!data.pixels.empty() || !data.mip_subresources.empty());
+        GLint previous_alignment = 0;
+        if (packed_r8)
+        {
+            glGetIntegerv(GL_UNPACK_ALIGNMENT, &previous_alignment);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        }
         if (!data.pixels.empty())
         {
             if (data::IsTextureFormatBlockCompressed(settings.format) &&
@@ -77,7 +86,7 @@ namespace kpengine::graphics
                                      texture_cpu_type, level.pixels.data());
             }
         }
-
+        if (packed_r8) glPixelStorei(GL_UNPACK_ALIGNMENT, previous_alignment);
     }
     void OpenglTexture::Destroy(GraphicsContext context)
     {

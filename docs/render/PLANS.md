@@ -56,10 +56,10 @@ schedule while the coordinator owns scene preparation.
   irradiance. [Architecture](realtime_gi/PLANS.md) and GI0–GI5 stage plans keep
   transport/cache policy separate from direct lighting and graph mechanics.
 
-- [Shader Sandbox overview](.plan/shader-sandbox.md) — planned live-frame input
-  capture, isolated production-pass replay, shader iteration and saved GPU
-  regression fixtures. Implementation begins only after the RG1--RG8 render
-  graph completion program, including RG8 integrated acceptance, is closed.
+- [Shader Sandbox](.plan/shader-sandbox.md) — [Shader Lab](.plan/SL1.md#command-loop)
+  runs single-shader tests, captures a live SSAO filter for A/B replay, and
+  measures linear GI source and irradiance. Render owns experiments and
+  private graphs. Graphics owns native readbacks and completion.
 
 - [Render graph completion overview](render_graph/overview.md) — implemented RG1
   foundations and RG2 measurement/inspection, plus designs for external declarations, safe

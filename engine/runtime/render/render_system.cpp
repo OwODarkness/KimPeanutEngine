@@ -279,6 +279,14 @@ namespace kpengine::render
             ? result->second : PreparedAssetsUpdateResult{};
     }
 
+    std::string RenderSystem::ExecuteShaderLab(std::string_view operation, std::string_view arguments)
+    {
+        const auto metrics = published_metrics_.load(std::memory_order_acquire);
+        if ((operation == "run" || operation == "freeze" || operation == "measure_gi") && !HasSceneRenderer())
+            return R"({"error":"scene_unavailable"})";
+        return shader_lab_.Execute(operation, arguments, HasSceneRenderer() && metrics ? metrics->profile.graph.get() : nullptr);
+    }
+
     bool RenderSystem::BeginFrame(float delta_time)
     {
         if (lifecycle_state_ != RenderSystemLifecycleState::Ready &&
@@ -341,7 +349,10 @@ namespace kpengine::render
         const bool scene_ready = deferred_renderer_ != nullptr;
         std::optional<RenderSceneFrameInput> scene_input;
         const auto scene_prepare_started = std::chrono::steady_clock::now();
-        if (scene_ready)
+        shader_lab_frame_ = scene_ready && shader_lab_.HasWork() && shader_lab_.BeginFrame(*backend_, *prepared_assets_,
+            pipeline_environment_epoch_, pipeline_activation_->IsTrial(),
+            render_capture_service_ && render_capture_service_->HasPendingCapture());
+        if (scene_ready && !shader_lab_frame_)
         {
             std::optional<CaptureView> editor_debug_view;
             std::optional<CaptureView> tooling_debug_view;
@@ -454,7 +465,7 @@ namespace kpengine::render
                 { last_diagnostic_ = "Temporal frame resources are unavailable"; return false; }
             }
             const auto *prepared_renderer = deferred_renderer_.get();
-            PreparePipelineTransaction(*scene_input);
+            if (!shader_lab_.CaptureRequested()) PreparePipelineTransaction(*scene_input);
             if (pipeline_activation_->IsTrial()) scene_input->pending_capture.reset();
             if (prepared_renderer != deferred_renderer_.get() && !deferred_renderer_->PrepareFrame(*scene_input))
             {
@@ -469,9 +480,9 @@ namespace kpengine::render
                 .count();
         const auto backend_begin_started = std::chrono::steady_clock::now();
         backend_->BeginFrame();
-        if (scene_ready)
+        if (scene_ready && !shader_lab_frame_)
             compute_fixture_.Tick(*backend_, *prepared_assets_, *resource_resolver_, frame_number_);
-        if (scene_ready && resource_resolver_->TickRetiredTextures())
+        if (scene_ready && !shader_lab_frame_ && resource_resolver_->TickRetiredTextures())
         {
             ++pipeline_environment_epoch_;
             // A retired texture is about to lose its image view. Descriptor sets
@@ -495,7 +506,11 @@ namespace kpengine::render
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - backend_begin_started)
                 .count();
-        completed_graph_timings_ = backend_->ConsumeCompletedGpuProfileTimings();
+        auto timings = backend_->ConsumeCompletedGpuProfileTimings();
+        shader_lab_.ConsumeTimings(timings);
+        // Retain delayed scene samples while the lab owns the profiler.
+        if (completed_graph_timings_.empty()) completed_graph_timings_ = std::move(timings);
+        else completed_graph_timings_.insert(completed_graph_timings_.end(), timings.begin(), timings.end());
         active_frame_context_ = GetCurrentFrameContext();
         if (!active_frame_context_)
         {
@@ -516,6 +531,11 @@ namespace kpengine::render
             backend_->GetCurrentFrameIndex(),
             {frame_number_, elapsed_seconds_, delta_time},
             {extent.width, extent.height});
+        if (shader_lab_frame_)
+        {
+            shader_lab_.Record(*backend_, *active_frame_context_);
+            return true;
+        }
         if (!scene_ready)
         {
             profile_ = {};
@@ -531,6 +551,8 @@ namespace kpengine::render
         const auto record_started = std::chrono::steady_clock::now();
         const DeferredRendererFrameResult result =
             deferred_renderer_->RecordFrame(*active_frame_context_, *scene_input);
+        if (shader_lab_.CaptureRequested() && result.normal_recording_completed)
+            deferred_renderer_->CaptureShaderLab(shader_lab_);
         cluster_status_.store(std::make_shared<const ClusterReferenceStatus>(resource_resolver_->Clusters().Status()));
         cluster_gpu_status_.store(std::make_shared<const ClusterGpuStatus>(resource_resolver_->GpuClusters().Status()));
         const double record_ms =
@@ -579,7 +601,7 @@ namespace kpengine::render
         bool frame_finalized = true;
         if (active_frame_context_)
         {
-            if (deferred_renderer_)
+            if (deferred_renderer_ && !shader_lab_frame_)
             {
                 frame_finalized = deferred_renderer_->FinalizeFrame();
                 profile_.graph = deferred_renderer_->GetProfileSnapshot().graph;
@@ -620,6 +642,16 @@ namespace kpengine::render
             submitted = false;
             last_diagnostic_ = "Graphics frame submission failed with an unknown error.";
             KP_LOG("RenderLog", LOG_LEVEL_ERROR, "%s", last_diagnostic_.c_str());
+        }
+        const auto submitted_serial = backend_->GetLastSubmittedSerial();
+        shader_lab_.Submitted(submitted_serial > serial_before_submit ? submitted_serial : 0,
+                              submitted && frame_finalized);
+        if (shader_lab_frame_)
+        {
+            if (submitted_serial > serial_before_submit)
+                pipeline_activation_->MarkPresentationSubmitted(submitted_serial);
+            lifecycle_state_ = frame_return_state_;
+            return submitted;
         }
         if (deferred_renderer_)
         {
@@ -670,6 +702,7 @@ namespace kpengine::render
                 if (profile_.gpu_timing_samples) profile_.gpu_frame_number = profile_.graph->cpu_frame;
             }
         }
+        completed_graph_timings_.clear();
         profile_.cpu_present_ms =
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - present_started)
@@ -760,7 +793,7 @@ namespace kpengine::render
 
     void RenderSystem::RecordPresentationTime(const double milliseconds)
     {
-        if (milliseconds < 0.0)
+        if (milliseconds < 0.0 || shader_lab_frame_)
         {
             return;
         }
@@ -836,6 +869,7 @@ namespace kpengine::render
         {
             return false;
         }
+        if (shader_lab_frame_) return RecordRetainedPresentation(record_pass);
         bool invoked = false;
         const bool succeeded = deferred_renderer_->ExecuteEditorCompositePass([&] { invoked = true; record_pass(); });
         if (!succeeded && !invoked && pipeline_activation_->IsTrial())
@@ -1226,7 +1260,7 @@ namespace kpengine::render
         // frame bracket before waiting or destroying any frame-owned resource.
         if (lifecycle_state_ == RenderSystemLifecycleState::FrameActive && backend_)
         {
-            if (deferred_renderer_)
+            if (deferred_renderer_ && !shader_lab_frame_)
             {
                 deferred_renderer_->FinalizeFrame();
             }
@@ -1316,6 +1350,8 @@ namespace kpengine::render
             }
         }
         render_capture_service_.reset();
+        if (backend_ && backend_initialized_) shader_lab_.Cleanup(*backend_);
+        shader_lab_frame_ = false;
         if (backend_ && backend_initialized_) compute_fixture_.Cleanup(*backend_);
         pipeline_activation_->Shutdown();
         if (deferred_renderer_)

@@ -5,7 +5,6 @@
 #include "render/frame_context.h"
 #include "render/passes/fullscreen_pass_resources.h"
 #include "render/prepared_render_asset_catalog.h"
-#include <cstddef>
 
 namespace kpengine::render
 {
@@ -18,23 +17,20 @@ namespace kpengine::render
         const auto fragment = assets.Get<asset::ShaderResource>(program->GetData(ShaderStage::SHADER_STAGE_FRAGMENT, ShaderFormat::SHADER_FORMAT_GLSL));
         if (!vertex || !fragment || !vertex->data || !fragment->data ||
             vertex->status != asset::ShaderStatus::Ready || fragment->status != asset::ShaderStatus::Ready) return false;
-        graphics::PipelineDesc desc{};
-        desc.vert_shader = vertex->data.get();
-        desc.frag_shader = fragment->data.get();
+        pipeline_ = backend.CreatePipelineResource(DescribePipeline(*vertex->data, *fragment->data));
+        return pipeline_.IsValid();
+    }
+
+    graphics::PipelineDesc GiComposePass::DescribePipeline(data::ShaderData &vertex, data::ShaderData &fragment)
+    {
+        auto desc = FullscreenPassResources::DescribePipeline(vertex, fragment);
         desc.color_attachment_formats = {TextureFormat::TEXTURE_FORMAT_RGBA16F};
-        desc.depth_attachment_format = TextureFormat::TEXTURE_FORMAT_UNKNOW;
-        desc.binding_descs = {{0, sizeof(data::Vertex), false}};
-        desc.attri_descs = {{0, 0, graphics::VertexFormat::VERTEX_FORMAT_TWO_FLOATS, offsetof(data::Vertex, position)},
-                           {1, 0, graphics::VertexFormat::VERTEX_FORMAT_TWO_FLOATS, offsetof(data::Vertex, tex_coord)}};
-        desc.raster_state.front_face = graphics::FrontFace::FRONT_FACE_COUNTER_CLOCKWISE;
-        desc.raster_state.cull_mode = graphics::CullMode::CULL_MODE_BACK;
         desc.descriptor_binding_descs.resize(1);
         for (uint32_t binding = 0; binding < 5; ++binding)
             desc.descriptor_binding_descs[0].push_back({binding, 1,
                 graphics::DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER, ShaderStage::SHADER_STAGE_FRAGMENT});
         desc.descriptor_binding_descs[0].push_back({5, 1, graphics::DescriptorType::DESCRIPTOR_TYPE_UNIFORM, ShaderStage::SHADER_STAGE_FRAGMENT});
-        pipeline_ = backend.CreatePipelineResource(desc);
-        return pipeline_.IsValid();
+        return desc;
     }
 
     void GiComposePass::Cleanup(graphics::RenderBackend &backend)
@@ -50,9 +46,8 @@ namespace kpengine::render
         if (!pipeline_.IsValid() || !lighting.IsValid() || !irradiance.IsValid() || !gbuffer.IsValid() ||
             !fullscreen.Mesh().IsValid() || !fullscreen.LinearSampler().IsValid() ||
             (!write_constant && lighting.GetColorAttachmentCount() != 3)) return false;
-        struct alignas(16) Constants { Vector4f irradiance; Vector4f mode; };
-        static_assert(sizeof(Constants) == 32);
-        const auto constants = frame.AllocateUniform(Constants{constant_irradiance, {write_constant ? 1.f : 0.f, enabled ? 0.f : 1.f, 0.f, 0.f}});
+        const auto constants = frame.AllocateUniform(GiComposeConstants{
+            constant_irradiance, {write_constant ? 1.f : 0.f, enabled ? 0.f : 1.f, 0.f, 0.f}});
         if (!constants.IsValid()) return false;
         const auto sampler = fullscreen.LinearSampler();
         const auto bindings = frame.AllocateResourceBindingSet(pipeline_, {0, {

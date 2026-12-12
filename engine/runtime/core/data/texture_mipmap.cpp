@@ -69,81 +69,84 @@ namespace kpengine::data
         {
             return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
         }
+    }
 
-        uint16_t FloatToHalf(float value) noexcept
+    uint16_t FloatToHalf(float value) noexcept
+    {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        const uint16_t sign = static_cast<uint16_t>((bits >> 16) & 0x8000u);
+        const uint32_t exponent = (bits >> 23) & 0xffu;
+        uint32_t mantissa = bits & 0x7fffffu;
+        if (exponent == 0xffu)
         {
-            uint32_t bits = 0;
-            std::memcpy(&bits, &value, sizeof(bits));
-            const uint16_t sign = static_cast<uint16_t>((bits >> 16) & 0x8000u);
-            const uint32_t exponent = (bits >> 23) & 0xffu;
-            uint32_t mantissa = bits & 0x7fffffu;
-            if (exponent == 0xffu)
+            return static_cast<uint16_t>(sign | 0x7c00u | (mantissa != 0 ? 0x0200u : 0u));
+        }
+        int32_t half_exponent = static_cast<int32_t>(exponent) - 127 + 15;
+        if (half_exponent >= 31)
+        {
+            return static_cast<uint16_t>(sign | 0x7c00u);
+        }
+        if (half_exponent <= 0)
+        {
+            if (half_exponent < -10)
             {
-                return static_cast<uint16_t>(sign | 0x7c00u | (mantissa != 0 ? 0x0200u : 0u));
+                return sign;
             }
-            int32_t half_exponent = static_cast<int32_t>(exponent) - 127 + 15;
+            mantissa = (mantissa | 0x800000u) >> (1 - half_exponent);
+            return static_cast<uint16_t>(sign | ((mantissa + 0x1000u) >> 13));
+        }
+        mantissa += 0x1000u;
+        if ((mantissa & 0x800000u) != 0)
+        {
+            mantissa = 0;
+            ++half_exponent;
             if (half_exponent >= 31)
             {
                 return static_cast<uint16_t>(sign | 0x7c00u);
             }
-            if (half_exponent <= 0)
-            {
-                if (half_exponent < -10)
-                {
-                    return sign;
-                }
-                mantissa = (mantissa | 0x800000u) >> (1 - half_exponent);
-                return static_cast<uint16_t>(sign | ((mantissa + 0x1000u) >> 13));
-            }
-            mantissa += 0x1000u;
-            if ((mantissa & 0x800000u) != 0)
-            {
-                mantissa = 0;
-                ++half_exponent;
-                if (half_exponent >= 31)
-                {
-                    return static_cast<uint16_t>(sign | 0x7c00u);
-                }
-            }
-            return static_cast<uint16_t>(sign |
-                                         (static_cast<uint16_t>(half_exponent) << 10) |
-                                         (mantissa >> 13));
         }
+        return static_cast<uint16_t>(sign |
+                                     (static_cast<uint16_t>(half_exponent) << 10) |
+                                     (mantissa >> 13));
+    }
 
-        float HalfToFloat(uint16_t value) noexcept
+    float HalfToFloat(uint16_t value) noexcept
+    {
+        const uint32_t sign = static_cast<uint32_t>(value & 0x8000u) << 16;
+        uint32_t exponent = (value >> 10) & 0x1fu;
+        uint32_t mantissa = value & 0x3ffu;
+        uint32_t bits = sign;
+        if (exponent == 0)
         {
-            const uint32_t sign = static_cast<uint32_t>(value & 0x8000u) << 16;
-            uint32_t exponent = (value >> 10) & 0x1fu;
-            uint32_t mantissa = value & 0x3ffu;
-            uint32_t bits = sign;
-            if (exponent == 0)
+            if (mantissa != 0)
             {
-                if (mantissa != 0)
+                exponent = 1;
+                while ((mantissa & 0x400u) == 0)
                 {
-                    exponent = 1;
-                    while ((mantissa & 0x400u) == 0)
-                    {
-                        mantissa <<= 1;
-                        --exponent;
-                    }
-                    mantissa &= 0x3ffu;
-                    bits |= (exponent + 112u) << 23;
-                    bits |= mantissa << 13;
+                    mantissa <<= 1;
+                    --exponent;
                 }
+                mantissa &= 0x3ffu;
+                bits |= (exponent + 112u) << 23;
+                bits |= mantissa << 13;
             }
-            else if (exponent == 0x1fu)
-            {
-                bits |= 0x7f800000u | (mantissa << 13);
-            }
-            else
-            {
-                bits |= (exponent + 112u) << 23 | (mantissa << 13);
-            }
-            float result = 0.0f;
-            std::memcpy(&result, &bits, sizeof(result));
-            return result;
         }
+        else if (exponent == 0x1fu)
+        {
+            bits |= 0x7f800000u | (mantissa << 13);
+        }
+        else
+        {
+            bits |= (exponent + 112u) << 23 | (mantissa << 13);
+        }
+        float result = 0.0f;
+        std::memcpy(&result, &bits, sizeof(result));
+        return result;
+    }
 
+    namespace
+    {
         TextureMipSubresource DownsampleRgba8(
             uint32_t source_width, uint32_t source_height,
             std::span<const uint8_t> source, TextureFormat format,

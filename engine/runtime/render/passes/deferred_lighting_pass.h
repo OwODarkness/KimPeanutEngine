@@ -73,6 +73,10 @@ namespace kpengine::render
         DeferredLightingPass(const DeferredLightingPass &) = delete;
         DeferredLightingPass &operator=(const DeferredLightingPass &) = delete;
 
+        static graphics::PipelineDesc DescribePipeline(
+            data::ShaderData &vertex, data::ShaderData &fragment,
+            bool ray_query = false, bool gi_inputs = false, bool area_shadow = false);
+
         bool PrepareResources(graphics::RenderBackend &backend,
                               const PreparedRenderAssetCatalog &assets,
                               bool ray_query_shadows_supported);

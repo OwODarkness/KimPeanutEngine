@@ -61,7 +61,9 @@ TEST(RenderCommandProviderTest, OwnsCanonicalNamesAndReleasesRegistrations)
         for (const char *name : {"render.path_tracing.probe", "render.path_tracing.configure",
                                 "render.screen_space_ao.configure", "render.temporal_aa.configure",
                                 "render.height_fog.configure", "render.path_tracing.debug.fail_next_dispatch",
-                                "render.geometry.view", "render.geometry.compute_fixture", "render.geometry.cluster"})
+                                "render.geometry.view", "render.geometry.compute_fixture", "render.geometry.cluster",
+                                "render.lab.describe", "render.lab.freeze", "render.lab.run",
+                                "render.lab.report", "render.lab.release", "render.lab.measure_gi"})
             EXPECT_TRUE(registry.Find(name)) << name;
         const auto unavailable = registry.Execute({"render.path_tracing.debug.fail_next_dispatch", {}},
             {command::CommandOrigin::Test, command::CommandThread::Game, command::CommandCapability::Mutating});
@@ -71,6 +73,7 @@ TEST(RenderCommandProviderTest, OwnsCanonicalNamesAndReleasesRegistrations)
     EXPECT_FALSE(registry.Find("render.path_tracing.probe"));
     EXPECT_FALSE(registry.Find("render.height_fog.configure"));
     EXPECT_FALSE(registry.Find("render.geometry.cluster"));
+    EXPECT_FALSE(registry.Find("render.lab.run"));
 }
 
 TEST(RenderCommandProviderTest, RollsBackPartialRegistrationOnCollision)
@@ -165,4 +168,43 @@ TEST(RenderCommandProviderTest, ClusterReferenceDefaultsToSourceAndRejectsOverBu
     EXPECT_FALSE(registry.Execute({"render.geometry.cluster", {{"mode", std::string("full")}, {"resident_mib", uint64_t{513}}}}, context).IsSuccess());
     EXPECT_EQ(system.GetClusterReferenceSettings().revision, revision);
     EXPECT_EQ(system.GetClusterReferenceSettings().mode, render::ClusterReferenceSettings::Mode::Bvh);
+}
+
+TEST(RenderCommandProviderTest, ShaderLabRequiresSceneForMutation)
+{
+    command::CommandRegistry registry;
+    render::RenderSystem system;
+    auto commands = render::RegisterRenderCommands(registry, [&] { return &system; }, SettingsSink());
+    ASSERT_TRUE(commands.IsSuccess()) << commands.diagnostic;
+    const command::CommandContext ctx{command::CommandOrigin::Test,
+        command::CommandThread::Game, command::CommandCapability::Mutating};
+    const auto description = registry.Execute({"render.lab.describe", {}}, ctx);
+    ASSERT_TRUE(description.IsSuccess());
+    EXPECT_NE(description.structured_json.at("lab").find("gi.compose.confidence"), std::string::npos);
+    EXPECT_EQ(registry.Execute({"render.lab.freeze", {{"selection", std::string("old")}}}, ctx).message,
+              "scene_unavailable");
+    EXPECT_EQ(registry.Execute({"render.lab.run", {{"fixture", uint64_t{1}}}}, ctx).message, "scene_unavailable");
+    EXPECT_EQ(registry.Execute({"render.lab.report", {}}, ctx).message, "unknown_experiment");
+    EXPECT_FALSE(registry.Execute({"render.lab.run", {{"case_id", std::string("invalid")}}}, ctx).IsSuccess());
+    EXPECT_FALSE(system.HasSceneRenderer());
+}
+
+TEST(RenderCommandProviderTest, ShaderLabRejectsAmbiguityAndQueuesOneExperiment)
+{
+    render::ShaderLab lab;
+    const auto call = [&](std::string_view op, std::string_view args, std::string_view expected)
+    {
+        const auto response = lab.Execute(op, args, nullptr);
+        EXPECT_NE(response.find(expected), std::string::npos) << response;
+    };
+    call("freeze", R"({"selection":"old"})", "stale_selection");
+    call("freeze", R"({"selection":"old","case_id":"gi.compose.confidence"})", "invalid_case");
+    call("run", R"({"fixture":1})", "stale_fixture");
+    call("run", R"({"case_id":"gi.compose.confidence","candidate":"ao.radius1"})", "invalid_case");
+    call("run", R"({"case_id":"gi.compose.confidence"})", "queued");
+    call("run", R"({"case_id":"gi.compose.confidence"})", "busy");
+    call("report", R"({"experiment":1})", "queued");
+    call("release", R"({"experiment":2})", "busy");
+    call("release", R"({"experiment":1,"fixture":1})", "ambiguous_release");
+    call("release", R"({"experiment":1})", "cancelling");
 }
