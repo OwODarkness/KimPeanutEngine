@@ -17,12 +17,23 @@ namespace
     class PipelineWorkflowTest : public ::testing::Test
     {
     protected:
+        // Self-contained roots for a custom workspace, independent of local validation exports.
+        static constexpr const char *roots[] = {
+            "scene3d", "raster", "path_tracing", "gi0", "gi0_constant", "gi1",
+            "gi2", "gi3", "gi4", "gi5", "gi5_cornell"
+        };
+
         void SetUp() override
         {
             static std::atomic<uint64_t> serial = 0;
             folder = project_root / "build/rg36-tests" / (std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" + std::to_string(++serial));
-            fs::create_directories(folder);
-            fs::copy(project_root / "asset/pipeline", folder / "sources", fs::copy_options::recursive);
+            const auto inputs = project_root / "asset/pipeline";
+            const auto sources = folder / "sources";
+            fs::create_directories(sources);
+            for (const auto *library : {"features", "raster", "path_tracing"})
+                fs::copy(inputs / library, sources / library, fs::copy_options::recursive);
+            for (const auto *root : roots)
+                fs::copy_file(inputs / (std::string(root) + ".renderpipeline"), sources / (std::string(root) + ".renderpipeline"));
             options.source_root = (folder / "sources").string(); options.storage_root = (folder / "records").string();
             options.executable_identity = "test-executable";
             workflow = std::make_unique<runtime::PipelineWorkflow>(options);
@@ -59,7 +70,8 @@ TEST_F(PipelineWorkflowTest, DiscoversOwnerInterfaceConsumersAndStaticAbi)
     EXPECT_GE(description.at("consumers").size(), 2);
     EXPECT_EQ(description.at("active_state"), "renderer_not_attached");
     const auto index = Call({{"op", "index"}});
-    EXPECT_EQ(index.at("roots").size(), 9); EXPECT_EQ(index.at("coverage").at("other_mounts_scanned"), false);
+    EXPECT_EQ(index.at("roots").size(), std::size(roots));
+    EXPECT_EQ(index.at("coverage").at("other_mounts_scanned"), false);
     EXPECT_TRUE(index.at("diagnostics").empty()) << index.at("diagnostics");
     const auto cached = Call({{"op", "index"}, {"refresh", false}});
     EXPECT_EQ(cached.at("index_revision"), index.at("index_revision"));

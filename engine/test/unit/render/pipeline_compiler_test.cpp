@@ -553,6 +553,26 @@ TEST(PipelineBundleTest, RefreshPinsOldSourcesAndTypedAssetDependencies)
     EXPECT_EQ(prepared.artifact->bundle, after);
 }
 
+TEST(PipelineBundleTest, ProductionWorkspaceAdmitsOnlyTypedSiblingShaderReferences)
+{
+    namespace fs = std::filesystem;
+    const auto root = fs::weakly_canonical(fs::path(KPENGINE_TEST_SOURCE_DIR) / "asset/pipeline");
+    const auto source = (root / "profile_test.renderpipeline").generic_string();
+    std::vector<data::PipelineDiagnostic> diagnostics;
+    const auto capture = [&](const char *type, const char *path) {
+        auto document = Source();
+        document["dependencies"]["program"] = {{"type", type}, {"path", path}};
+        return asset::RefreshPipelineSource(source, diagnostics, root.string(), nullptr, {{source, document.dump()}});
+    };
+    EXPECT_NE(capture("shader_program", "../shader/transparent.shader"), nullptr);
+    EXPECT_NE(capture("shader_program", "../shader/physics/water_step.shader"), nullptr);
+    EXPECT_EQ(capture("material", "../shader/transparent.shader"), nullptr);
+    EXPECT_EQ(capture("shader_program", "../shader/transparent.frag"), nullptr);
+    EXPECT_EQ(capture("shader_program", "../shader/../other/transparent.shader"), nullptr);
+    ASSERT_FALSE(diagnostics.empty());
+    EXPECT_EQ(diagnostics.front().code, "path_escape");
+}
+
 TEST(PipelineBundleTest, RejectsCyclesEscapesAndWrongKindsWithWitnesses)
 {
     PipelineSourceFixture fixture; fixture.Write("root.renderpipeline", fixture.Root());

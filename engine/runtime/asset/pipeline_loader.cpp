@@ -76,6 +76,16 @@ namespace kpengine::asset
                 return !relative.empty() && !relative.is_absolute() && *relative.begin() != "..";
             }
 
+            bool AllowsDependency(const fs::path &path, const std::string &type) const
+            {
+                if (Within(path)) return true;
+                // The production pipeline workspace declares sibling shader assets without reading them.
+                if (type != "shader_program" || path.extension() != ".shader") return false;
+                const auto assets = fs::weakly_canonical(GetAssetDirectory());
+                const auto relative = path.lexically_relative(assets);
+                return boundary_ == assets / "pipeline" && !relative.empty() && *relative.begin() == "shader";
+            }
+
             std::string Read(const fs::path &requested, size_t depth)
             {
                 const auto path = fs::weakly_canonical(requested);
@@ -116,7 +126,7 @@ namespace kpengine::asset
                 {
                     (void)name;
                     const fs::path relative(dependency.path);
-                    if (relative.is_absolute() || relative.has_root_path() || !Within(fs::weakly_canonical(path.parent_path() / relative)))
+                    if (relative.has_root_path() || !AllowsDependency(fs::weakly_canonical(path.parent_path() / relative), dependency.type))
                         Fail(identity, dependency.pointer, "path_escape", "dependency escapes its configured source root");
                 }
                 active_.erase(identity);
