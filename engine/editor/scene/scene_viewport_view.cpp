@@ -73,7 +73,7 @@ namespace kpengine::editor::scene
         }
     }
 
-    void SceneViewportView::Draw(ui::UiContext &context)
+    void SceneViewportView::Draw(ui::UiContext &context, bool fullscreen)
     {
         const bool toggle_view = view_toggle_pending_.exchange(false);
         if (render_system_ == nullptr)
@@ -89,8 +89,10 @@ namespace kpengine::editor::scene
             return;
         }
 
+        const auto scale = fullscreen ? context.Viewport().framebuffer_scale : ui::UiVec2{1, 1};
         render_system_->RequestSceneRenderTargetExtent(
-            static_cast<std::uint32_t>(available.x), static_cast<std::uint32_t>(available.y));
+            static_cast<std::uint32_t>(available.x * scale.x + 0.5f),
+            static_cast<std::uint32_t>(available.y * scale.y + 0.5f));
         const graphics::RenderTargetView view = render_system_->GetSceneRenderTargetView();
         if (!view.IsValid())
         {
@@ -123,7 +125,7 @@ namespace kpengine::editor::scene
              .description = "Scene image; hover and press V for visualization; right click for camera; left click to select",
              .semantic_actions = {ui::UiActionKind::Select}},
             available,
-            [this, image_id, image_size, image_offset, available, &view,
+            [this, image_id, image_size, image_offset, available, &view, fullscreen,
              &gizmo_consumed_mouse]
             (const ui::UiCanvasResult &input)
             {
@@ -133,6 +135,7 @@ namespace kpengine::editor::scene
                     .second = {(image_offset.x + image_size.x) / available.x,
                                (image_offset.y + image_size.y) / available.y},
                     .image = image_id}};
+                if (fullscreen) return primitives;
                 const ui::UiRect image_bounds{
                     {input.bounds.min.x + image_offset.x,
                      input.bounds.min.y + image_offset.y},
@@ -159,7 +162,7 @@ namespace kpengine::editor::scene
                 return primitives;
             });
 
-        if (toggle_view && (canvas.hovered || canvas.keyboard_focused) && !canvas.text_input_active)
+        if (!fullscreen && toggle_view && (canvas.hovered || canvas.keyboard_focused) && !canvas.text_input_active)
         {
             const auto diagnostic = render_system_->GetGeometryDiagnosticInfo();
             if (diagnostic.triangles_available)
@@ -186,7 +189,7 @@ namespace kpengine::editor::scene
         }
         else if (pointer_over_image && canvas.secondary_pressed)
             SetCameraCapture(true);
-        else if (pointer_over_image && canvas.pressed && !gizmo_consumed_mouse)
+        else if (!fullscreen && pointer_over_image && canvas.pressed && !gizmo_consumed_mouse)
             RequestScenePick(image_bounds, pointer, view);
     }
 

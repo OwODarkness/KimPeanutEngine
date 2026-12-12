@@ -52,7 +52,7 @@ namespace kpengine::editor::scene
         SceneViewportView &operator=(SceneViewportView &&) = delete;
 
         void Update(bool visible);
-        void Draw(ui::UiContext &context);
+        void Draw(ui::UiContext &context, bool fullscreen = false);
 
     private:
         void SetCameraCapture(bool captured);

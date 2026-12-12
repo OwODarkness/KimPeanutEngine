@@ -20,6 +20,15 @@ namespace kpengine::runtime
             int requested_width = 0;
             int requested_height = 0;
             int request_count = 0;
+            int fullscreen_changes = 0;
+            bool fullscreen = false;
+            bool SetFullscreen(bool enabled) override
+            {
+                ++fullscreen_changes;
+                fullscreen = enabled;
+                return true;
+            }
+            bool IsFullscreen() const override { return fullscreen; }
 
             bool Initialize(const WindowCreateInfo &) override { return true; }
             void PollEvents() override {}
@@ -86,6 +95,21 @@ namespace kpengine::runtime
                        : command::CommandResult{command::CommandStatus::Failed,
                                                 "no completion recorded", 0, {}};
         }
+    }
+
+    TEST(WindowCommandProviderTest, DefersMonitorChangesUntilTheFrameBoundary)
+    {
+        FakeWindowSystem window;
+        window.QueueFullscreenRequest(true);
+        EXPECT_FALSE(window.IsFullscreen());
+        window.ApplyQueuedFullscreenRequest();
+        EXPECT_TRUE(window.IsFullscreen());
+        window.QueueFullscreenRequest(true);
+        window.QueueFullscreenRequest(false);
+        window.ApplyQueuedFullscreenRequest();
+        window.ApplyQueuedFullscreenRequest();
+        EXPECT_FALSE(window.IsFullscreen());
+        EXPECT_EQ(window.fullscreen_changes, 2);
     }
 
     TEST(WindowCommandProviderTest, QueuesResizeAndAppliesItAtTheWindowBoundary)

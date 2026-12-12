@@ -2200,6 +2200,24 @@ TEST(RenderSystemLifecycleTest, ReportsRasterGuideAndAoStorageWhenTaaIsDisabled)
     system.Shutdown();
 }
 
+TEST(RenderSystemLifecycleTest, RejectedViewportResizeKeepsPresentationAndAllowsRestore)
+{
+    const auto probe = std::make_shared<BackendProbe>();
+    InitFixtures fixtures;
+    render::RenderSystem system;
+    ASSERT_TRUE(system.Initialize(fixtures.Info([probe](GraphicsAPIType) {
+        return std::make_unique<FakeBackend>(probe);
+    })));
+    for (uint32_t width : {640u, 16384u, 16384u, 800u})
+    {
+        system.RequestSceneRenderTargetExtent(width, width / 2);
+        ASSERT_TRUE(system.BeginFrame(1.0f / 60.0f));
+        ASSERT_TRUE(system.EndFrame());
+        EXPECT_EQ(system.GetSceneRenderTargetView().width, width == 16384 ? 640u : width);
+    }
+    system.Shutdown();
+}
+
 TEST(RenderSystemLifecycleTest, TaaHistoryRecoversAfterViewportAspectChanges)
 {
     const auto probe = std::make_shared<BackendProbe>();

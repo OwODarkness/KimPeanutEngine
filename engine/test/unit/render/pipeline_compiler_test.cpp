@@ -265,6 +265,23 @@ TEST(PipelineCompilerTest, WaterTankBindsFixedStateAndPresentsOnlyTheIntegratedS
     EXPECT_EQ(rejected.diagnostics.front().code, "provider_access");
 }
 
+TEST(PipelineCompilerTest, FullscreenSceneBudgetScalesWithinBoundsAndHonorsExplicitLimits)
+{
+    const auto root = test::LoadPipelineRoot("pipeline/many_lights.renderpipeline");
+    const auto catalog = CreateRenderFramePassCatalog();
+    constexpr uint64_t mib = 1024 * 1024;
+    EXPECT_EQ(CreateRenderFrameEnvironment({}, 1920, 1080).max_texture_bytes, 512 * mib);
+    EXPECT_EQ(CreateRenderFrameEnvironment({}, 16384, 16384).max_texture_bytes, 2048 * mib);
+    for (const auto extent : {graphics::Extent2D{2560, 1600}, graphics::Extent2D{3840, 2160}})
+    {
+        auto environment = CreateRenderFrameEnvironment({}, extent.width, extent.height);
+        const auto plan = CompileRenderFramePlan(root, catalog, environment);
+        ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
+        environment.max_texture_bytes = 512 * mib;
+        EXPECT_FALSE(CompileRenderFramePlan(root, catalog, environment).Succeeded());
+    }
+}
+
 TEST(PipelineCompilerTest, ManyLightsOptsIntoSamplingOnlyOnDeferredLighting)
 {
     const auto catalog = CreateRenderFramePassCatalog();

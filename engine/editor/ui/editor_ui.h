@@ -216,6 +216,7 @@ namespace kpengine::editor
         void RegisterWorkspaceCommands();
         bool EnqueueWorkspaceCommand(EditorWorkspaceCommandRequest request);
         void DrainWorkspaceCommands();
+        void DrawFullscreenViewport(ui::UiContext &context);
         void FailQueuedWorkspaceCommands(std::string_view diagnostic);
         void ResetWorkspaceToDefaults();
 
@@ -246,6 +247,7 @@ namespace kpengine::editor
         std::vector<runtime::command::CommandRegistration> workspace_command_registrations_;
         std::mutex workspace_command_mutex_;
         std::deque<EditorWorkspaceCommandRequest> workspace_command_requests_;
+        std::optional<EditorWorkspaceCommandRequest> pending_fullscreen_;
 
         // Declared before the component tree so components are destroyed first;
         // all of them borrow this model and the injected Runtime interfaces.

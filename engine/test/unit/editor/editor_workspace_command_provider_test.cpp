@@ -40,8 +40,64 @@ TEST(EditorWorkspaceCommandProviderTest, RegistersCommandsAndReleasesThemWithThe
         EXPECT_TRUE(registry.Find("editor.workspace.lock.set").has_value());
         EXPECT_TRUE(registry.Find("editor.workspace.panel.move").has_value());
         EXPECT_TRUE(registry.Find("editor.workspace.reset").has_value());
+        EXPECT_TRUE(registry.Find("editor.viewport.fullscreen").has_value());
     }
     EXPECT_FALSE(registry.Find("editor.workspace.query").has_value());
+    EXPECT_FALSE(registry.Find("editor.viewport.fullscreen").has_value());
+}
+
+TEST(EditorWorkspaceCommandProviderTest, FullscreenQueuesExplicitEnableAndRestore)
+{
+    CommandRegistry registry;
+    Queue queue;
+    auto registration = RegisterEditorWorkspaceCommands(registry,
+        [&queue](EditorWorkspaceCommandRequest request)
+        { return queue.Enqueue(std::move(request)); });
+    ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
+
+    for (const bool enabled : {true, false})
+    {
+        const CommandResult pending = registry.Execute(
+            CommandCall{"editor.viewport.fullscreen", {{"enabled", enabled}}},
+            CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
+                           CommandCapability::Mutating});
+        ASSERT_EQ(pending.status, CommandStatus::Pending);
+        ASSERT_EQ(registry.PumpGameThread(), 1u);
+        ASSERT_EQ(queue.requests.size(), 1u);
+        const auto &request = queue.requests.front();
+        EXPECT_EQ(request.kind, EditorWorkspaceCommandKind::SetFullscreen);
+        EXPECT_EQ(request.fullscreen, enabled);
+        ASSERT_TRUE(request.completion);
+        request.completion({CommandStatus::Success, "Viewport updated", 0, {}});
+        const auto completed = registry.TakeCompletion(pending.request_id);
+        ASSERT_TRUE(completed.has_value());
+        EXPECT_EQ(completed->status, CommandStatus::Success);
+        queue.requests.clear();
+    }
+}
+
+TEST(EditorWorkspaceCommandProviderTest, FullscreenRequiresBooleanAndMutationPermission)
+{
+    CommandRegistry registry;
+    Queue queue;
+    auto registration = RegisterEditorWorkspaceCommands(registry,
+        [&queue](EditorWorkspaceCommandRequest request)
+        { return queue.Enqueue(std::move(request)); });
+    ASSERT_TRUE(registration.succeeded) << registration.diagnostic;
+
+    const CommandContext context{CommandOrigin::Agent, CommandThread::Immediate,
+                                 CommandCapability::Mutating};
+    EXPECT_EQ(registry.Execute(CommandCall{"editor.viewport.fullscreen", {}}, context).status,
+              CommandStatus::InvalidArguments);
+    EXPECT_EQ(registry.Execute(CommandCall{"editor.viewport.fullscreen",
+                  {{"enabled", std::string{"true"}}}}, context).status,
+              CommandStatus::InvalidArguments);
+    EXPECT_EQ(registry.Execute(CommandCall{"editor.viewport.fullscreen", {{"enabled", true}}},
+                  CommandContext{CommandOrigin::Agent, CommandThread::Immediate,
+                                 CommandCapability::None}).status,
+              CommandStatus::Denied);
+    EXPECT_EQ(registry.PumpGameThread(), 0u);
+    EXPECT_TRUE(queue.requests.empty());
 }
 
 TEST(EditorWorkspaceCommandProviderTest, DeferredCommandQueuesAndCompletesOnce)

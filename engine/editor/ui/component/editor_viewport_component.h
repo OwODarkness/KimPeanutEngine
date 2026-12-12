@@ -44,6 +44,7 @@ namespace kpengine::editor
         ~EditorViewportComponent() override;
 
         void DrawContent(ui::UiContext &context) override;
+        void DrawFullscreen(ui::UiContext &context) { view_.Draw(context, true); }
 
     private:
         void Update(bool visible) override;

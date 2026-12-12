@@ -33,6 +33,14 @@ namespace kpengine
         resize_event_dispatcher_.Dispatch(event);
     }
 
+    void WindowSystem::ApplyQueuedFullscreenRequest()
+    {
+        if (!queued_fullscreen_) return;
+        const bool enabled = *queued_fullscreen_;
+        queued_fullscreen_.reset();
+        SetFullscreen(enabled);
+    }
+
     void WindowSystem::QueueWindowSizeRequest(int width, int height)
     {
         if (width <= 0 || height <= 0)

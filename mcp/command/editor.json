@@ -228,6 +228,53 @@
       "arguments": [
         {
           "enum_values": [],
+          "name": "enabled",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "category": "Debug",
+      "conditions": {
+        "build": [],
+        "modes": [],
+        "registration": [
+          "ProviderAttached"
+        ],
+        "requires": []
+      },
+      "description": "Show only the scene render target in the editor window or restore the workspace",
+      "execution_thread": "Game",
+      "flags": [
+        "AgentAllowed",
+        "MutatesState"
+      ],
+      "id": "engine/editor/ui/editor_workspace_commands.commands.h::ViewportFullscreen",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-command-type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "module": "editor",
+      "name": "editor.viewport.fullscreen",
+      "provider": "EditorWorkspace",
+      "source": {
+        "line": 46,
+        "path": "engine/editor/ui/editor_workspace_commands.commands.h"
+      },
+      "usage": "editor.viewport.fullscreen <enabled>"
+    },
+    {
+      "arguments": [
+        {
+          "enum_values": [],
           "name": "id",
           "required": true,
           "type": "string"
@@ -589,7 +636,7 @@
       "usage": "editor.workspace.split.set <id> <fraction>"
     }
   ],
-  "definition_hash": "a6eeccff670fc604f107fdf9c430c6785b974b94e11dfe469663b3aa7f467c02",
+  "definition_hash": "41708d78faabdd25ac889c557490845ef880a0ea8615bdf27c59cf21db4e3765",
   "module": "editor",
   "schema_version": "2"
 }

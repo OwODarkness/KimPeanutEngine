@@ -18,6 +18,8 @@ namespace kpengine
         bool ShouldClose() const override;
         void SetMouseCapture(bool captured) override;
         bool IsMouseCaptured() const override;
+        bool SetFullscreen(bool enabled) override;
+        bool IsFullscreen() const override;
         void RequestWindowSize(int width, int height) override;
         void Cleanup() override;
         ~GLFW_WindowSystem();
@@ -32,6 +34,14 @@ namespace kpengine
         static void OnScrollCallback(GLFWwindow* window, double xoffset, double yoffset);
     
     private:
+        struct WindowedPlacement
+        {
+            int x = 0, y = 0;
+            int width = 0, height = 0;
+            bool maximized = false;
+        };
+
+        std::optional<WindowedPlacement> windowed_placement_;
         bool should_make_context_ = false;
         GLFWwindow* window_ = nullptr;
         bool mouse_captured_ = false;

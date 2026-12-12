@@ -63,6 +63,13 @@ namespace kpengine
         virtual bool IsMouseCaptured() const = 0;
         virtual void Cleanup() = 0;
 
+        // Window thread only. Success means the requested mode is active.
+        virtual bool SetFullscreen(bool enabled) { return !enabled; }
+        virtual bool IsFullscreen() const { return false; }
+        // Window-thread only. Monitor changes may synchronously dispatch a resize.
+        void QueueFullscreenRequest(bool enabled) { queued_fullscreen_ = enabled; }
+        void ApplyQueuedFullscreenRequest();
+
         // Records a size the window already has. Platform callbacks use this;
         // application code that wants the window to change size calls
         // RequestWindowSize instead.
@@ -117,6 +124,7 @@ namespace kpengine
         // a progress report rather than a synchronized read.
         mutable std::mutex queue_mutex_;
         std::optional<std::pair<int, int>> queued_window_size_;
+        std::optional<bool> queued_fullscreen_;
     };
 }
 

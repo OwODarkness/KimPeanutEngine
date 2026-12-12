@@ -42,3 +42,8 @@ KP_COMMAND(WorkspaceReset, Name("editor.workspace.reset"), Provider("EditorWorks
     Description("Restore default splits, panel placements, and visibility"), Category(Debug), Thread(Game),
     Flags(AgentAllowed, MutatesState), Registration(ProviderAttached),
     Arguments())
+
+KP_COMMAND(ViewportFullscreen, Name("editor.viewport.fullscreen"), Provider("EditorWorkspace"),
+    Description("Show only the scene render target in the editor window or restore the workspace"),
+    Category(Debug), Thread(Game), Flags(AgentAllowed, MutatesState), Registration(ProviderAttached),
+    Arguments(Arg(enabled, Boolean, Required)))

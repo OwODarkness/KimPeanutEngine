@@ -112,3 +112,49 @@ These are pilot measurements. Repeated paired trials, sparse cost,
 moving lights and camera, light removal, shadow occlusion fixtures and
 reconstruction quality remain open. This evidence does not qualify the
 feature as a default.
+
+## Fullscreen follow-up
+
+Reuse the queued editor workspace commands, the existing viewport component
+and scene canvas, and the normal scene render target request. The window
+owns the saved placement and applies monitor changes before frame begin.
+The Editor suppresses panels, overlays, selection, menu and footer while
+retaining camera input. Runtime only services a window request. There are
+no new GPU resources, editor dependencies in Runtime, or saved-layout edits.
+
+During native-resolution validation on `d238d33f` plus these changes, the
+window switched but the first 2560 × 1600 scene graph failed its fixed
+512 MiB texture declaration allowance. The check includes mutually
+exclusive imports and inactive paths. A failed graph prevented the next
+editor frame from draining commands. Scene compilation and workflow
+validation now use the same capped allowance, preserving 512 MiB at
+1080p and scaling at 256 bytes per frame pixel up to 2 GiB. This limits
+logical declarations, independent of physical residency. The generic
+compiler and explicitly supplied limits are unchanged.
+
+DeferredRenderer checks the requested frame plan before the existing
+wait-idle resize, reuses that compiled plan on success and retains the old
+target on rejection. It remembers the rejected extent until a different
+size arrives. The existing backend still owns swapchain and target
+retirement. A physical allocation failure is distinct from graph rejection.
+The monitor switch is transient, with the previous window position, size
+and maximized state owned by GLFW_WindowSystem.
+
+All 16 focused window and editor command tests passed after CTest preview.
+The catalog check found 104 static commands. The fullscreen pipeline
+test accepts 2560 × 1600 and 3840 × 2160 and rejects both under an explicit
+512 MiB limit.
+
+After rebuilding the editor, pipeline workflow and affected tests, 18
+focused CTest cases passed including rejection recovery, TAA history,
+capture/resize ordering, workflow invalidation and Editor lifecycle.
+The Debug Vulkan ray-query profile and OpenGL exact fallback both switched
+from a 1920 × 1080 client with a 1275 × 724 viewport to a 2560 × 1600
+client and a matching full-size scene target. A second enable succeeded.
+Disabling restored both sizes, every panel and the original split values.
+The display uses 150% Windows scaling. Comparing client pixels required
+a DPI-aware validation process. The Vulkan run had 10,073 dense cells
+including 443 slice fallbacks in fullscreen. Window captures from PIDs
+18152 (Vulkan) and 31408 (OpenGL) verify the editor overlays disappeared.
+Live checks used the command path. Keyboard shortcuts and multi-monitor
+placement were not exercised interactively.

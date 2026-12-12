@@ -153,7 +153,7 @@ namespace kpengine::render
             uint64_t key, const graphics::Extent2D &extent) const;
         void ConfigureFramePlans();
         const CompiledRenderFramePlan *GetCompiledFramePlan(
-            RenderFrameConditions conditions);
+            RenderFrameConditions conditions, graphics::Extent2D requested = {});
         const CompiledRenderGraph *GetFramePlan(RenderFrameConditions conditions);
         bool RecordDirectionalShadowPass();
         bool RecordSpotShadowPass();
@@ -218,6 +218,7 @@ namespace kpengine::render
         bool frame_plan_valid_ = false;
         double frame_plan_compile_ms_ = 0.0;
         graphics::Extent2D pending_scene_render_target_extent_;
+        graphics::Extent2D rejected_scene_extent_{};
         FrameContext *active_frame_context_ = nullptr;
         const RenderWorld *render_world_ = nullptr;
         SceneDrawRecorder scene_draw_recorder_;

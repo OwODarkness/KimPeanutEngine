@@ -154,6 +154,7 @@ namespace kpengine::render
         ray_tracing_scene_.CancelPreparedBuildResources(
             backend_ != nullptr ? backend_->GetRayTracingResourceOwner() : nullptr);
         pending_scene_render_target_extent_ = {};
+        rejected_scene_extent_ = {};
         graph_executor_.Abort();
         frame_bindings_.Clear();
         presentation_plan_ = nullptr;
@@ -174,6 +175,8 @@ namespace kpengine::render
 
     void DeferredRenderer::RequestExtent(uint32_t width, uint32_t height)
     {
+        if (rejected_scene_extent_.width == width && rejected_scene_extent_.height == height) return;
+        rejected_scene_extent_ = {};
         if (width != 0 && height != 0)
         {
             pending_scene_render_target_extent_ = {width, height};
@@ -201,7 +204,6 @@ namespace kpengine::render
         profile_.geometry_triangles_available = backend_->GetCapabilities().fragment_primitive_id;
         material_system_->ResetProfileCounters();
         pending_frame_commit_ = false;
-        ApplyPendingSceneRenderTargetExtent();
         const auto snapshot_started = std::chrono::steady_clock::now();
         scene_draw_recorder_.BeginFrame(input.render_world.Snapshot(), input.render_world.GetRevision());
         profile_.cpu_render_world_snapshot_ms = std::chrono::duration<double, std::milli>(
@@ -245,8 +247,17 @@ namespace kpengine::render
             area_shadow_pass_.HasLight() && AreaShadowPass::Available(backend_->GetCapabilities());
         prepared_conditions_.temporal_difference = frame_mode_.temporal_aa &&
             (input.pending_capture == CaptureView::TemporalDifference || input.debug_view == CaptureView::TemporalDifference);
-        const auto *prepared_plan = GetCompiledFramePlan(prepared_conditions_);
+        // Validate the new size before retiring the last usable target. A rejected
+        // resize must leave presentation and the editor command queue running.
+        const auto *prepared_plan = GetCompiledFramePlan(prepared_conditions_, pending_scene_render_target_extent_);
+        if (!prepared_plan && pending_scene_render_target_extent_.width)
+        {
+            rejected_scene_extent_ = pending_scene_render_target_extent_;
+            pending_scene_render_target_extent_ = {};
+            prepared_plan = GetCompiledFramePlan(prepared_conditions_);
+        }
         if (!prepared_plan) return false;
+        ApplyPendingSceneRenderTargetExtent();
         const auto live = [&](FixedRenderPassId id, const char *input_name = nullptr) {
             for (const auto &pass : prepared_plan->compilation.graph->Passes())
             {
@@ -1468,10 +1479,12 @@ namespace kpengine::render
         frame_plan_valid_ = GetCompiledFramePlan({}) != nullptr;
     }
 
-    const CompiledRenderFramePlan *DeferredRenderer::GetCompiledFramePlan(RenderFrameConditions conditions)
+    const CompiledRenderFramePlan *DeferredRenderer::GetCompiledFramePlan(
+        RenderFrameConditions conditions, graphics::Extent2D requested)
     {
         const auto *target = frame_targets_.GetTarget(RenderTargetName::SceneColor);
-        const graphics::Extent2D extent{target ? target->GetWidth() : 1, target ? target->GetHeight() : 1};
+        const graphics::Extent2D extent = requested.width && requested.height ? requested :
+            graphics::Extent2D{target ? target->GetWidth() : 1, target ? target->GetHeight() : 1};
         if (compiled_frame_extent_.width != extent.width || compiled_frame_extent_.height != extent.height)
         {
             for (auto &cached : frame_plans_) cached.reset();
@@ -1492,8 +1505,7 @@ namespace kpengine::render
         auto &plan = frame_plans_[RenderFrameVariantIndex(conditions) + feature_variant * kRenderFrameVariantCount];
         if (!plan)
         {
-            auto environment = CreateRenderFrameEnvironment(conditions);
-            environment.width = extent.width; environment.height = extent.height;
+            auto environment = CreateRenderFrameEnvironment(conditions, extent.width, extent.height);
             const uint32_t depth_levels = HierarchicalDepth::LevelCount(extent.width, extent.height);
             environment.capabilities["ssgi"] = backend_->GetCapabilities().rg32f_render_targets && backend_->GetCapabilities().max_sampled_textures_per_shader_stage >= 10 && depth_levels != 0;
             environment.capabilities["hiz_rg32f"] = backend_->GetCapabilities().rg32f_render_targets && depth_levels != 0;

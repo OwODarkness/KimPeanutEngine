@@ -7,14 +7,14 @@
       "Lua-defined commands",
       "runtime-created plugin commands"
     ],
-    "static_definitions": 101,
+    "static_definitions": 102,
     "status": "static-sites-accounted",
     "unresolved_site_count": 0,
     "unresolved_sites": []
   },
-  "definition_hash": "67e5fc5a9a1e859cc1c22a1b85777f48f098ec8048bddca1f4c80bb5b0a044df",
+  "definition_hash": "9c198a09baaced763bfbec8c20ae165340f930956379fd945a59dddd3d6771e0",
   "generator_version": "3",
-  "input_fingerprint": "890c963509c38f6a09aa42b2a63e4c1f450de91cabb63d009a84b1c539862202",
+  "input_fingerprint": "8ca47739f98a1563de1e5a82c187df8b31dada017908bb4e8cad23de8d5bf63a",
   "modules": [
     {
       "command_count": 18,
@@ -31,11 +31,11 @@
       "sha256": "c9f0a756cb2c05b704c2274953b3016c55f1514e49922755ce20e88d93f2aba5"
     },
     {
-      "command_count": 13,
-      "definition_hash": "a6eeccff670fc604f107fdf9c430c6785b974b94e11dfe469663b3aa7f467c02",
+      "command_count": 14,
+      "definition_hash": "41708d78faabdd25ac889c557490845ef880a0ea8615bdf27c59cf21db4e3765",
       "name": "editor",
       "path": "editor.json",
-      "sha256": "56076064f93d50db055b2fc32da3fc6b25810227666162a9e516d54c6f7eeda2"
+      "sha256": "fd3ff4127e25a69494b5b98d9aefecbdc258f21fa32a8283b4fa699467c66117"
     },
     {
       "command_count": 3,

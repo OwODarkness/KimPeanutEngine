@@ -19,6 +19,17 @@ with a floating window. Drag its title bar onto an unlocked tab strip to dock
 it. Drag the Console tab into the body of a populated panel to float it again.
 The workspace remembers your last placement.
 
+In Scene Editor, choose **View → Fullscreen Viewport**, press **F11**, or
+enter `editor.viewport.fullscreen enabled=true` in the CLI. Only the scene
+image remains. Right-click still controls the camera. **Esc** or **F11**
+restores the window and dock layout. The rendering profile stays unchanged.
+
+Agents can call `editor.viewport.fullscreen` with `{"enabled":true}` or
+`{"enabled":false}`. Poll the request, then check `editor.workspace.query`
+for `workspace.fullscreen`. Before measuring, wait for `viewport_width` and
+`viewport_height` in `stats` to settle and recheck the live render profile.
+Use `window.screenshot` to verify the composited window.
+
 When the console has focus, use **Tab** to cycle through **CLI**, **Shader Lab** and **Render Graph**.
 **Shift+Tab** goes back. Clicking a tool works too. Switching tools keeps
 your command draft.

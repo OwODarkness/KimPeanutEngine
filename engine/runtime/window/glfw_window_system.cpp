@@ -1,5 +1,6 @@
 #include "glfw_window_system.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -22,6 +23,30 @@
 #include "log/logger.h"
 namespace kpengine
 {
+    namespace
+    {
+        GLFWmonitor *OverlappingMonitor(int x, int y, int width, int height)
+        {
+            int count = 0;
+            GLFWmonitor **monitors = glfwGetMonitors(&count);
+            GLFWmonitor *best = nullptr;
+            int64_t best_area = 0;
+            for (int i = 0; i < count; ++i)
+            {
+                int mx, my, mw, mh;
+                glfwGetMonitorWorkarea(monitors[i], &mx, &my, &mw, &mh);
+                const int64_t overlap_x = (std::min)(int64_t{x} + width, int64_t{mx} + mw) - (std::max)(x, mx);
+                const int64_t overlap_y = (std::min)(int64_t{y} + height, int64_t{my} + mh) - (std::max)(y, my);
+                if (overlap_x > 0 && overlap_y > 0 && overlap_x * overlap_y > best_area)
+                {
+                    best = monitors[i];
+                    best_area = overlap_x * overlap_y;
+                }
+            }
+            return best;
+        }
+    }
+
     GLFW_WindowSystem::~GLFW_WindowSystem()
     {
     }
@@ -344,10 +369,79 @@ namespace kpengine
         return mouse_captured_;
     }
 
+    bool GLFW_WindowSystem::IsFullscreen() const
+    {
+        return window_ && glfwGetWindowMonitor(window_) != nullptr;
+    }
+
+    bool GLFW_WindowSystem::SetFullscreen(bool enabled)
+    {
+        if (!window_) return false;
+        if (enabled)
+        {
+            if (IsFullscreen()) return true;
+            if (glfwGetWindowAttrib(window_, GLFW_ICONIFIED) == GLFW_TRUE) glfwRestoreWindow(window_);
+            WindowedPlacement placement;
+            glfwGetWindowPos(window_, &placement.x, &placement.y);
+            glfwGetWindowSize(window_, &placement.width, &placement.height);
+            GLFWmonitor *monitor = OverlappingMonitor(placement.x, placement.y, placement.width, placement.height);
+            if (!monitor) monitor = glfwGetPrimaryMonitor();
+            const GLFWvidmode *mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+            if (!mode) return false;
+
+            // Choose the display before restoring the normal (unmaximized) bounds.
+            placement.maximized = glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE;
+            if (placement.maximized)
+            {
+                glfwRestoreWindow(window_);
+                glfwGetWindowPos(window_, &placement.x, &placement.y);
+                glfwGetWindowSize(window_, &placement.width, &placement.height);
+            }
+            if (placement.width > 0 && placement.height > 0)
+            {
+                glfwSetWindowMonitor(window_, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+                if (IsFullscreen())
+                {
+                    windowed_placement_ = placement;
+                    return true;
+                }
+            }
+            if (placement.maximized) glfwMaximizeWindow(window_);
+            return false;
+        }
+
+        if (!windowed_placement_) return !IsFullscreen();
+        auto placement = *windowed_placement_;
+        // Monitor removal can force GLFW back to windowed mode at a different position.
+        if (!OverlappingMonitor(placement.x, placement.y, placement.width, placement.height))
+        {
+            if (GLFWmonitor *primary = glfwGetPrimaryMonitor())
+            {
+                int width, height;
+                glfwGetMonitorWorkarea(primary, &placement.x, &placement.y, &width, &height);
+                placement.x += (std::max)(0, (width - placement.width) / 2);
+                placement.y += (std::max)(0, (height - placement.height) / 2);
+            }
+        }
+        glfwSetWindowMonitor(window_, nullptr, placement.x, placement.y, placement.width,
+                             placement.height, GLFW_DONT_CARE);
+        if (IsFullscreen()) return false;
+        windowed_placement_.reset();
+        if (placement.maximized) glfwMaximizeWindow(window_);
+        return true;
+    }
+
     void GLFW_WindowSystem::RequestWindowSize(int width, int height)
     {
         if (window_ == nullptr || width <= 0 || height <= 0)
         {
+            return;
+        }
+        if (windowed_placement_ && IsFullscreen())
+        {
+            // Resizing a fullscreen GLFW window would change the monitor's video mode.
+            windowed_placement_->width = width;
+            windowed_placement_->height = height;
             return;
         }
         // The framebuffer-size callback reports the size the window actually
@@ -370,6 +464,7 @@ namespace kpengine
         }
         glfwDestroyWindow(window_);
         window_ = nullptr;
+        windowed_placement_.reset();
         should_make_context_ = false;
         glfwTerminate();
     }

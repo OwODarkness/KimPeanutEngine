@@ -38,6 +38,7 @@
 #include "render/prepared_render_asset_catalog.h"
 #include "runtime/runtime_camera_control.h"
 #include "runtime/input/input_system.h"
+#include "window/window_system.h"
 #include "runtime/screenshot/runtime_screenshot_service.h"
 #include "log/logger.h"
 
@@ -244,6 +245,10 @@ namespace kpengine::editor
         // View actions toggle visibility at the panel's persisted workspace location.
         Menu view_menu{"View"};
         view_menu.id = "view";
+        MenuItem fullscreen{"Fullscreen Viewport", "F11", init_info_.window_system != nullptr,
+            [this] { init_info_.window_system->QueueFullscreenRequest(true); }};
+        fullscreen.id = "fullscreen_viewport";
+        view_menu.items.push_back(std::move(fullscreen));
         if (workspace_ != nullptr)
         {
             for (const WorkspacePanelState &panel : workspace_->Model().Panels())
@@ -429,12 +434,39 @@ namespace kpengine::editor
         using Json = nlohmann::json;
         using runtime::command::CommandResult;
         using runtime::command::CommandStatus;
+        auto *const window = init_info_.window_system;
+        const bool fullscreen = window && window->IsFullscreen();
+        if (pending_fullscreen_)
+        {
+            auto request = std::move(*pending_fullscreen_);
+            pending_fullscreen_.reset();
+            const bool applied = fullscreen == request.fullscreen;
+            request.completion({applied ? CommandStatus::Success : CommandStatus::Failed,
+                applied ? "Viewport mode applied" : "Window could not switch display mode",
+                0, {{"fullscreen", fullscreen}}});
+        }
         for (EditorWorkspaceCommandRequest &request : requests)
         {
             CommandResult result;
             if (!workspace_promoted_ || workspace_ == nullptr)
             {
                 result = {CommandStatus::Failed, "Editor workspace is not available", 0, {}};
+            }
+            else if (request.kind == EditorWorkspaceCommandKind::SetFullscreen)
+            {
+                if (!window || !init_info_.render_system)
+                    result = {CommandStatus::Failed, "Scene viewport unavailable", 0, {}};
+                else if (pending_fullscreen_)
+                    result = {CommandStatus::Failed, "Viewport mode change pending", 0, {}};
+                else if (fullscreen == request.fullscreen)
+                    result = {CommandStatus::Success, "Viewport mode already active", 0,
+                              {{"fullscreen", fullscreen}}};
+                else
+                {
+                    window->QueueFullscreenRequest(request.fullscreen);
+                    pending_fullscreen_ = std::move(request);
+                    continue;
+                }
             }
             else if (request.kind == EditorWorkspaceCommandKind::Query)
             {
@@ -451,6 +483,7 @@ namespace kpengine::editor
                         {"locked", workspace_->Model().IsLocked(panel.id)}});
                 }
                 Json workspace{{"layout_file", GetEditorLayoutPath()},
+                               {"fullscreen", fullscreen},
                                {"splits", std::move(splits)},
                                {"panels", std::move(panels)}};
                 result = {CommandStatus::Success, "Current editor workspace", 0,
@@ -614,6 +647,11 @@ namespace kpengine::editor
         {
             std::scoped_lock lock(workspace_command_mutex_);
             requests.swap(workspace_command_requests_);
+        }
+        if (pending_fullscreen_)
+        {
+            requests.push_back(std::move(*pending_fullscreen_));
+            pending_fullscreen_.reset();
         }
         for (EditorWorkspaceCommandRequest &request : requests)
         {
@@ -994,7 +1032,19 @@ namespace kpengine::editor
                 console_hotkey_listener_ = init_info_.input_system->AddKeyListener(
                     [this](const KeyEvent &event)
                     {
-                        if (event.key != GLFW_KEY_GRAVE_ACCENT || event.action != GLFW_PRESS)
+                        if (event.action != GLFW_PRESS) return;
+                        auto *const window = init_info_.window_system;
+                        if (window && event.key == GLFW_KEY_F11 && event.mods == 0)
+                        {
+                            window->QueueFullscreenRequest(!window->IsFullscreen());
+                            return;
+                        }
+                        if (window && window->IsFullscreen())
+                        {
+                            if (event.key == GLFW_KEY_ESCAPE) window->QueueFullscreenRequest(false);
+                            return;
+                        }
+                        if (event.key != GLFW_KEY_GRAVE_ACCENT)
                             return;
                         const WorkspacePanelState *const console = workspace_
                             ? workspace_->Model().FindPanel(scene::kConsolePanelId) : nullptr;
@@ -1262,6 +1312,23 @@ namespace kpengine::editor
         }
     }
 
+    void EditorUI::DrawFullscreenViewport(ui::UiContext &context)
+    {
+        const auto &viewport = context.Viewport();
+        auto surface = context.Window({.id = "scene.viewport.fullscreen", .label = "Viewport",
+            .fixed_geometry = true, .window_no_title_bar = true, .window_no_background = true,
+            .window_no_border = true, .window_no_collapse = true,
+            .window_no_saved_settings = true, .window_padding_zero = true},
+            viewport.logical_origin, viewport.logical_extent);
+        for (const auto &panel : workspace_panels_)
+        {
+            auto *scene = dynamic_cast<EditorViewportComponent *>(panel.get());
+            const bool visible = scene && surface.ContentVisible();
+            panel->Update(visible);
+            if (visible) scene->DrawFullscreen(context);
+        }
+    }
+
     bool EditorUI::RenderActiveTree()
     {
         if (!presentation_host_.IsInitialized())
@@ -1271,8 +1338,14 @@ namespace kpengine::editor
         DrainPanelCommands();
         DrainWorkspaceCommands();
         const bool rendered = presentation_host_.RenderFrame(
-            [this](ui::UiContext &)
+            [this](ui::UiContext &context)
             {
+                if (workspace_promoted_ && !closing_ && init_info_.window_system &&
+                    init_info_.window_system->IsFullscreen())
+                {
+                    DrawFullscreenViewport(context);
+                    return;
+                }
                 if (workspace_promoted_ && actor_model_)
                 {
                     actor_model_->BeginFrame();
@@ -1299,7 +1372,6 @@ namespace kpengine::editor
                 }
                 if (workspace_promoted_ && !closing_)
                 {
-                    ui::UiContext &context = presentation_host_.Context();
                     for (const auto &component : components_)
                     {
                         if (dynamic_cast<EditorProfileBarComponent *>(component.get()) != nullptr)

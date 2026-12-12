@@ -534,9 +534,17 @@ namespace kpengine::render
         return catalog;
     }
 
-    PipelineCompileEnvironment CreateRenderFrameEnvironment(RenderFrameConditions conditions)
+    PipelineCompileEnvironment CreateRenderFrameEnvironment(RenderFrameConditions conditions,
+                                                             uint32_t width, uint32_t height)
     {
         PipelineCompileEnvironment environment;
+        environment.width = width;
+        environment.height = height;
+        // Declaration accounting includes mutually exclusive GI, path tracing and raster targets.
+        // Preserve the 512 MiB allowance through 1080p and cap the scaled allowance at 2 GiB.
+        constexpr uint64_t mib = 1024 * 1024;
+        if (width <= 16384 && height <= 16384)
+            environment.max_texture_bytes = std::clamp(uint64_t{width} * height * 256, 512 * mib, 2048 * mib);
         constexpr const char *names[]{"diagnostic_capture", "ray_query_shadow", "blas_build", "tlas_build", "path_trace", "debug_view", "ssao", "ssao_diagnostic", "taa", "height_fog", "world_updates", "area_shadow", "temporal_difference"};
         for (size_t i = 0; i < kRenderFrameConditionFields.size(); ++i)
             environment.features[names[i]] = conditions.*kRenderFrameConditionFields[i];

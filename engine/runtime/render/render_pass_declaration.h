@@ -219,7 +219,8 @@ namespace kpengine::render
         FixedRenderPassId, const PipelineInstanceBindings &, std::string &)>;
 
     NativePipelinePassCatalog CreateRenderFramePassCatalog(const RenderFramePassFactory &factory = {});
-    PipelineCompileEnvironment CreateRenderFrameEnvironment(RenderFrameConditions conditions);
+    PipelineCompileEnvironment CreateRenderFrameEnvironment(RenderFrameConditions conditions,
+                                                             uint32_t width = 1, uint32_t height = 1);
     CompiledRenderFramePlan CompileRenderFramePlan(
         std::shared_ptr<const data::PipelineArtifact> artifact,
         const NativePipelinePassCatalog &catalog, const PipelineCompileEnvironment &environment);

@@ -19,6 +19,7 @@ namespace kpengine::editor
         MovePanel,
         Save,
         Reset,
+        SetFullscreen,
     };
 
     struct EditorWorkspaceCommandRequest final
@@ -29,6 +30,7 @@ namespace kpengine::editor
         double fraction = 0.0;
         bool open = false;
         bool locked = false;
+        bool fullscreen = false;
         runtime::command::CommandCompletionSink completion;
     };
 

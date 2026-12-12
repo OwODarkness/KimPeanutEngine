@@ -39,8 +39,8 @@ namespace kpengine::runtime::pipeline_authoring
         conditions.ray_tracing_path_trace = mode == "path-tracing";
         conditions.ray_query_shadow = mode == "hybrid";
         conditions.ray_tracing_blas_build = conditions.ray_tracing_tlas_build = mode != "raster";
-        auto env = render::CreateRenderFrameEnvironment(conditions);
-        env.width = request.value("width", 1280u); env.height = request.value("height", 720u);
+        auto env = render::CreateRenderFrameEnvironment(conditions,
+            request.value("width", 1280u), request.value("height", 720u));
         if (!env.width || !env.height || env.width > 16384 || env.height > 16384) throw std::runtime_error("extent outside 1..16384");
         env.capabilities["ray_tracing"] = env.capabilities["path_tracing"] = api == "vulkan";
         if (request.contains("features"))

@@ -105,6 +105,19 @@ namespace kpengine::editor
                 })))
             goto fail;
 
+        if (!register_one(command_specs::Bind_ViewportFullscreen([enqueue](const CommandCall &call, const CommandContext &context)
+                {
+                    const auto enabled = call.arguments.find("enabled");
+                    const auto *fullscreen = enabled == call.arguments.end()
+                        ? nullptr : std::get_if<bool>(&enabled->second);
+                    if (fullscreen == nullptr)
+                        return CommandResult{CommandStatus::InvalidArguments,
+                            "enabled must be a boolean", context.request_id, {}};
+                    return Queue(context, enqueue, {.kind = EditorWorkspaceCommandKind::SetFullscreen,
+                        .fullscreen = *fullscreen});
+                })))
+            goto fail;
+
         if (!register_one(command_specs::Bind_WorkspaceLock([enqueue](const CommandCall &call, const CommandContext &context)
                 {
                     const auto id = call.arguments.find("id");
