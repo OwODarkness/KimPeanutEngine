@@ -35,6 +35,7 @@ try:
         EngineBridge,
         EngineBridgeError,
     )
+    from .render_capabilities import PROFILES, RenderProfile, check_render
 except ImportError:
     from engine_bridge import (  # type: ignore[no-redef]
         DEFAULT_GRAPHICS_API,
@@ -47,6 +48,7 @@ except ImportError:
         EngineBridge,
         EngineBridgeError,
     )
+    from render_capabilities import PROFILES, RenderProfile, check_render
 
 
 LOGGER = logging.getLogger("kimpeanut-engine-mcp")
@@ -57,6 +59,10 @@ mcp = MCPServer(
     "KimPeanutEngine",
     version="0.1.0",
     instructions=(
+        "Discover scene3d profiles with render_capabilities() before choosing a renderer. "
+        "Use launch_engine(render_profile='rtgi') for Aurora GI, 'path_tracing' for progressive "
+        "path tracing. Check render_check.verified on readiness or call "
+        "render_capabilities(live=True) for Shader Lab frame evidence. "
         "Use launch_engine to start the Debug Vulkan runtime for development "
         "and correctness checks. Launch and restart return promptly; inspect "
         "engine_startup_status while loading, and call wait_engine_ready only "
@@ -132,6 +138,42 @@ def describe_catalog_command(name: str) -> dict[str, Any]:
     return command_catalog_reader.describe(name)
 
 
+def _live_render_check(profile: str | None) -> dict[str, Any]:
+    try:
+        return check_render(bridge.execute("render.lab.describe", {}), profile)
+    except EngineBridgeError as error:
+        return {"status": "error", "profile": profile, "verified": False, "error": str(error)}
+
+
+def _render_status(result: dict[str, Any], *, verify: bool = False) -> dict[str, Any]:
+    result["render_profiles"] = list(PROFILES)
+    profile = result.get("render_profile")
+    if verify and profile and result.get("ready"):
+        check = _live_render_check(profile)
+        result["render_check"] = check
+        if not check["verified"]:
+            result.update(status="error", error=check["error"],
+                          retry="After scene warm-up, recheck with render_capabilities(live=True).")
+    return result
+
+
+@mcp.tool()
+def render_capabilities(profile: RenderProfile | None = None, live: bool = False) -> dict[str, Any]:
+    """Discover offline renderer choices, APIs, flags, fixtures and expectations.
+
+    With live=True read Shader Lab's submitted frame. Pass a profile to verify
+    it or omit it to use this process's requested profile. A null verified
+    value means no comparison. Inspect observed.features for RTGI, screen GI,
+    path tracing, ray-query shadows, clustered lighting, TAA, SSAO and water.
+    """
+
+    name = profile.value if profile is not None else None
+    if live:
+        return _live_render_check(name or bridge.status().get("render_profile"))
+    profiles = {name: PROFILES[name]} if name else PROFILES
+    return {"status": "success", "mode": "scene3d", "profiles": profiles, "verified": None}
+
+
 @mcp.tool()
 def launch_engine(
     mode: str = DEFAULT_APPLICATION_MODE,
@@ -144,9 +186,12 @@ def launch_engine(
     connect_timeout_seconds: float = 30.0,
     ready_timeout_seconds: float = DEFAULT_READY_TIMEOUT_SECONDS,
     wait_for_ready: bool = False,
+    render_profile: RenderProfile | None = None,
 ) -> dict[str, Any]:
     """Start KimPeanutEngine quickly; optionally wait for runtime readiness.
 
+    Choose render_profile using render_capabilities() for scene3d. A profile
+    selects the pipeline and ray flags and checks the first ready frame.
     The default launches build/Debug/KimPeanutEngine.exe in scene3d mode with
     Vulkan, level/sponza.level, and loopback agent port 37373. Use
     build_configuration="RelWithDebInfo" for performance measurements or
@@ -163,7 +208,7 @@ def launch_engine(
     """
 
     try:
-        return bridge.launch(
+        result = bridge.launch(
             mode=mode,
             build_configuration=build_configuration,
             graphics_api=graphics_api,
@@ -174,7 +219,9 @@ def launch_engine(
             timeout_seconds=connect_timeout_seconds,
             ready_timeout_seconds=ready_timeout_seconds,
             wait_for_ready=wait_for_ready,
+            render_profile=render_profile.value if render_profile is not None else None,
         )
+        return _render_status(result, verify=wait_for_ready)
     except EngineBridgeError as error:
         LOGGER.error("Engine launch failed: %s", error)
         return {"status": "error", "error": str(error), "engine": bridge.status()}
@@ -206,14 +253,14 @@ def connect_engine(
             LOGGER.error("Engine readiness wait: %s", error)
             engine = bridge.status()
             return {"status": "error", "error": str(error), "engine": engine}
-    return result
+    return _render_status(result, verify=wait_for_ready)
 
 
 @mcp.tool()
 def engine_status() -> dict[str, Any]:
-    """Return connection and ownership state without changing the engine."""
+    """Return connection state and available render profile names without a live query."""
 
-    return bridge.status()
+    return _render_status(bridge.status())
 
 
 @mcp.tool()
@@ -232,13 +279,14 @@ def wait_engine_ready(
     connect_timeout_seconds: float = DEFAULT_MCP_READY_POLL_SECONDS,
     ready_timeout_seconds: float = DEFAULT_MCP_READY_POLL_SECONDS,
 ) -> dict[str, Any]:
-    """Wait briefly for a first frame; return current status immediately on failure."""
+    """Wait for a first frame and check any requested render profile against Shader Lab."""
 
     try:
-        return bridge.wait_until_ready_after_launch(
+        result = bridge.wait_until_ready_after_launch(
             connect_timeout_seconds=connect_timeout_seconds,
             ready_timeout_seconds=ready_timeout_seconds,
         )
+        return _render_status(result, verify=True)
     except EngineBridgeError as error:
         LOGGER.error("Engine readiness wait: %s", error)
         engine = bridge.status()
@@ -272,7 +320,7 @@ def restart_engine() -> dict[str, Any]:
     """Restart the engine using the same launch settings from launch_engine."""
 
     try:
-        return bridge.restart()
+        return _render_status(bridge.restart(), verify=True)
     except EngineBridgeError as error:
         LOGGER.error("Engine restart failed: %s", error)
         return {"status": "error", "error": str(error), "engine": bridge.status()}

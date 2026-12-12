@@ -17,6 +17,11 @@ from pathlib import Path
 from threading import RLock
 from typing import Any, BinaryIO, Mapping, Sequence
 
+try:
+    from .render_capabilities import resolve_launch
+except ImportError:
+    from render_capabilities import resolve_launch
+
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_EXECUTABLE = REPOSITORY_ROOT / "build" / "Debug" / "KimPeanutEngine.exe"
@@ -63,6 +68,7 @@ class EngineLaunchOptions:
     wait_for_ready: bool
     stdout_log: str
     stderr_log: str
+    render_profile: str | None = None
 
 
 def normalize_capture_path(path: str | None) -> str:
@@ -146,6 +152,7 @@ class EngineBridge:
         timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SECONDS,
         ready_timeout_seconds: float = DEFAULT_READY_TIMEOUT_SECONDS,
         wait_for_ready: bool = False,
+        render_profile: str | None = None,
     ) -> dict[str, Any]:
         """Launch a runtime with the agent endpoint and attach to it."""
 
@@ -174,6 +181,14 @@ class EngineBridge:
         if startup_level is not None and mode != DEFAULT_APPLICATION_MODE:
             raise EngineBridgeError("startup_level is only supported in scene3d mode")
         effective_startup_level = startup_level
+        effective_args = extra_args
+        if render_profile is not None:
+            try:
+                effective_startup_level, effective_args = resolve_launch(
+                    render_profile, mode, graphics_api, startup_level, extra_args
+                )
+            except ValueError as error:
+                raise EngineBridgeError(str(error)) from error
         if effective_startup_level is None and mode == DEFAULT_APPLICATION_MODE:
             effective_startup_level = DEFAULT_STARTUP_LEVEL
         if effective_startup_level is not None and not effective_startup_level.startswith("level/"):
@@ -190,8 +205,8 @@ class EngineBridge:
         ]
         if effective_startup_level is not None:
             arguments.extend(["--startup-level", effective_startup_level])
-        if extra_args:
-            arguments.extend(str(argument) for argument in extra_args)
+        if effective_args:
+            arguments.extend(str(argument) for argument in effective_args)
 
         log_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
         log_directory = REPOSITORY_ROOT / "save" / "logs"
@@ -211,6 +226,7 @@ class EngineBridge:
             wait_for_ready=wait_for_ready,
             stdout_log=str(stdout_log),
             stderr_log=str(stderr_log),
+            render_profile=render_profile,
         )
         try:
             with stdout_log.open("wb") as stdout_stream, stderr_log.open("wb") as stderr_stream:
@@ -310,6 +326,7 @@ class EngineBridge:
             timeout_seconds=launch_options.timeout_seconds,
             ready_timeout_seconds=launch_options.ready_timeout_seconds,
             wait_for_ready=launch_options.wait_for_ready,
+            render_profile=launch_options.render_profile,
         )
 
     def status(self) -> dict[str, Any]:
@@ -598,18 +615,22 @@ class EngineBridge:
 
     def _status_locked(self) -> dict[str, Any]:
         process = self._process
+        options = self._launch_options
+        running = process is not None and process.poll() is None
+        owned_endpoint = running and options and self._port == options.port and self._host == DEFAULT_HOST
         return {
             "connected": self._socket is not None and self._reader is not None,
             "host": self._host,
             "port": self._port,
             "process_id": process.pid if process is not None else None,
             "owns_process": process is not None,
-            "process_running": process is not None and process.poll() is None,
+            "process_running": running,
+            "render_profile": options.render_profile if owned_endpoint else None,
             "ready": self._ready_frame is not None,
             "ready_frame": self._ready_frame,
             "startup_state": ("ready" if self._ready_frame is not None else
                               "connected" if self._socket is not None else
-                              "starting" if process is not None and process.poll() is None else
+                              "starting" if running else
                               "stopped"),
             "catalog_identity": dict(self._catalog_identity),
         }

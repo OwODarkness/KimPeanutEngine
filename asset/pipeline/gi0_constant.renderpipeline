@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "kind": "root",
-  "id": "gi0_constant",
+  "id": "constant_irradiance",
   "imports": {
     "color": {
       "kind": "texture",

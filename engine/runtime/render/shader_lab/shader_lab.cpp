@@ -1,4 +1,5 @@
 #include "shader_lab.h"
+#include "render_capabilities.h"
 #include "frozen_ao.h"
 #include "shader_lab_capture.h"
 #include "shader_lab_metrics.h"
@@ -132,6 +133,7 @@ namespace kpengine::render
         {
             const auto key = ShaderLabCapture::Selection(live, false);
             Json result{{"schema","render.lab.v1"}, {"unit_cases", ShaderUnitCases::Describe()},
+                        {"capabilities", DescribeRenderCapabilities(live)},
                         {"gi_selection", ShaderLabCapture::Selection(live, true)},
                         {"gi_max_roi_pixels", 1000000}, {"slot",ShaderLabCapture::filter_id}, {"port","ao"}, {"inputs",{"raw.r8","gbuffer.depth","gbuffer.normal"}},
                         {"candidates",{"production","ao.radius1"}}, {"selection",key},

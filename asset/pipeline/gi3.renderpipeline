@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "kind": "root",
-  "id": "gi3",
+  "id": "temporal_screen_gi",
   "imports": {
     "color": {
       "kind": "texture",

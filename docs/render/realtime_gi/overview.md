@@ -1,14 +1,15 @@
-# Real-time global illumination overview
+# Aurora GI and screen-space global illumination
 
-**Status: GI0–GI5 opt-in implementations with scoped validation, 2026-12-05.** This is a raster diffuse-GI program,
-separate from R6 interactive path tracing and RG6 clustered direct lighting.
-GI0 supplies transport inputs/composition and GI1 supplies conservative depth
-acceleration. GI2 adds bounded half-resolution diffuse screen traces and spatial
-reconstruction on Vulkan/OpenGL. GI3 adds separately owned submitted-frame
-irradiance history. GI4 adds directional screen probes and filtered irradiance
-feedback as an opt-in tier; its quality/cost gates remain open. GI5 adds a fixed,
-visibility-aware world irradiance field with independent Vulkan probe tracing;
-full acceptance remains open. GI6–GI7 are deferred. Start with the
+**Aurora GI** combines screen probes with a fixed, visibility-aware world
+irradiance field traced independently on Vulkan. Choose the
+[MCP profile](../../../mcp/README.md#render-profiles) `rtgi` for Aurora GI
+or `screen_gi` for Screen Probe GI. Both keep raster primary visibility.
+Quality and performance acceptance remain open.
+
+Development stages GI0 through GI5 cover diffuse inputs, hierarchical depth,
+screen traces, irradiance history, screen probes and world irradiance.
+These identifiers remain in historical measurements and asset paths.
+GI6 and GI7 are deferred. Start with the
 [architecture](PLANS.md), [roadmap](TODO.md), and [execution spec](../../../.spec/specs/render-realtime-gi.md).
 
 ## Goal and scope

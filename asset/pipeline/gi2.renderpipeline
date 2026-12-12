@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "kind": "root",
-  "id": "gi2",
+  "id": "screen_space_gi",
   "imports": {
     "color": {
       "kind": "texture",

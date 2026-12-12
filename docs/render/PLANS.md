@@ -45,20 +45,26 @@ schedule while the coordinator owns scene preparation.
 
 ## Render-wide stage plans
 
+- [Lightweight many-light rendering](.plan/many-lights.md) — proposed
+  bounded point and spot sampling for crowded RG6 cells. Sparse cells and
+  global lights stay exact. [Experiments](../../.spec/specs/render-many-lights.md)
+  start with a dungeon lit by 1,000 candles.
+
 - [Lightweight cluster geometry](cluster_geometry/overview.md) — proposed
   compatible offline cluster hierarchy, GPU valid-cut selection and resident
   indexed indirect rasterization into the existing G-buffer. [Architecture](cluster_geometry/PLANS.md)
   and [CG0-CG7 plans](cluster_geometry/overview.md#subtasks) separate cooking,
   RHI prerequisites, CPU oracle, GPU consumer, integration and acceptance.
 
-- [Real-time diffuse GI](realtime_gi/overview.md) — GI0 inputs and GI1 Hi-Z have
-  scoped evidence; proposed SSGI, temporal reuse, screen probes and world-space
-  irradiance. [Architecture](realtime_gi/PLANS.md) and GI0–GI5 stage plans keep
-  transport/cache policy separate from direct lighting and graph mechanics.
+- [Aurora GI](realtime_gi/overview.md) — opt-in real-time diffuse lighting
+  combines screen probes with independently traced world irradiance on Vulkan.
+  Screen Probe GI is selectable separately. [Architecture](realtime_gi/PLANS.md)
+  and [acceptance](realtime_gi/TODO.md) cover both tiers.
 
 - [Shader Sandbox](.plan/shader-sandbox.md) — [Shader Lab](.plan/SL1.md#command-loop)
   runs single-shader tests, captures a live SSAO filter for A/B replay, and
-  measures linear GI source and irradiance. Render owns experiments and
+  measures linear GI source and irradiance. [Render profiles](../../mcp/README.md#render-profiles)
+  compare launch intent to a submitted graph observation. Render owns experiments and
   private graphs. Graphics owns native readbacks and completion.
 
 - [Render graph completion overview](render_graph/overview.md) — implemented RG1

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "kind": "root",
-  "id": "gi0",
+  "id": "diffuse_gi_inputs",
   "imports": {
     "color": {
       "kind": "texture",

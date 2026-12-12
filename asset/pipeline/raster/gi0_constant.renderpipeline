@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "kind": "fragment",
-  "id": "deferred_gi0_constant",
+  "id": "constant_irradiance_raster",
   "interface": {
     "inputs": {
       "taa_history": {

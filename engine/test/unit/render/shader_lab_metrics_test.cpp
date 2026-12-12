@@ -3,14 +3,139 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <limits>
+#include <memory>
 #include <vector>
 
+#include "render/render_graph/render_graph_observation.h"
+#include "render/shader_lab/shader_lab.h"
 #include "render/shader_lab/shader_lab_metrics.h"
 
 namespace
 {
     using namespace kpengine::render;
+
+    RenderGraphObservationFrame LabFrame(std::initializer_list<const char *> types)
+    {
+        auto catalog = std::make_shared<RenderGraphObservationCatalog>();
+        RenderGraphObservationFrame frame;
+        frame.catalog = catalog;
+        frame.graphics_api = "vulkan";
+        frame.mode = "deferred";
+        frame.cpu_frame = 17;
+        frame.submission_serial = 23;
+        frame.frame_succeeded = true;
+        for (const auto type : types)
+        {
+            auto &pass = catalog->passes.emplace_back();
+            pass.token = static_cast<uint32_t>(catalog->passes.size());
+            pass.type_id = type;
+            pass.instance_id = pass.type_id == "render.ssao_filter"
+                ? "raster/ssao/ssao_filter" : "test/" + pass.type_id;
+            pass.selected_root = "pipeline/gi5.renderpipeline";
+            auto &sample = frame.passes.emplace_back();
+            sample.token = pass.token;
+            sample.outcome = RenderGraphPassOutcome::Executed;
+        }
+        return frame;
+    }
+
+    nlohmann::json LabCapabilities(const RenderGraphObservationFrame *frame)
+    {
+        return nlohmann::json::parse(ShaderLab{}.Execute("describe", "{}", frame)).at("capabilities");
+    }
+
+    TEST(ShaderLabMetrics, CapabilitiesDistinguishMissingOrRejectedFramesFromAbsentFeatures)
+    {
+        auto frame = LabFrame({"render.raster_tone_map"});
+        const auto valid = LabCapabilities(&frame);
+        EXPECT_EQ(valid.at("schema"), "render.capabilities.v1");
+        EXPECT_EQ(valid.at("frame"), 17);
+        EXPECT_EQ(valid.at("frame_valid"), true);
+        EXPECT_EQ(valid.at("features").at("rtgi").at("active"), false);
+
+        const auto unknown = [](const RenderGraphObservationFrame *source, const char *reason)
+        {
+            const auto invalid = LabCapabilities(source);
+            EXPECT_EQ(invalid.at("frame_valid"), false);
+            const auto &gi = invalid.at("features").at("rtgi");
+            EXPECT_TRUE(gi.at("active").is_null());
+            EXPECT_EQ(gi.at("reason"), reason);
+        };
+        unknown(nullptr, "no_frame");
+        frame.frame_succeeded = false;
+        unknown(&frame, "frame_failed");
+        frame.frame_succeeded = true;
+        frame.submission_serial = 0;
+        unknown(&frame, "frame_not_submitted");
+    }
+
+    TEST(ShaderLabMetrics, CapabilitiesSeparateSelectableFilterFromExecutionAndReportClusterAdmission)
+    {
+        auto frame = LabFrame({"render.ssao_filter", "render.deferred_lighting"});
+        frame.passes[0].outcome = RenderGraphPassOutcome::SkippedDependency;
+        frame.passes[1].metrics = {{"clustered_lighting", 1}, {"admitted_lights", 1024},
+                                   {"light_admission_omitted", 1}};
+        const auto lab = nlohmann::json::parse(ShaderLab{}.Execute("describe", "{}", &frame));
+        EXPECT_EQ(lab.at("available"), true);
+        const auto &features = lab.at("capabilities").at("features");
+        EXPECT_EQ(features.at("ssao").at("active"), false);
+        const auto &clustered = features.at("clustered_lighting");
+        EXPECT_EQ(clustered.at("active"), true);
+        EXPECT_EQ(clustered.at("admitted_lights"), 1024);
+        EXPECT_EQ(clustered.at("light_admission_omitted"), 1);
+        frame.passes[0].outcome = RenderGraphPassOutcome::Executed;
+        frame.passes[1].metrics.clear();
+        const auto changed = LabCapabilities(&frame).at("features");
+        EXPECT_EQ(changed.at("ssao").at("active"), true);
+        EXPECT_TRUE(changed.at("clustered_lighting").at("active").is_null());
+        std::swap(frame.passes[0], frame.passes[1]);
+        EXPECT_EQ(LabCapabilities(&frame).at("frame_valid"), false);
+    }
+
+    TEST(ShaderLabMetrics, CapabilitiesRequireEffectiveWorldGiAndExecutedQuery)
+    {
+        auto frame = LabFrame({"render.world_trace", "render.world_query", "render.ssgi_compose"});
+        frame.passes[0].metrics = {{"world_active", 1}, {"world_initialized", 512}, {"world_dirty", 128}};
+        frame.passes[2].metrics = {{"gi_requested_mode", 3}, {"gi_effective_mode", 3}, {"gi_fallback_reason", 0}};
+        const auto rtgi = [&] { return LabCapabilities(&frame).at("features").at("rtgi"); };
+        EXPECT_EQ(rtgi().at("active"), true);
+        EXPECT_EQ(rtgi().at("display_name"), "Aurora GI");
+        EXPECT_EQ(rtgi().at("world_initialized"), 512);
+        EXPECT_EQ(rtgi().at("world_dirty"), 128);
+        frame.passes[0].metrics.clear();
+        EXPECT_TRUE(rtgi().at("active").is_null());
+        frame.passes[0].metrics = {{"world_active", 1}};
+        frame.passes[1].outcome = RenderGraphPassOutcome::SkippedDependency;
+        EXPECT_EQ(rtgi().at("active"), false);
+        frame.passes[1].outcome = RenderGraphPassOutcome::Executed;
+        frame.passes[2].metrics = {{"gi_requested_mode", 3}, {"gi_effective_mode", 2}, {"gi_fallback_reason", 3}};
+        const auto fallback = LabCapabilities(&frame).at("features");
+        EXPECT_EQ(fallback.at("rtgi").at("active"), false);
+        EXPECT_EQ(fallback.at("rtgi").at("gi_requested_mode"), 3);
+        EXPECT_EQ(fallback.at("rtgi").at("gi_effective_mode"), 2);
+        EXPECT_EQ(fallback.at("rtgi").at("gi_fallback_reason"), 3);
+        EXPECT_EQ(fallback.at("screen_gi").at("active"), true);
+    }
+
+    TEST(ShaderLabMetrics, CapabilitiesDistinguishPathTracingFromHybridShadows)
+    {
+        auto frame = LabFrame({"render.path_trace"});
+        frame.mode = "path_tracing";
+        const auto pt = LabCapabilities(&frame).at("features");
+        EXPECT_EQ(pt.at("path_tracing").at("active"), true);
+        EXPECT_EQ(pt.at("ray_query_shadows").at("active"), false);
+
+        frame = LabFrame({"render.gi_lighting"});
+        frame.mode = "hybrid_ray_query";
+        frame.passes[0].metrics = {{"clustered_lighting", 0}};
+        const auto hybrid = LabCapabilities(&frame).at("features");
+        EXPECT_EQ(hybrid.at("path_tracing").at("active"), false);
+        EXPECT_EQ(hybrid.at("ray_query_shadows").at("active"), true);
+        EXPECT_EQ(hybrid.at("clustered_lighting").at("active"), false);
+        EXPECT_EQ(hybrid.at("rtgi").at("active"), false);
+    }
 
     using GiPixel = std::array<uint16_t, 4>;
 

@@ -66,6 +66,46 @@ archive. Do not use the older `level/performance_profile.level` default: it
 references a Stanford bunny model that is absent from the current archive and
 causes startup to exit before opening the agent port.
 
+## Render profiles
+
+The [command catalog](command_catalog.json) supplies the offline profile
+list, the enum in the MCP launch schema and the expected feature states.
+Restart the MCP server after updating this catalog or its tools.
+`engine_status()` lists the names even when disconnected. Query one recipe
+with `render_capabilities(profile="path_tracing")` or all of them with
+`render_capabilities()`. Profiles describe supported launch configurations.
+Hardware support and frame activity require a live check.
+
+```text
+render_capabilities()
+launch_engine(render_profile="rtgi", startup_level="level/candle_dungeon.level")
+engine_startup_status()
+wait_engine_ready()
+render_capabilities(live=True, profile="rtgi")
+```
+
+`launch_engine` keeps its defaults when `render_profile` is omitted. For
+explicit scene3d profiles, typed options select the API and fixture. A
+conflicting pipeline or ray flag in `extra_args` fails before launch.
+Water and transparency recipes provide their own default scenes.
+
+Read `ready` for process readiness and `render_check.verified` for the
+requested profile. At startup Aurora GI can temporarily use screen probes. A
+fallback, missing frame, unknown required state, wrong root or incompatible
+binary returns an error. Recheck the running process after warm-up with
+`render_capabilities(live=True)`. On external sessions supply `profile` to
+compare. Without an expectation, `verified` is null.
+
+Live evidence comes from `render.lab.describe` at `data.lab.capabilities`.
+Each feature records `active` (true, false or null for unknown) and a reason.
+Aurora GI (`rtgi`) needs effective mode 3, active world tracing and an executed
+world query. Use `world_initialized` and `world_dirty` to inspect probe warm-up.
+Feature names and tool keys are independent of development milestones.
+Existing asset paths stay compatible with scene references and scripts.
+Ray-query shadows and progressive path tracing are independent signals.
+A pass executing does not establish image quality or convergence. For
+quality and timing follow the [Shader Lab workflow](../docs/render/AGENTS.md#shader-lab-workflow).
+
 ## Agent workflow
 
 ```text
@@ -136,7 +176,7 @@ available:
 
 ```powershell
 .venv\Scripts\python.exe -m unittest discover -s mcp -p "test_*.py"
-.venv\Scripts\python.exe -m py_compile mcp/engine_bridge.py mcp/server.py mcp/command_catalog.py
+.venv\Scripts\python.exe -m py_compile mcp/engine_bridge.py mcp/server.py mcp/command_catalog.py mcp/render_capabilities.py
 ```
 
 ## Graph-native inspection

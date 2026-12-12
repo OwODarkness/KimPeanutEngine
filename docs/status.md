@@ -116,7 +116,9 @@
 
 - **Shader Sandbox (2026-12-12, pilot)** — [Shader Lab commands](render/.plan/SL1.md#command-loop)
   expose individual lighting and GI tests, frozen SSAO comparisons and linear
-  GI measurements. The [tool console](command/usage.md) follows experiments
+  GI measurements. [Render profiles](../mcp/README.md#render-profiles) verify
+  submitted-frame features including [Aurora GI in Candle Dungeon](../.spec/journal/2026-12-12-render-many-lights.md).
+  The [tool console](command/usage.md) follows experiments
   and shows live or held render graph observations alongside the CLI.
   [Validation](../.spec/journal/2026-12-12-render-shader-lab.md)
   and [remaining acceptance](render/TODO.md#shader-sandbox) are tracked separately.

@@ -148,6 +148,19 @@ transport itself is under investigation; state that fallback and why. Do not
 access backend objects or scrape the Editor console. `KimPeanutCommand` alone
 does not bootstrap Render.
 
+### Shader Lab
+
+For shader bugs, rendering quality changes and pass optimization, follow the
+[Shader Lab agent workflow](docs/render/AGENTS.md#shader-lab-workflow).
+Discover scene3d profiles with `render_capabilities()` before choosing one.
+Use `launch_engine(render_profile=...)` and verify `render_check.verified`
+on readiness. Recheck with `render_capabilities(live=True)` after warm-up
+or pipeline changes. For attached engines, supply the expected `profile`.
+Reproduce the symptom, identify the producing pass and use the smallest
+supported test that preserves the failure. Use a controlled scene comparison
+when the lab cannot isolate the pass. Verify the result in the original
+scene and report visual quality separately from performance.
+
 ### Standalone Audio Player
 
 Build `KimPeanutEngine`, then launch its visible GUI outside the sandbox with

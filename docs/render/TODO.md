@@ -3,6 +3,17 @@
 **Status: active.** This is the Render-level roadmap. Submodule implementation
 details and stage checklists belong in the linked submodule documents.
 
+## Many-light rendering
+
+[Sampling design](.plan/many-lights.md) · [Acceptance and fixtures](../../.spec/specs/render-many-lights.md)
+
+- [ ] **ML0** — measure dense pixel coverage and separate shading, visibility,
+  assignment and upload costs, starting with Candle Dungeon.
+- [ ] **ML1** — retain complete proposal coverage through both RG6 overflow paths.
+- [ ] **ML2** — test the bounded estimator against exact local lighting.
+- [ ] **ML3** — resolve measured noise and motion failures within the time budget.
+- [ ] **ML4** — qualify live performance, quality, recovery and backend fallback.
+
 ## Water tank
 
 - [x] Exercise sorted alpha and underwater lighting in separate opt-in
@@ -61,24 +72,25 @@ details and stage checklists belong in the linked submodule documents.
 - [x] **Overview and stage planning (2026-12-05):** record transport/ownership,
   Hi-Z, half-resolution SSGI, temporal reuse, screen probes and independent
   world-space irradiance designs. → [overview](realtime_gi/overview.md)
-- [x] **GI0 implemented (2026-12-05):** diffuse/emissive inputs, diagnostic
+- [x] **Diffuse GI inputs (2026-12-05)** — diffuse/emissive inputs, diagnostic
   composition, exact zero-confidence parity, controls and optimized attribution.
   → [evidence](../../.spec/journal/2026-12-05-render-gi0.md)
-- [x] **GI1 implemented (2026-12-05):** conservative RG32F Hi-Z, cross-API
+- [x] **Hierarchical depth (2026-12-05)** — conservative RG32F Hi-Z, cross-API
   parity and static 1080p GPU budget. → [evidence](../../.spec/journal/2026-12-05-render-gi1.md)
-- [x] **GI2 implemented (2026-12-05):** half-resolution diffuse screen traces,
+- [x] **Screen-space GI (2026-12-05)** — half-resolution diffuse screen traces,
   bilateral reconstruction, Cornell/Sponza and cross-API checks. The 8-ray tier
   exceeds the proposed GI3 cost budget. → [evidence](../../.spec/journal/2026-12-05-render-gi2.md)
-- [x] **GI3 implemented (2026-12-05):** submitted irradiance history and
-  surface/revision rejection; measured local noise reduction with modest added
+- [x] **Temporal screen GI (2026-12-05)** — submitted irradiance history and
+  surface/revision rejection reduced local noise with modest added
   pass cost. Proposed GPU/payload and full motion-quality gates remain open.
   → [evidence](../../.spec/journal/2026-12-05-render-gi3.md)
-- [x] **GI4 opt-in implementation (2026-12-05):** directional screen sharing,
+- [x] **Screen Probe GI (2026-12-05)** — directional screen sharing,
   masked fallback, filtered history and Vulkan area shadows. Quality/cost gates
   remain open. → [evidence](../../.spec/journal/2026-12-05-render-gi4.md)
-- [ ] **GI5 proposed:** continue with independently refreshed world irradiance;
-  accept each stage using the [GI roadmap](realtime_gi/TODO.md). This program
-  reuses graph contracts and does not close RG7/RG8 or start Shader Sandbox.
+- [x] **Aurora GI opt-in implementation** — Vulkan world irradiance with screen
+  fallback is available as the [RTGI profile](../../mcp/README.md#render-profiles).
+- [ ] **Aurora GI acceptance** — quality and performance gates remain open on the
+  [GI roadmap](realtime_gi/TODO.md).
 
 ## Shader Sandbox
 
@@ -90,6 +102,8 @@ details and stage checklists belong in the linked submodule documents.
 - [x] **SL1 pilot** — [native command loop](.plan/SL1.md#command-loop),
   two isolated GPU cases, exact same-frame SSAO replay, paired measurements
   and [GI reduction](../../tools/validation/shader_lab/README.md).
+- [x] **Render discovery** — [launch profiles](../../mcp/README.md#render-profiles)
+  and submitted-frame verification through `render.lab.describe`.
 - [ ] **SL1 acceptance** — finish the [quality and recovery matrix](../../.spec/specs/render-shader-lab.md#stages-and-acceptance)
   and reproduce a controlled GI defect on both scenes. Broader replay follows
   [RG8 acceptance](render_graph/.plan/RG8.md).
