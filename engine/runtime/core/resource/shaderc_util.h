@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "base/graphics_type.h"
+#include "shader_defines.h"
 
 namespace kpengine::resource
 {
@@ -41,19 +42,8 @@ namespace kpengine::resource
     {
         for (const auto &define : defines)
         {
-            std::string name = define;
-            std::string value;
-            size_t sep = define.find_first_of(" \t=");
-            if (sep != std::string::npos)
-            {
-                name = define.substr(0, sep);
-                size_t start = define.find_first_not_of(" \t=", sep);
-                if (start != std::string::npos)
-                {
-                    value = define.substr(start);
-                }
-            }
-            options.AddMacroDefinition(name, value.empty() ? "1" : value);
+            const auto [name, value] = SplitShaderDefine(define);
+            options.AddMacroDefinition(name, value);
         }
     }
 }

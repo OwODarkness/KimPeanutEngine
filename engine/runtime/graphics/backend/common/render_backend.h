@@ -177,6 +177,9 @@ namespace kpengine::graphics
         }
         virtual void BindResourceBindingSet(PipelineHandle pipeline,
                                             DescriptorSetHandle handle) = 0;
+        // Event-driven hosts yield while a frame slot or a lost device is unavailable.
+        virtual bool IsFrameReady() { return true; }
+        virtual uint64_t GetDeviceGeneration() const noexcept { return 1; }
         virtual void BeginFrame() = 0;
         // Optional frame instrumentation. The pass identifier is owned by
         // Render; Graphics only records the pair on the active command stream.

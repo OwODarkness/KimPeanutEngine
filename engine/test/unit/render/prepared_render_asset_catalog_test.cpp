@@ -9,6 +9,7 @@
 #include "asset/texture.h"
 #include "render/prepared_render_asset_catalog.h"
 #include "resource/pipeline_processor.h"
+#include "resource/shader_defines.h"
 
 namespace
 {
@@ -126,6 +127,34 @@ TEST(PreparedRenderAssetCatalogTest, RejectsDuplicateRecordsAndBrokenDependencie
                      MakeBuild(true), diagnostic));
     EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(
                      MakeBuild(false, true), diagnostic));
+}
+
+TEST(PreparedRenderAssetCatalogTest, PreservesEsVersionAndInsertsTargetDefines)
+{
+    const std::array<std::string, 3> macros{"KP_GRAPHICS_API_WEBGL2", "SLOT=3", "COUNT 4"};
+    std::string source = "#version 300 es\r\nvoid main() {}";
+    ASSERT_TRUE(resource::PrepareWebGL2Source(source, macros));
+    EXPECT_EQ(source, "#version 300 es\r\n#define KP_GRAPHICS_API_WEBGL2 1\n#define SLOT 3\n#define COUNT 4\nvoid main() {}");
+    source = "#version 450\nvoid main() {}";
+    EXPECT_FALSE(resource::PrepareWebGL2Source(source, macros));
+}
+
+TEST(PreparedRenderAssetCatalogTest, WebGL2RequiresMatchingEsArtifacts)
+{
+    std::string diagnostic;
+    auto build = MakeBuild();
+    build.graphics_api = GraphicsAPIType::GRAPHICS_API_WEBGL2;
+    EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(build, diagnostic));
+    for (size_t i = 0; i < 2; ++i)
+    {
+        auto &shader = *std::get<asset::ShaderPtr>(build.records[i].payload)->data;
+        shader.api = build.graphics_api;
+        shader.byte_code.clear();
+        shader.source = "#version 300 es\nvoid main() {}";
+    }
+    EXPECT_TRUE(render::PreparedRenderAssetCatalog::Create(build, diagnostic)) << diagnostic;
+    std::get<asset::ShaderPtr>(build.records[1].payload)->data->source = "#version 450\nvoid main() {}";
+    EXPECT_FALSE(render::PreparedRenderAssetCatalog::Create(build, diagnostic));
 }
 
 TEST(PreparedRenderAssetCatalogTest, RejectsUnreadyOrMismatchedShaderPrograms)

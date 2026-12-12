@@ -1,20 +1,34 @@
 cmake_minimum_required(VERSION 3.5.0)
 
-option(USE_OPENGL "Build the OpenGL backend" ON)
-option(USE_VULKAN "Build the Vulkan backend" ON)
+if(EMSCRIPTEN)
+    set(_desktop OFF)
+else()
+    set(_desktop ON)
+endif()
+option(USE_OPENGL "Build the OpenGL backend" ${_desktop})
+option(USE_VULKAN "Build the Vulkan backend" ${_desktop})
+option(USE_WEBGL2 "Build the WebGL 2 backend" ${EMSCRIPTEN})
+if((USE_WEBGL2 AND NOT EMSCRIPTEN) OR (EMSCRIPTEN AND (USE_OPENGL OR USE_VULKAN OR NOT USE_WEBGL2)))
+    message(FATAL_ERROR "WebGL 2 requires a separate Emscripten build without desktop backends")
+endif()
 
 set(GRAPHICS_COMMON_SOURCES
+    backend/backend_factory.cpp
     backend/common/buffer_types.cpp
     backend/common/bindless_texture.cpp
     backend/common/render_backend.cpp
-    backend/common/gpu_telemetry.cpp
     backend/common/render_target_validation.cpp
     backend/common/pipeline_validation.cpp
     backend/common/compute_pipeline_validation.cpp
-    backend/common/texture_manager.cpp
-    backend/common/sampler_manager.cpp
-    backend/common/mesh_manager.cpp
 )
+if(NOT EMSCRIPTEN)
+    list(APPEND GRAPHICS_COMMON_SOURCES
+        backend/common/gpu_telemetry.cpp
+        backend/common/texture_manager.cpp
+        backend/common/sampler_manager.cpp
+        backend/common/mesh_manager.cpp
+    )
+endif()
 
 set(GRAPHICS_BACKEND_SOURCES)
 if(USE_OPENGL)
@@ -59,8 +73,14 @@ if(USE_VULKAN)
     )
 endif()
 
-if(NOT USE_OPENGL AND NOT USE_VULKAN)
-    message(FATAL_ERROR "Graphics requires USE_OPENGL or USE_VULKAN")
+if(USE_WEBGL2)
+    list(APPEND GRAPHICS_BACKEND_SOURCES
+        backend/webgl2/webgl2_backend.cpp
+        backend/webgl2/webgl2_resources.cpp
+        backend/webgl2/webgl2_pipeline.cpp
+        backend/webgl2/webgl2_recorder.cpp)
+elseif(NOT USE_OPENGL AND NOT USE_VULKAN)
+    message(FATAL_ERROR "Graphics requires at least one backend")
 endif()
 
 add_library(Graphics STATIC
@@ -75,12 +95,16 @@ target_include_directories(Graphics
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tool/..
 )
 
-target_link_libraries(Graphics
-    PUBLIC Core
-    PRIVATE Data Asset Platform KP::Glfw KP::Glad KP::Vulkan
-)
+if(EMSCRIPTEN)
+    target_link_libraries(Graphics PUBLIC Math)
+    target_include_directories(Graphics PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/..)
+else()
+    target_link_libraries(Graphics PUBLIC Core PRIVATE Data Asset Platform KP::Glfw KP::Glad KP::Vulkan)
+endif()
 
 target_compile_definitions(Graphics PRIVATE
+    KPENGINE_GRAPHICS_ENABLE_WEBGL2=$<BOOL:${USE_WEBGL2}>
     KPENGINE_GRAPHICS_ENABLE_OPENGL=$<BOOL:${USE_OPENGL}>
     KPENGINE_GRAPHICS_ENABLE_VULKAN=$<BOOL:${USE_VULKAN}>
 )

@@ -46,6 +46,7 @@ namespace kpengine::graphics
         uint32_t max_compute_invocations = 0;
         uint32_t max_compute_shared_bytes = 0;
         uint32_t max_storage_buffers_per_stage = 0;
+        bool rgba8_d24s8_only = false;
 
         constexpr bool SupportsComputeIndirect() const noexcept
         { return compute && indexed_multi_draw_indirect && indirect_first_instance && max_draw_indirect_count != 0; }
@@ -61,6 +62,9 @@ namespace kpengine::graphics
 
         constexpr bool SupportsTextureFormat(TextureFormat format) const noexcept
         {
+            if (rgba8_d24s8_only)
+                return format == TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM ||
+                       format == TextureFormat::TEXTURE_FORMAT_D24S8;
             switch (format)
             {
             case TextureFormat::TEXTURE_FORMAT_RG32F:

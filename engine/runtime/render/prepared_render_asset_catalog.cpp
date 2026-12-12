@@ -131,7 +131,8 @@ namespace kpengine::render
 
         bool IsSupportedGraphicsApi(GraphicsAPIType api)
         {
-            return api == GraphicsAPIType::GRAPHICS_API_VULKAN ||
+            return api == GraphicsAPIType::GRAPHICS_API_WEBGL2 ||
+                   api == GraphicsAPIType::GRAPHICS_API_VULKAN ||
                    api == GraphicsAPIType::GRAPHICS_API_OPENGL;
         }
 
@@ -144,6 +145,8 @@ namespace kpengine::render
             {
                 return false;
             }
+            if (api == GraphicsAPIType::GRAPHICS_API_WEBGL2)
+                return shader.data->IsWebGL2Source();
             return api == GraphicsAPIType::GRAPHICS_API_VULKAN
                        ? !shader.data->byte_code.empty()
                        : !shader.data->source.empty();

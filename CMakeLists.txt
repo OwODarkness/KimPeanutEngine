@@ -4,6 +4,14 @@ project(KimPeanutEngine VERSION 1.3.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
+if(EMSCRIPTEN)
+    # Keep the desktop SDK and editor dependency graph out of the browser.
+    add_subdirectory(engine/runtime/core/math)
+    add_subdirectory(engine/runtime/graphics)
+    add_subdirectory(engine/example/graphics/webgl2)
+    return()
+endif()
+
 
 list(APPEND CMAKE_MODULE_PATH
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake

@@ -19,6 +19,7 @@ namespace kpengine::resource
         const char* GetName() const override { return "preprocess"; }
         bool Run(ShaderProcessContext& context) override;
     private:
+        bool webgl2_ = false;
         shaderc::Compiler compiler_;
     };
 }

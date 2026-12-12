@@ -4,13 +4,16 @@
 
 namespace kpengine::resource
 {
-    void PreprocessOperation::Initialize(GraphicsAPIType /*api_type*/)
+    void PreprocessOperation::Initialize(GraphicsAPIType api_type)
     {
-        // shaderc's compiler needs no per-API setup.
+        webgl2_ = api_type == GraphicsAPIType::GRAPHICS_API_WEBGL2;
     }
 
     bool PreprocessOperation::Run(ShaderProcessContext &context)
     {
+        if (webgl2_)
+            return PrepareWebGL2Source(context.source, context.defines);
+
         shaderc::CompileOptions options;
         AddMacroDefinitions(options, context.defines);
 

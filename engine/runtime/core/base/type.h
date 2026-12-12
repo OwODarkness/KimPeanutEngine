@@ -7,7 +7,8 @@ namespace kpengine
     {
         GRAPHICS_API_UNKNOW,
         GRAPHICS_API_OPENGL,
-        GRAPHICS_API_VULKAN
+        GRAPHICS_API_VULKAN,
+        GRAPHICS_API_WEBGL2
     };
 
     enum class WindowAPIType

@@ -4,6 +4,22 @@
 
 Items marked **← sakura** are ideas taken from [sakura_reference.md](sakura_reference.md) — *learned, not copied*.
 
+## WebGL 2 browser backend
+
+In progress. [Integration plan and acceptance tests](.plan/WebGL2.md) ·
+[Implementation and validation gaps](../../.spec/journal/2026-12-12-graphics-webgl2.md).
+The initial C++ backend and example are present. Checkboxes track verified
+acceptance, including browser runs.
+
+- [ ] **W0–W1** Build a WebAssembly example with the real common RHI and
+  clear a resizable WebGL 2 canvas through the backend factory.
+- [ ] **W2–W3** Draw an indexed, textured mesh with a changing uniform.
+  Check pixels and rejected operations in Chromium and Firefox.
+- [ ] **W4** Verify offscreen sampling, bounded retirement, context recovery
+  and desktop regression coverage before declaring the RHI subset supported.
+- [ ] **W5** Integrate one prepared scene through a minimal Render path
+  after the backend passes W4. Track broader renderer support separately.
+
 ## R5 architecture proposal
 
 - [ ] **R5 Graphics boundary slice — baseline/design active, refreshed 2026-09-27:**

@@ -37,6 +37,8 @@ namespace kpengine::graphics
             {
                 return Fail(error, "Vulkan shader artifact must contain whole SPIR-V words");
             }
+            if (api == GraphicsAPIType::GRAPHICS_API_WEBGL2 && !shader->IsWebGL2Source())
+                return Fail(error, "WebGL 2 requires GLSL ES 3.00 source");
             if (api == GraphicsAPIType::GRAPHICS_API_OPENGL && shader->source.empty())
             {
                 return Fail(error, "OpenGL shader artifact is empty");
@@ -48,7 +50,10 @@ namespace kpengine::graphics
     bool ValidatePipelineDesc(const PipelineDesc &desc, GraphicsAPIType api,
                               std::string *error)
     {
-        if (api != GraphicsAPIType::GRAPHICS_API_VULKAN &&
+        if (api == GraphicsAPIType::GRAPHICS_API_WEBGL2 && desc.geom_shader)
+            return Fail(error, "WebGL 2 does not support geometry shaders");
+        if (api != GraphicsAPIType::GRAPHICS_API_WEBGL2 &&
+            api != GraphicsAPIType::GRAPHICS_API_VULKAN &&
             api != GraphicsAPIType::GRAPHICS_API_OPENGL)
         {
             return Fail(error, "pipeline validation requires a concrete graphics API");

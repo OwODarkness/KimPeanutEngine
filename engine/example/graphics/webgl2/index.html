@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KimPeanut Engine · WebGL 2</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin:0; background:#0a0f17; color:#e5ecf7; font:15px system-ui,sans-serif }
+  main { display:grid; height:100dvh; grid-template-rows:auto minmax(0,1fr) auto }
+  header,footer { display:flex; gap:18px; align-items:center; padding:18px 5vw; flex-wrap:wrap }
+  header { border-bottom:1px solid #273446 }
+  strong { letter-spacing:.03em }
+  small,output { font:13px ui-monospace,monospace; color:#a7b7d0 }
+  output { margin-left:auto; color:#58d8c6 }
+  canvas { display:block; width:100%; height:100%; min-height:0 }
+  footer { border-top:1px solid #273446; justify-content:space-between }
+  button { color:inherit; background:#182232; border:1px solid #405571; border-radius:6px; padding:8px 14px; cursor:pointer }
+  button:hover { background:#263851 }
+</style>
+<main>
+  <header><strong>KimPeanut Engine</strong><small>WebGL 2 / Wasm</small><output id="status" aria-live="polite">Loading…</output></header>
+  <canvas id="canvas" aria-label="Rotating four-color cube"></canvas>
+  <footer><small id="extent">Indexed mesh · Offscreen color and depth</small><button id="reset">Reset view</button></footer>
+</main>
+<script>
+  const surface = document.getElementById('canvas');
+  const indicator = document.getElementById('status');
+  function resize() {
+    const scale = Math.min(devicePixelRatio, 2, 4096 / Math.max(surface.clientWidth, surface.clientHeight, 1));
+    const w = Math.round(surface.clientWidth * scale);
+    const h = Math.round(surface.clientHeight * scale);
+    if (surface.width !== w) surface.width = w;
+    if (surface.height !== h) surface.height = h;
+    document.getElementById('extent').textContent = w + ' × ' + h + '  ·  RGBA8 + D24S8';
+  }
+  resize();
+  new ResizeObserver(resize).observe(surface);
+  window.addEventListener('resize', resize);
+  document.getElementById('reset').onclick = () => location.reload();
+  surface.addEventListener('webglcontextlost', () => { indicator.textContent = 'Context lost'; });
+  window.addEventListener('error', event => { indicator.textContent = event.message || 'Load failed'; });
+  const testing = new URLSearchParams(location.search).has('validate');
+  let firstWidth = 0;
+  function checkFrame() {
+    const gl = surface.getContext('webgl2');
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    const delta = Math.round(Math.min(w, h) * 0.1);
+    const colors = [[36,187,176], [62,110,234], [255,188,81], [247,97,85], [10,15,23]];
+    for (const [i, expected] of colors.entries()) {
+      const x = i === 4 ? 2 : Math.floor(w / 2) + (i % 2 ? delta : -delta);
+      const y = i === 4 ? 2 : Math.floor(h / 2) + (i > 1 ? delta : -delta);
+      const pixel = new Uint8Array(4);
+      gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      if (expected.some((value, channel) => Math.abs(pixel[channel] - value) > 2))
+        throw Error('Sample ' + i + ' failed at ' + x + ', ' + y + ' (' + pixel + ')');
+    }
+    if (gl.getError() !== gl.NO_ERROR) throw Error('Unexpected WebGL error');
+    if (firstWidth) {
+      if (w === firstWidth) throw Error('Resize did not change drawing buffer');
+      indicator.textContent = 'PASS · pixels, resize and context recovery';
+      return;
+    }
+    firstWidth = w;
+    const loss = gl.getExtension('WEBGL_lose_context');
+    if (!loss) throw Error('Pixels passed · context recovery unavailable');
+    surface.addEventListener('webglcontextlost', () => {
+      setTimeout(() => loss.restoreContext(), 150);
+    }, {once:true});
+    setTimeout(() => {
+      surface.style.width = '75%';
+      resize();
+      loss.loseContext();
+    }, 100);
+  }
+  var Module = {
+    canvas: surface,
+    print: message => {
+      console.log(message);
+      if (message.startsWith('WebGL 2 frame ready')) {
+        indicator.textContent = message;
+        // Read the default framebuffer before the animation callback returns.
+        if (testing) checkFrame();
+      }
+    },
+    printErr: message => { console.error(message); indicator.textContent = message; },
+    onAbort: () => { indicator.textContent = 'WebAssembly startup failed'; }
+  };
+</script>
+<script src="WebGL2Smoke.js" onerror="document.getElementById('status').textContent='Missing WebGL2Smoke.js'"></script>
+</html>

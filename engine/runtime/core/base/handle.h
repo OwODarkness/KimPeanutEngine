@@ -92,7 +92,9 @@ template<typename Tag>
 struct std::hash<kpengine::Handle<Tag>> {
     size_t operator()(const kpengine::Handle<Tag>& h) const noexcept {
         // combine id and generation
-        return (size_t(h.id) << 32) ^ size_t(h.generation);
+        if constexpr (sizeof(size_t) < 8)
+            return size_t(h.id) * 2654435761u ^ h.generation;
+        return static_cast<size_t>((uint64_t(h.id) << 32) ^ h.generation);
     }
 };
 

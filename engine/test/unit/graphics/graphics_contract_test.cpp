@@ -635,6 +635,35 @@ TEST(RenderTargetValidation, ValidatesPipelineTargetCompatibility)
     EXPECT_FALSE(ValidateRenderTargetPipelineCompatibility(msaa, pipeline));
 }
 
+TEST(PipelineValidation, WebGL2RequiresTargetedEsSourceAndRasterStages)
+{
+    constexpr auto api = kpengine::GraphicsAPIType::GRAPHICS_API_WEBGL2;
+    auto vertex = MakeOpenGlShader(ShaderStage::SHADER_STAGE_VERTEX);
+    auto fragment = MakeOpenGlShader(ShaderStage::SHADER_STAGE_FRAGMENT);
+    auto desc = MakeValidOpenGlPipeline(vertex, fragment);
+    EXPECT_FALSE(ValidatePipelineDesc(desc, api));
+    vertex.api = fragment.api = api;
+    EXPECT_FALSE(ValidatePipelineDesc(desc, api));
+    vertex.source = fragment.source = "#version 300 es\nvoid main() {}";
+    EXPECT_TRUE(ValidatePipelineDesc(desc, api));
+    fragment.byte_code.push_back(1);
+    EXPECT_FALSE(ValidatePipelineDesc(desc, api));
+    fragment.byte_code.clear();
+    desc.geom_shader = &vertex;
+    EXPECT_FALSE(ValidatePipelineDesc(desc, api));
+}
+
+TEST(GraphicsCapabilities, RestrictedRasterFormatsRejectImplicitDesktopDefaults)
+{
+    kpengine::graphics::GraphicsCapabilities caps;
+    caps.rgba8_d24s8_only = true;
+    EXPECT_TRUE(caps.SupportsTextureFormat(TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM));
+    EXPECT_TRUE(caps.SupportsTextureFormat(TextureFormat::TEXTURE_FORMAT_D24S8));
+    EXPECT_FALSE(caps.SupportsTextureFormat(TextureFormat::TEXTURE_FORMAT_RGBA16F));
+    EXPECT_FALSE(caps.SupportsTextureFormat(TextureFormat::TEXTURE_FORMAT_RGBA8_SRGB));
+    EXPECT_FALSE(caps.SupportsComputeIndirect());
+}
+
 TEST(PipelineValidation, AcceptsDepthOnlyAndColorOnlyAttachmentLayouts)
 {
     kpengine::data::ShaderData vertex = MakeOpenGlShader(ShaderStage::SHADER_STAGE_VERTEX);

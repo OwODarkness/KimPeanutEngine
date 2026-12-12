@@ -2,6 +2,10 @@
 
 Location: `engine/runtime/graphics/backend/`
 
+The experimental [WebGL 2 backend](.plan/WebGL2.md) targets a browser canvas
+through the same factory and recorder. Its [standalone example](../../engine/example/graphics/webgl2/main.cpp)
+draws an indexed, textured mesh. Browser acceptance remains open.
+
 The prospective post-R4.6 Render/Graphics boundary cleanup is documented in
 the [R5 architecture review](../render/.review/R5.md) and
 [R5 stage plan](../render/.plan/R5.md). R5.0 is freezing affected-path
@@ -16,12 +20,20 @@ The graphics module is the engine's RHI — the thin, cross-API layer that wraps
 engine/runtime/graphics/backend/
 ├── common/    cross-API interfaces, shared managers, handle types, PipelineDesc
 ├── opengl/    OpenGL backend (glad)
-└── vulkan/    Vulkan backend
+├── vulkan/    Vulkan backend
+└── webgl2/    WebGL 2 backend (Emscripten only)
 ```
 
-The `common/` types are the contract. The two backends are swappable implementations behind `RenderBackend::CreateGraphicsBackEnd(GraphicsAPIType)` ([`render_backend.cpp`](../../engine/runtime/graphics/backend/common/render_backend.cpp)).
+The `common/` types are the contract. Backend selection lives in
+[`RenderBackend::CreateGraphicsBackEnd`](../../engine/runtime/graphics/backend/backend_factory.cpp).
 
 ## Build boundary
+
+An Emscripten configuration builds Math, Graphics and `WebGL2Smoke` in a
+separate build tree. The browser host owns the animation callback and
+canvas size. It calls `IsFrameReady` before submission and recreates Render
+resources when `GetDeviceGeneration` changes. Desktop backends retain the
+default synchronous readiness and stable generation.
 
 `Graphics` compiles common sources plus the backend source lists selected by
 `USE_OPENGL` and `USE_VULKAN`. The native libraries (`glad`, `VulkanSDK`, and

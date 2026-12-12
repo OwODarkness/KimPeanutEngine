@@ -51,6 +51,10 @@ namespace kpengine::resource
             {
                 defines.push_back("KP_GRAPHICS_API_OPENGL 1");
             }
+            else if (api == GraphicsAPIType::GRAPHICS_API_WEBGL2)
+            {
+                defines.push_back("KP_GRAPHICS_API_WEBGL2 1");
+            }
         }
     }
 
@@ -69,7 +73,8 @@ namespace kpengine::resource
         // skips the content-addressed cache; Vulkan's artifact is SPIR-V and goes
         // through it. keep_source_ drives both the operation built and the field
         // the write-back fills — no API checks scattered through Process.
-        keep_source_ = (api_type == GraphicsAPIType::GRAPHICS_API_OPENGL);
+        keep_source_ = api_type == GraphicsAPIType::GRAPHICS_API_OPENGL ||
+                       api_type == GraphicsAPIType::GRAPHICS_API_WEBGL2;
 
         operations_.clear();
         if (keep_source_)
@@ -188,14 +193,22 @@ namespace kpengine::resource
             if (keep_source_)
             {
                 shader->data->source = std::move(context.source);
+                shader->data->byte_code.clear();
             }
             else
             {
                 shader->data->byte_code = std::move(context.byte_code);
+                shader->data->source.clear();
             }
             shader->data->stage = context.stage;
             shader->data->entry = shader->desc.entry;
             shader->data->api = api_;
+            if (api_ == GraphicsAPIType::GRAPHICS_API_WEBGL2 && !shader->data->IsWebGL2Source())
+            {
+                shader->status = asset::ShaderStatus::CompileFailed;
+                ++done;
+                continue;
+            }
             shader->status = asset::ShaderStatus::Ready;
             // Reference-based tally: same content hash (same stage/entry/defines)
             // is one shader, however many programs reference it.
