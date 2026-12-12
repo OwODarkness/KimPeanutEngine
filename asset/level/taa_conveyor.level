@@ -1,0 +1,812 @@
+{
+  "version": 1,
+  "environment": {
+    "texture": "texture/hdr/qwantani_dusk_2_puresky_4k.hdr",
+    "ibl_intensity": 0.25
+  },
+  "objects": [
+    {
+      "id": "Conveyor row 00 lane 00 fine",
+      "name": "Conveyor row 00 lane 00 fine",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_fine.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -6.300000000000001,
+          1.05,
+          0.0
+        ],
+        "rotation_degrees": [
+          0,
+          -8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 00 lane 01 medium",
+      "name": "Conveyor row 00 lane 01 medium",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_medium.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -2.1,
+          1.05,
+          0.0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 00 lane 02 coarse",
+      "name": "Conveyor row 00 lane 02 coarse",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_coarse.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          2.1,
+          1.05,
+          0.0
+        ],
+        "rotation_degrees": [
+          0,
+          8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 00 lane 03 fine",
+      "name": "Conveyor row 00 lane 03 fine",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_fine.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          6.300000000000001,
+          1.05,
+          0.0
+        ],
+        "rotation_degrees": [
+          0,
+          -8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 01 lane 00 medium",
+      "name": "Conveyor row 01 lane 00 medium",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_medium.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -6.300000000000001,
+          1.05,
+          -6.0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 01 lane 01 coarse",
+      "name": "Conveyor row 01 lane 01 coarse",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_coarse.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -2.1,
+          1.05,
+          -6.0
+        ],
+        "rotation_degrees": [
+          0,
+          8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 01 lane 02 fine",
+      "name": "Conveyor row 01 lane 02 fine",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_fine.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          2.1,
+          1.05,
+          -6.0
+        ],
+        "rotation_degrees": [
+          0,
+          -8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 01 lane 03 medium",
+      "name": "Conveyor row 01 lane 03 medium",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_medium.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          6.300000000000001,
+          1.05,
+          -6.0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 02 lane 00 coarse",
+      "name": "Conveyor row 02 lane 00 coarse",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_coarse.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -6.300000000000001,
+          1.05,
+          -12.0
+        ],
+        "rotation_degrees": [
+          0,
+          8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 02 lane 01 fine",
+      "name": "Conveyor row 02 lane 01 fine",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_fine.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -2.1,
+          1.05,
+          -12.0
+        ],
+        "rotation_degrees": [
+          0,
+          -8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 02 lane 02 medium",
+      "name": "Conveyor row 02 lane 02 medium",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_medium.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          2.1,
+          1.05,
+          -12.0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 02 lane 03 coarse",
+      "name": "Conveyor row 02 lane 03 coarse",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_coarse.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          6.300000000000001,
+          1.05,
+          -12.0
+        ],
+        "rotation_degrees": [
+          0,
+          8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 03 lane 00 fine",
+      "name": "Conveyor row 03 lane 00 fine",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_fine.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -6.300000000000001,
+          1.05,
+          -18.0
+        ],
+        "rotation_degrees": [
+          0,
+          -8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 03 lane 01 medium",
+      "name": "Conveyor row 03 lane 01 medium",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_medium.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -2.1,
+          1.05,
+          -18.0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 03 lane 02 coarse",
+      "name": "Conveyor row 03 lane 02 coarse",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_coarse.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          2.1,
+          1.05,
+          -18.0
+        ],
+        "rotation_degrees": [
+          0,
+          8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 03 lane 03 fine",
+      "name": "Conveyor row 03 lane 03 fine",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_fine.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          6.300000000000001,
+          1.05,
+          -18.0
+        ],
+        "rotation_degrees": [
+          0,
+          -8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 04 lane 00 medium",
+      "name": "Conveyor row 04 lane 00 medium",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_medium.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -6.300000000000001,
+          1.05,
+          -24.0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 04 lane 01 coarse",
+      "name": "Conveyor row 04 lane 01 coarse",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_coarse.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -2.1,
+          1.05,
+          -24.0
+        ],
+        "rotation_degrees": [
+          0,
+          8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 04 lane 02 fine",
+      "name": "Conveyor row 04 lane 02 fine",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_fine.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          2.1,
+          1.05,
+          -24.0
+        ],
+        "rotation_degrees": [
+          0,
+          -8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 04 lane 03 medium",
+      "name": "Conveyor row 04 lane 03 medium",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_medium.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          6.300000000000001,
+          1.05,
+          -24.0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 05 lane 00 coarse",
+      "name": "Conveyor row 05 lane 00 coarse",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_coarse.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -6.300000000000001,
+          1.05,
+          -30.0
+        ],
+        "rotation_degrees": [
+          0,
+          8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 05 lane 01 fine",
+      "name": "Conveyor row 05 lane 01 fine",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_fine.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -2.1,
+          1.05,
+          -30.0
+        ],
+        "rotation_degrees": [
+          0,
+          -8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 05 lane 02 medium",
+      "name": "Conveyor row 05 lane 02 medium",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_medium.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          2.1,
+          1.05,
+          -30.0
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Conveyor row 05 lane 03 coarse",
+      "name": "Conveyor row 05 lane 03 coarse",
+      "kind": "static_mesh",
+      "model": "model/taa_conveyor/conveyor_coarse.obj",
+      "material": "material/taa_conveyor_white.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          6.300000000000001,
+          1.05,
+          -30.0
+        ],
+        "rotation_degrees": [
+          0,
+          8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "Gallery floor",
+      "name": "Gallery floor",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/taa_conveyor_floor.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          0,
+          0,
+          -13
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3,
+          1,
+          7.4
+        ]
+      }
+    },
+    {
+      "id": "Dark rear backdrop",
+      "name": "Dark rear backdrop",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/taa_conveyor_dark.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          0,
+          5.5,
+          -37
+        ],
+        "rotation_degrees": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          3,
+          1,
+          1.7
+        ]
+      }
+    },
+    {
+      "id": "Red GI wall",
+      "name": "Red GI wall",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/taa_conveyor_red.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          -10.5,
+          3.5,
+          -13
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          -90
+        ],
+        "scale": [
+          1,
+          1,
+          7.4
+        ]
+      }
+    },
+    {
+      "id": "Blue GI wall",
+      "name": "Blue GI wall",
+      "kind": "static_mesh",
+      "model": "model/brickwall/floor.obj",
+      "material": "material/taa_conveyor_blue.material",
+      "casts_shadow": true,
+      "transform": {
+        "position": [
+          10.5,
+          3.5,
+          -13
+        ],
+        "rotation_degrees": [
+          0,
+          0,
+          90
+        ],
+        "scale": [
+          1,
+          1,
+          7.4
+        ]
+      }
+    },
+    {
+      "id": "conveyor_camera",
+      "name": "Conveyor Baseline Camera",
+      "kind": "camera",
+      "transform": {
+        "position": [
+          0,
+          21.8,
+          10
+        ],
+        "rotation_degrees": [
+          -40.3,
+          -94.4,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "projection": "perspective",
+      "near_plane": 0.2,
+      "far_plane": 180,
+      "field_of_view_degrees": 58,
+      "enabled": true,
+      "priority": 0
+    },
+    {
+      "id": "sun",
+      "name": "Gallery key",
+      "kind": "directional_light",
+      "direction": [
+        -0.35,
+        -1,
+        -0.45
+      ],
+      "color": [
+        1,
+        0.96,
+        0.9
+      ],
+      "intensity": 8,
+      "enabled": true,
+      "casts_shadow": true
+    },
+    {
+      "id": "fill_0",
+      "name": "Gallery fill 0",
+      "kind": "point_light",
+      "position": [
+        4,
+        8,
+        0
+      ],
+      "color": [
+        1,
+        0.94,
+        0.84
+      ],
+      "intensity": 90,
+      "range": 18,
+      "enabled": true,
+      "casts_shadow": true
+    },
+    {
+      "id": "fill_1",
+      "name": "Gallery fill 1",
+      "kind": "point_light",
+      "position": [
+        -4,
+        8,
+        -12
+      ],
+      "color": [
+        1,
+        0.94,
+        0.84
+      ],
+      "intensity": 90,
+      "range": 18,
+      "enabled": true,
+      "casts_shadow": true
+    },
+    {
+      "id": "fill_2",
+      "name": "Gallery fill 2",
+      "kind": "point_light",
+      "position": [
+        4,
+        8,
+        -24
+      ],
+      "color": [
+        1,
+        0.94,
+        0.84
+      ],
+      "intensity": 90,
+      "range": 18,
+      "enabled": true,
+      "casts_shadow": true
+    }
+  ]
+}

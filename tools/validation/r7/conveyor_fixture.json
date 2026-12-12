@@ -1,0 +1,70 @@
+{
+  "schema": "kimpeanut.r7.conveyor_fixture.v1",
+  "level": "level/taa_conveyor.level",
+  "pipeline": "pipeline/gi5.renderpipeline",
+  "graphics_api": "vulkan",
+  "path_tracing": false,
+  "hybrid_ray_query_shadows": true,
+  "temporal_aa": true,
+  "history_weight": 0.9,
+  "camera_near_plane": 0.2,
+  "camera_far_plane": 180,
+  "minimum_component_clearance_metres": 0.02,
+  "camera_actor": "Conveyor Baseline Camera",
+  "camera_position": [
+    0,
+    21.8,
+    10
+  ],
+  "camera_rotation": [
+    -40.3,
+    -94.4,
+    0
+  ],
+  "overview_position": [
+    13,
+    12,
+    14
+  ],
+  "overview_rotation": [
+    -21,
+    -116,
+    0
+  ],
+  "camera_strafe_offsets": [
+    0,
+    0.006,
+    0.012,
+    0.018,
+    0.024,
+    0.03,
+    0.036,
+    0.042
+  ],
+  "settle_frames": 64,
+  "conveyor_instances": 24,
+  "models": {
+    "fine": {
+      "slat_width_metres": 0.012,
+      "slats": 48,
+      "boxes": 54,
+      "vertices": 432,
+      "triangles": 648
+    },
+    "medium": {
+      "slat_width_metres": 0.025,
+      "slats": 48,
+      "boxes": 54,
+      "vertices": 432,
+      "triangles": 648
+    },
+    "coarse": {
+      "slat_width_metres": 0.05,
+      "slats": 48,
+      "boxes": 54,
+      "vertices": 432,
+      "triangles": 648
+    }
+  },
+  "scope": "Current RTGI/TAA baseline; no temporal reconstruction changes."
+}

@@ -130,6 +130,7 @@ deprecated/
 /asset/material/*
 !/asset/material/error.material
 !/asset/material/r7_fixture_*.material
+!/asset/material/taa_conveyor_*.material
 !/asset/material/gi0_*.material
 !/asset/material/gi2_*.material
 !/asset/material/gi3_*.material
@@ -264,3 +265,9 @@ logs/
 !asset/pipeline/raster/gi4.renderpipeline
 !asset/pipeline/features/realtime_gi/screen_probes.renderpipeline
 !asset/shader/deferred_gi_ray_query.shader
+
+# Authored conveyor TAA/RTGI baseline geometry.
+!/asset/model/
+/asset/model/*
+!/asset/model/taa_conveyor/
+!/asset/model/taa_conveyor/*.obj
