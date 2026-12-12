@@ -285,7 +285,9 @@ namespace kpengine::runtime
         case StartupPhase::PresentationStarting:
             return to == StartupPhase::PresentationReady;
         case StartupPhase::PresentationReady:
-            return to == StartupPhase::LoadingAssets;
+            // Owned-window viewers have no level to load or scene renderer to promote.
+            return to == StartupPhase::LoadingAssets ||
+                   to == StartupPhase::ActivatingApplicationPresentation;
         case StartupPhase::LoadingAssets:
             return to == StartupPhase::PreparingCpuArtifacts;
         case StartupPhase::PreparingCpuArtifacts:

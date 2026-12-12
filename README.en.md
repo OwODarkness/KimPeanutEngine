@@ -120,6 +120,17 @@ cmake -S . -B build -G "Visual Studio 17 2022"
 cmake --build build --config Debug
 ```
 
+## Animation viewer
+
+Run `--mode animation-viewer` to play the included Beacon robot. Use **Open rig...** to
+preview a skinned GLB, glTF or FBX with its own clips. Drag to orbit, scroll to
+zoom, select a joint to inspect its weights, and drag the timeline to seek.
+The viewer keeps the imported model in memory. Reimport reads the source again.
+
+```powershell
+.\build\Debug\KimPeanutEngine.exe --mode animation-viewer --graphics-api vulkan --animation-model "asset/animation/beacon.gltf"
+```
+
 ## Test
 
 ```powershell

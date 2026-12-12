@@ -222,6 +222,19 @@ TEST(RuntimeFramePolicyTest, SkipsRecoverableBeginFailuresAndEscalatesInvalidSta
               RenderFrameBeginDisposition::Record);
 }
 
+TEST(RuntimeStartupCoordinatorTest, StandaloneViewerActivatesWithoutLoadingALevel)
+{
+    using namespace kpengine::runtime;
+    StartupCoordinator coordinator;
+    coordinator.Begin();
+    ASSERT_TRUE(coordinator.SetPhase(StartupPhase::PresentationStarting));
+    ASSERT_TRUE(coordinator.SetPhase(StartupPhase::PresentationReady));
+    EXPECT_FALSE(coordinator.SetPhase(StartupPhase::Ready));
+    ASSERT_TRUE(coordinator.SetPhase(StartupPhase::ActivatingApplicationPresentation));
+    coordinator.SetReady();
+    EXPECT_EQ(coordinator.GetSnapshot().phase, StartupPhase::Ready);
+}
+
 TEST(RuntimeStartupCoordinatorTest, PublishesOrderedPhasesAndCopiedSnapshots)
 {
     kpengine::runtime::StartupCoordinator coordinator;

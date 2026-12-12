@@ -33,6 +33,7 @@ namespace kpengine::runtime
         // is always present, so a licensed model that exists only in a local,
         // git-ignored tree is selected for a run rather than committed to.
         std::optional<std::string> live2d_model_override;
+        std::optional<std::string> animation_model;
         // Optional baked panel glyph product (KPPNLGLY) the panel viewer loads.
         // Like --live2d-model it is Asset-root-relative, so the product lives in
         // the git-ignored asset tree rather than in a tracked config.

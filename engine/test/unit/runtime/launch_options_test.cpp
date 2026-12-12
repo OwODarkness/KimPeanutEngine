@@ -33,6 +33,19 @@ namespace
     }
 }
 
+TEST(RuntimeLaunchOptionsTest, AnimationSourceIsExclusiveToAnimationViewer)
+{
+    const auto viewer = Parse({"--animation-model", "my rig.glb", "--mode", "animation-viewer"});
+    ASSERT_TRUE(viewer) << viewer.diagnostic;
+    EXPECT_EQ(viewer.options.animation_model, "my rig.glb");
+    EXPECT_TRUE(Parse({"--mode", "animation-viewer"}));
+    EXPECT_FALSE(Parse({"--animation-model", "test.fbx"}));
+    EXPECT_FALSE(Parse({"--mode", "animation-viewer", "--animation-model"}));
+    EXPECT_FALSE(Parse({"--mode", "animation-viewer", "--animation-model", "a.glb",
+                        "--animation-model", "b.glb"}));
+    EXPECT_FALSE(Parse({"--mode", "animation-viewer", "--startup-level", "level/sponza.level"}));
+}
+
 TEST(RuntimeLaunchOptionsTest, DefaultsPreserveExistingLaunchBehavior)
 {
     const auto result = Parse({});

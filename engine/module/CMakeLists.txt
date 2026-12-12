@@ -17,6 +17,10 @@ if(KPENGINE_ENABLE_SIGNAL)
     target_sources(Module INTERFACE $<TARGET_OBJECTS:SignalLabRegistration>)
 endif()
 
+add_subdirectory(animation)
+target_link_libraries(Module INTERFACE AnimationViewer)
+target_sources(Module INTERFACE $<TARGET_OBJECTS:AnimationRegistration>)
+
 add_subdirectory(audio)
 target_link_libraries(Module INTERFACE AudioPlayerMode)
 target_sources(Module INTERFACE $<TARGET_OBJECTS:AudioPlayerRegistration>)

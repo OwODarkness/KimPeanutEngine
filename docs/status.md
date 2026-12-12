@@ -1,5 +1,7 @@
 # Project Status
 
+- **Animation viewer (2026-12-12)** — Run `--mode animation-viewer` to inspect rigged glTF, GLB and FBX files, play embedded clips, scrub poses and visualize joint weights. Includes a rigged robot with two clips. [Usage, validation and limits](../.spec/journal/2026-12-12-animation-viewer.md)
+
 - **Transparency and underwater lighting (2026-12-12)** — Two opt-in render graphs exercise depth-tested alpha blending and an underwater Cornell box with moving waves, RGB dispersion and approximate caustics. [Run instructions and checks](../.spec/journal/2026-12-12-transparent-water.md)
 
 - **Water tank (2026-12-12)** — Physics now drives a 192 × 192 GPU water simulation in an opt-in render graph. The same impact can be held for comparison on Vulkan and OpenGL. [Run instructions and evidence](../.spec/journal/2026-12-12-water-tank.md)

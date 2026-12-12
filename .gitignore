@@ -70,6 +70,12 @@ deprecated/
 
 !/asset/shader/
 /asset/shader/*
+!/asset/animation/
+/asset/animation/*
+!/asset/animation/beacon.gltf
+!/asset/shader/animation_preview.shader
+!/asset/shader/animation_preview.vert
+!/asset/shader/animation_preview.frag
 !/asset/shader/physics/
 /asset/shader/physics/*
 !/asset/shader/physics/water_step.shader

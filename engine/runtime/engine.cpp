@@ -309,12 +309,14 @@ namespace kpengine
                     {
                         render_thread_.join();
                     }
-                    throw std::runtime_error("Live2D viewer startup failed: " + diagnostic);
+                    throw std::runtime_error(application_mode_ + " startup failed: " + diagnostic);
                 }
+                startup_coordinator_.SetPhase(StartupPhase::ActivatingApplicationPresentation,
+                                              "Activating " + application_mode_);
                 startup_coordinator_.SetReady();
                 EndStartupAccess();
                 KP_LOG("EngineLog", LOG_LEVEL_INFO,
-                       "Live2D viewer initialize successfully");
+                       "%s initialized", application_mode_.c_str());
                 startup_guard.Dismiss();
                 return;
             }
@@ -1397,7 +1399,7 @@ namespace kpengine
                 if (global_runtime_context.AreSceneServicesInitialized())
                 {
                     diagnostic =
-                        "Live2D viewer host initialized Scene3D services unexpectedly";
+                        application_mode_ + " initialized Scene3D services unexpectedly";
                     application_host_->ShutdownRenderThread();
                     signal_start(false, diagnostic.c_str());
                     shutdown_requested_.store(true, std::memory_order_release);
@@ -1406,7 +1408,7 @@ namespace kpengine
                 }
                 global_runtime_context.render_thread_id_ = std::this_thread::get_id();
                 startup_coordinator_.SetPhase(StartupPhase::PresentationReady,
-                                              "Live2D viewer presentation ready");
+                                              application_mode_ + " presentation ready");
                 signal_start(true, "");
 
                 while (!shutdown_requested_.load(std::memory_order_acquire))
@@ -1435,7 +1437,7 @@ namespace kpengine
                     if (!application_host_->RecordFrame(diagnostic))
                     {
                         KP_LOG("EngineLog", LOG_LEVEL_ERROR,
-                               "Live2D viewer frame failed: %s", diagnostic.c_str());
+                               "%s frame failed: %s", application_mode_.c_str(), diagnostic.c_str());
                         shutdown_requested_.store(true, std::memory_order_release);
                         break;
                     }
@@ -1452,7 +1454,7 @@ namespace kpengine
             {
                 signal_start(false, error.what());
                 KP_LOG("EngineLog", LOG_LEVEL_ERROR,
-                       "Live2D viewer render thread failed: %s", error.what());
+                       "%s render thread failed: %s", application_mode_.c_str(), error.what());
                 shutdown_requested_.store(true, std::memory_order_release);
                 EndStartupAccess();
                 if (application_host_)
@@ -1462,7 +1464,7 @@ namespace kpengine
             }
             catch (...)
             {
-                signal_start(false, "unknown Live2D viewer render thread exception");
+                signal_start(false, "unknown standalone viewer render thread exception");
                 shutdown_requested_.store(true, std::memory_order_release);
                 EndStartupAccess();
                 if (application_host_)

@@ -166,8 +166,12 @@ The startup mode and an editor asset session are different concepts:
 - A future Live2D asset editor may run inside the editor process as a separate
   preview session. It may reuse `Live2DRenderer` and shared Graphics services,
   but it still must not use the level `RenderWorld`.
-- A future animation editor can follow the same preview-session pattern. It is
-  deliberately outside this stage.
+- [Animation Viewer](../../.spec/specs/animation-viewer.md) uses the owned-window
+  host for a single preview session. The Animation importer produces an
+  immutable CPU model from the source. Each viewer owns a clock, pose and
+  camera. The preview renderer binds immutable mesh and skin streams with a
+  frame-local palette. EditorUiHost presents the image and overlays the joints.
+  A future Scene3D component can reuse the CPU model and evaluator independently.
 
 This keeps the tiny engine simple now without preventing Unreal-like asset
 editors later.

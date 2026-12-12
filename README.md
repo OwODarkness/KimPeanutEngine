@@ -99,6 +99,16 @@ cmake -S . -B build -G "Visual Studio 17 2022"
 cmake --build build --config Debug
 ```
 
+## 骨骼动画预览
+
+使用 `--mode animation-viewer` 即可播放内置机器人 Beacon 的动画。点击 **Open rig...** 打开带骨骼蒙皮的
+GLB、glTF 或 FBX 文件，选择模型自带的动画片段。拖动视图旋转相机，滚轮缩放，点击关节
+查看蒙皮权重，拖动时间轴定位姿势。模型仅保存在本次预览会话中，**Reimport** 可重新读取源文件。
+
+```powershell
+.\build\Debug\KimPeanutEngine.exe --mode animation-viewer --graphics-api vulkan --animation-model "asset/animation/beacon.gltf"
+```
+
 ## 测试
 
 ```powershell

@@ -431,6 +431,14 @@ namespace kpengine::runtime
                     result.options.startup_level_override = std::move(normalized);
                     has_startup_level = true;
                 }
+                else if (argument == "--animation-model")
+                {
+                    if (result.options.animation_model)
+                        return Failure("duplicate option '--animation-model'");
+                    if (HasMissingValue(arguments, index) || arguments[index + 1].empty())
+                        return Failure("--animation-model requires a source file path");
+                    result.options.animation_model = arguments[++index];
+                }
                 else if (argument == "--live2d-model")
                 {
                     if (has_live2d_model)
@@ -675,6 +683,10 @@ namespace kpengine::runtime
             const bool audio_player = mode == "audio-player";
             const bool tts_editor = mode == "tts";
             const bool signal_lab = mode == "signal-lab";
+            if (mode != "animation-viewer" && result.options.animation_model)
+                return Failure("--animation-model is only valid in animation-viewer mode");
+            if (mode == "animation-viewer" && result.options.startup_level_override)
+                return Failure("--startup-level is not valid in animation-viewer mode");
 
             if (result.options.render_pipeline_override && result.options.application_mode != "scene3d")
                 return Failure("--render-pipeline is supported by scene3d");
