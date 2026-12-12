@@ -157,28 +157,32 @@ bool ForegroundHit(vec2 uv, float split_depth)
     return rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 }
 
-bool CrossesThinLayer(ivec2 pixel, ivec2 axis, ivec2 hi, vec4 identity)
+bool CrossesThinLayer(ivec2 pixel, ivec2 axis, ivec2 hi, vec4 identity, bool expanding)
 {
-    return texelFetch(current_identity, clamp(pixel - axis, ivec2(0), hi), 0) != identity &&
-           texelFetch(current_identity, clamp(pixel + axis, ivec2(0), hi), 0) != identity;
+    // A growing slat can end one pixel away on one side and two on the other.
+    const bool left = texelFetch(current_identity, clamp(pixel - axis, ivec2(0), hi), 0) != identity;
+    const bool right = texelFetch(current_identity, clamp(pixel + axis, ivec2(0), hi), 0) != identity;
+    if (!expanding || (left && right))
+        return left && right;
+    return (left || texelFetch(current_identity, clamp(pixel - 2 * axis, ivec2(0), hi), 0) != identity) &&
+           (right || texelFetch(current_identity, clamp(pixel + 2 * axis, ivec2(0), hi), 0) != identity);
 }
 
 // Only gather radiance and trace visibility for a thin run of coverage.
-bool SampleMovingLayers(ivec2 guide, ivec2 extent, vec4 identity, bool expanding, out vec3 color)
+bool SampleMovingLayers(ivec2 guide, ivec2 extent, vec4 identity, float growth, out vec3 color)
 {
     const ivec2 hi = extent - 1;
+    const bool expanding = growth > 0.0;
     if (identity == vec4(0.0) ||
-        !(CrossesThinLayer(guide, ivec2(0, 1), hi, identity) ||
-          CrossesThinLayer(guide, ivec2(1, 0), hi, identity) ||
-          CrossesThinLayer(guide, ivec2(1, 1), hi, identity) ||
-          CrossesThinLayer(guide, ivec2(1, -1), hi, identity) ||
-          (expanding && (CrossesThinLayer(guide, ivec2(0, 2), hi, identity) ||
-                         CrossesThinLayer(guide, ivec2(2, 0), hi, identity)))))
+        !(CrossesThinLayer(guide, ivec2(0, 1), hi, identity, expanding) ||
+          CrossesThinLayer(guide, ivec2(1, 0), hi, identity, expanding) ||
+          CrossesThinLayer(guide, ivec2(1, 1), hi, identity, false) ||
+          CrossesThinLayer(guide, ivec2(1, -1), hi, identity, false)))
         return false;
 
     vec4 other = vec4(0.0);
     vec3 radiance[2] = vec3[2](vec3(0.0), vec3(0.0));
-    vec2 counts = vec2(0.0);
+    vec2 weights = vec2(0.0);
     vec2 depths = vec2(0.0);
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
@@ -195,13 +199,16 @@ bool SampleMovingLayers(ivec2 guide, ivec2 extent, vec4 identity, bool expanding
                 other = id;
             }
             const ivec2 hdr_pixel = ivec2(tap.x, hi.y - tap.y);
-            radiance[layer] += texelFetch(current_hdr, hdr_pixel, 0).rgb;
-            depths[layer] += texelFetch(motion_depth_validity, tap, 0).z;
-            counts[layer] += 1.0;
+            // At larger scales a layer can have several differently lit facets.
+            const vec2 offset = vec2(x, y) - options.values.zw * vec2(extent);
+            const float weight = mix(1.0, 1.0 / (0.25 + dot(offset, offset)), growth);
+            radiance[layer] += weight * texelFetch(current_hdr, hdr_pixel, 0).rgb;
+            depths[layer] += weight * texelFetch(motion_depth_validity, tap, 0).z;
+            weights[layer] += weight;
         }
-    if (counts.y < 1.0)
+    if (weights.y == 0.0)
         return false;
-    depths /= counts;
+    depths /= weights;
     if (min(depths.x, depths.y) <= 0.0 || abs(depths.x - depths.y) < 0.015 * min(depths.x, depths.y))
         return false;
     const float split_depth = (depths.x + depths.y) * 0.5;
@@ -214,7 +221,7 @@ bool SampleMovingLayers(ivec2 guide, ivec2 extent, vec4 identity, bool expanding
         if (ForegroundHit((vec2(guide) + offset) / vec2(extent), split_depth))
             coverage += 0.125;
     }
-    color = mix(radiance[0] / counts.x, radiance[1] / counts.y,
+    color = mix(radiance[0] / weights.x, radiance[1] / weights.y,
                 depths.x < depths.y ? 1.0 - coverage : coverage);
     return true;
 }
@@ -326,23 +333,26 @@ void main()
     vec3 resolved = current;
     const bool valid_history = options.values.x > 0.5;
     float speed = motion.w > 0.5 ? min(length(motion.xy * vec2(extent)), 8.0) : 0.0;
-    // History alpha carries speed (0..8), the sign of the last significant
-    // luma deviation (bands 16 and 32), and a negative sign while unstable.
+    // Alpha packs speed (0..8), luma phase (16/32) and near-surface growth (64).
+    // Negative values mark unresolved facets.
     float phase = 0.0;
+    bool growing_surface = false;
     bool alternating_faces = false;
     const bool still = valid_history && options.stationary.x > 0.5;
     if (still)
     {
-        const float previous_speed = texelFetch(previous_history, pixel, 0).a;
-        phase = floor(abs(previous_speed) / 16.0);
-        speed = (abs(previous_speed) - 16.0 * phase) * (previous_speed < 0.0 ? 0.62 : 0.45);
+        const vec4 prior = texelFetch(previous_history, pixel, 0);
+        phase = floor(mod(abs(prior.a), 64.0) / 16.0);
+        speed = mod(abs(prior.a), 16.0) * (prior.a < 0.0 ? 0.62 : 0.45);
         if (speed < 0.05)
             phase = 0.0;
-        alternating_faces = previous_speed < 0.0 && speed > 0.01;
-        // An unchanged submitted scene has coverage changes, not disocclusions.
-        const vec3 prior = texelFetch(previous_history, pixel, 0).rgb;
-        const float hold_weight = options.values.y * (alternating_faces ? 1.085 : 1.0) * smoothstep(0.002, 0.025, speed);
-        resolved = mix(current, prior, clamp(max(options.stationary.y, hold_weight), 0.0, 64.0 / 65.0));
+        alternating_faces = prior.a < 0.0 && speed > 0.01;
+        // A growing surface needs faster recovery across both slats and gaps.
+        growing_surface = prior.a >= 64.0 && speed >= 0.05;
+        const float hold_limit = growing_surface ? min(options.values.y, 0.75) :
+            options.values.y * (alternating_faces ? 1.085 : 1.0);
+        const float hold_weight = hold_limit * smoothstep(0.002, 0.025, speed);
+        resolved = mix(current, prior.rgb, clamp(max(options.stationary.y, hold_weight), 0.0, 64.0 / 65.0));
     }
     else if (valid_history && motion.w > 0.5)
     {
@@ -367,6 +377,8 @@ void main()
         const float pixel_span = 2.0 * length(options.inverse_view_projection[1].xyz) / float(extent.y);
         const float pixel_metres = pixel_span * (orthographic ? 1.0 : motion.z);
         minification = smoothstep(0.042, 0.070, pixel_metres);
+        const float growth = expansion * (1.0 - minification);
+        growing_surface = growth > 0.5;
 #endif
         if (all(greaterThanEqual(previous_uv, vec2(0.0))) &&
             all(lessThanEqual(previous_uv, vec2(1.0))))
@@ -384,7 +396,7 @@ void main()
                 normal_depth.w > 0.0 && depth_delta <= depth_tolerance;
             const vec4 prior_sample = texelFetch(previous_history, prior_pixel, 0);
             const float signed_speed = prior_sample.a;
-            const float prior_phase = floor(abs(signed_speed) / 16.0);
+            const float prior_phase = floor(mod(abs(signed_speed), 64.0) / 16.0);
             const float normal_agreement = dot(prior_normal, normal);
             const float current_y = ToYCoCg(current).x;
             const float prior_y = ToYCoCg(prior_sample.rgb).x;
@@ -423,7 +435,7 @@ void main()
             if (speed > 0.25)
             {
                 vec3 layer_color;
-                if (SampleMovingLayers(guide_pixel, extent, identity, expansion > 0.0, layer_color))
+                if (SampleMovingLayers(guide_pixel, extent, identity, growth, layer_color))
                 {
                     visibility_weight = smoothstep(0.25, 1.5, speed);
                     coverage_color = mix(current, layer_color, visibility_weight);
@@ -540,7 +552,7 @@ void main()
                 }
                 const vec3 prior = max(FromYCoCg(bounded), vec3(0.0));
                 // Compress HDR during filtering so bright subpixel samples stay bounded.
-                const float prior_speed = abs(signed_speed) - 16.0 * prior_phase;
+                const float prior_speed = mod(abs(signed_speed), 16.0);
                 const float motion_agreement = 1.0 / (1.0 + abs(speed - prior_speed));
                 const float weight = options.values.y * (1.0 + edge_strength *
                     (0.05 * motion_agreement - 0.15 * (1.0 - motion_agreement)));
@@ -564,7 +576,7 @@ void main()
         resolved = mix(resolved, band_color, band_weight);
         alternating_faces = alternating_faces || band_weight > 0.5;
     }
-    const float history_state = speed + 16.0 * phase;
+    const float history_state = speed + 16.0 * phase + (growing_surface ? 64.0 : 0.0);
     out_resolved = vec4(resolved, alternating_faces ? -history_state : history_state);
     out_metadata = EncodeHistoryMetadata(normal, motion.z);
     out_identity = texelFetch(current_identity, guide_pixel, 0);

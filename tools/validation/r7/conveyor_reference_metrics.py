@@ -111,7 +111,7 @@ class Collector:
         self.args = args
         windows = alias.module("reference_windows", "tools/validation/cluster_geometry/cg0_runtime.py")
         time.sleep(1.5)
-        self.user, self.handle = windows.window(args.pid)
+        self.user, self.handle = windows.window(args.pid, background=getattr(args, "background", False))
         if self.user.IsIconic(self.handle) or not self.user.IsWindowVisible(self.handle):
             raise RuntimeError("Expected visible GLFW30 on Default")
         replay = alias.module("reference_replay", "tools/validation/r6/runtime_replay.py")

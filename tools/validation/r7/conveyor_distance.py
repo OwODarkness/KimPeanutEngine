@@ -1,6 +1,7 @@
 """Collect local TAA timings, lateral sweeps or a far-to-close approach.
 
 Launch GI5 through MCP and disconnect it before the timed IPC replay.
+The replay keeps the visible engine behind other windows on Default.
 """
 
 import argparse
@@ -122,13 +123,15 @@ def approach_quality(report, fov=58):
         for sample in [origin, *check["hold"]]:
             current, edges = signals(sample)
             rms = np.sqrt(np.nanmean((current - bands)**2, axis=1))
+            gradient_error = np.sqrt(np.nanmean((edges - gradient)**2, axis=1))
             gain = np.nanmean(edges * gradient, axis=1) / np.nanmean(gradient**2, axis=1)
             elapsed = sample["render_frame_number"] - origin["render_frame_number"]
             near = indices // 4 == indices[0] // 4
-            print(check["index"], elapsed, "band RMS", rms.mean(), "nearest row gain", gain[near].mean())
+            print(check["index"], elapsed, "band RMS", rms.mean(), "nearest row gains", gain[near],
+                  "gradient RMS", gradient_error[near].mean())
             yield dict(index=check["index"], elapsed_frames=elapsed, band_rms=rms.tolist(),
                        field_of_view_degrees=fov, deck_indices=indices.tolist(),
-                       gradient_gain=gain.tolist())
+                       gradient_gain=gain.tolist(), gradient_error=gradient_error.tolist())
 
 
 def timings(session, extent, approach_step=None):
@@ -249,7 +252,7 @@ def main():
                         help="Skip the illustrative 81-pose clip for --view approach")
     parser.add_argument("--view", choices=["overview", "far", "both", "approach"], default="both")
     parser.add_argument("--configuration", choices=["Debug", "RelWithDebInfo"], default="RelWithDebInfo")
-    parser.set_defaults(steps=[.2], offsets=[0.0], repeats=2)
+    parser.set_defaults(steps=[.2], offsets=[0.0], repeats=2, background=True)
     args = parser.parse_args()
     if args.analyze_approach:
         path = args.analyze_approach

@@ -31,7 +31,7 @@ def write(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def window(pid):
+def window(pid, *, background=False):
     user = ctypes.WinDLL("user32", use_last_error=True)
     user.SetProcessDPIAware()
     user.GetThreadDesktop.argtypes = [wintypes.DWORD]
@@ -60,6 +60,15 @@ def window(pid):
     if len(handles) != 1:
         raise RuntimeError("Expected exactly one PID-owned GLFW30 window on Default")
     handle = handles[0]
+    if background:
+        # Keep rendering on Default without taking keyboard focus.
+        user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        hwnd_bottom = 1
+        no_size_move_activate = 0x0001 | 0x0002 | 0x0010
+        if not user.SetWindowPos(handle, hwnd_bottom, 0, 0, 0, 0, no_size_move_activate):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return user, handle
     if user.IsIconic(handle):
         user.ShowWindow(handle, 9)
     user.SetForegroundWindow(handle)

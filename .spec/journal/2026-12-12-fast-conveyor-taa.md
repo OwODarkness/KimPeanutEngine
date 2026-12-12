@@ -1,5 +1,104 @@
 # Fast conveyor camera motion
 
+## Near detail and recovery
+
+The [R7.3 strategy](../../docs/render/.plan/R7.3-taa-local-aa.md) calls for
+per-deck contrast and error checks. A passing row mean hid two soft conveyors.
+Inspected the G-buffer motion convention, TemporalAaPass, the stationary
+counter, SampleMovingLayers and the distance replay. Keep the coverage estimate
+and short hold inside the existing resolve. The stationary counter owns
+submitted scene stability and cannot classify a pixel. No new buffers,
+descriptors, draw calls or lifetime changes.
+
+Check opposite boundaries independently up to two pixels during approach.
+Use jitter-relative distance weights within each radiance layer as the
+surface grows. The eight visibility samples still determine the fraction
+of each layer. Store near growth in the 64 band of the existing RGBA16F alpha.
+On stopping, cap the extra motion hold at 0.75 on growing surfaces, preserving
+the normal progressive weight and longer hold for unresolved facets.
+
+The existing PID and desktop check in cg0_runtime.window can now send the
+GLFW30 window to the bottom without activation. Only the distance replay
+opts in. MCP handles launch, status and inspection. The repository collector
+uses local JSON-lines IPC because MCP lacks timed pose and readback batches.
+The replay now reports gradient RMS error and individual gains alongside
+filtered band RMS. Use conveyor_distance.py with --view approach
+--checkpoints-only or --view both, then --compare on matched JSON manifests.
+
+The asymmetric test alone left a weak fine deck. Weighting facets and
+shortening all holds increased distant band error. Shortening only holds
+without alternating faces still increased lateral overview fluctuation from
+0.880 to 0.997. A flag confined to pixels traced by the visibility path left
+adjacent gaps with a different recovery rate. One repeat had 0.73 fine-deck
+gain. These were exploratory variants, with no performance claims.
+
+### Matched background replay
+
+Dirty 40ebf37c with unrelated changes present. Same previously built
+RelWithDebInfo executable throughout this quality comparison. Vulkan validation
+off, 1533×857 at 58°, fully resident GI5 mode 3, ray-query shadows and TAA on,
+PT off. Start each checkpoint after 64 settled samples. Compare to the frozen
+taa-bg-control reference in save/diagnostics/conveyor-distance. The control
+uses the 9d852f48 shader with normalized line endings (a7d09b57). The candidate
+is 47e30bc5. Six camera steps took 32–35 rendered frames. These captures
+test moving poses with short holds and different jitter phases. They cannot
+establish consecutive-frame shimmer or a fixed-cadence improvement.
+
+| Run | Mean band RMS | Arrival RMS | Front gains | Front gradient RMS | First stop sample |
+| --- | ---: | ---: | --- | ---: | --- |
+| taa-bg-control | 1.402 | 2.188 | 0.771, 0.955, 1.063, 0.872 | 6.48 | 1.29 at +8 |
+| taa-near5 | 1.370 | 1.893 | 0.725, 0.988, 1.041, 0.844 | 7.26 | 1.08 at +7 |
+| taa-near5-repeat | 1.368 | 1.909 | 0.917, 1.038, 1.058, 0.983 | 5.67 | 1.28 at +7 |
+
+The finest deck still fails at −0.475 px vertical jitter and passes at
++0.364 px. Gradient error also regressed in the first run. The replay
+requested background placement in all three runs. Two samples in taa-near5
+recorded foreground focus at completion. The control and repeat stayed
+unfocused at all five checkpoints.
+
+For the 32-capture lateral paths, taa-bg-side-control vs taa-near5-side,
+overview fluctuation changed from 0.880 to 0.856 and far from 0.361 to
+0.374. Overview near gain was 0.826 vs 0.830. These are single sweeps.
+Far fluctuation remains a risk. Keep the fixed-cadence, per-deck, zoom,
+independent-motion and disocclusion gates open.
+
+### Timing and checks
+
+After both builds finished, taa-near5-cost sampled 80 distinct moving
+GPU frames on the RTX 4070 Laptop. Same RelWithDebInfo Vulkan GI5 setup,
+58° approach, ray queries on, PT off, 1533×857, complete residency and
+graph timings, 64 settled plus 120 warm frames, 12 updates discarded,
+no captures or concurrent tests. Median / p95 for the entire TAA resolve
+was 0.215 / 0.475 ms and for the GPU frame 5.733 / 8.996 ms.
+This diagnostic uses the previously rebuilt approach executable with the
+new shader. It excludes unrelated in-progress C++ edits.
+
+The f23efaf5 control compiled out the two ray-query blocks in main while
+retaining the same variant, shared acceleration structure and basic TAA.
+The first control (taa-near5-off-cost) had a 111.899 ms median GPU frame
+and seven TAA samples over 1 ms. Exclude it from the cost estimate.
+The repeat (taa-near5-off-cost-b) measured 0.099 / 0.156 ms TAA and
+5.119 / 8.547 ms GPU frame. The first candidate minus this control gives
++0.115 / +0.320 ms on the respective TAA percentiles. The p95 difference
+exceeds the proposed 0.30 ms budget. Restore and verify shader 47e30bc5.
+
+glslangValidator passed for Vulkan 1.2 with ray queries and OpenGL without
+them. Debug KimPeanutEngine built. CTest preview and run selected all six
+TemporalAaPassTest and TemporalAaStationaryHistoryTest cases, all passed.
+Python unittest discovery for conveyor_*metrics_test.py passed 11/11.
+Scoped placement and whitespace checks passed.
+
+Debug Vulkan with validation verified the moving endpoint, valid history
+and settled hold in taa-near5-debug-30736 at 1533×857. The canonical
+Sponza check reached full residency at the same extent with TAA, GI5 mode
+3 and ray-query shadows. Captures under save/screenshots/validation are
+taa-near5-sponza-base_color.png and taa-near5-sponza-scene_color.png.
+Mean absolute RGB changes vs scale-resident-sponza were 3.96 and 3.31
+display levels respectively at unmatched jitter. The scene retains textured
+fabric, brickwork and lighting. This is a smoke check. No required graph
+failure or logged validation error. Existing unused vertex output location
+7 warnings remain. OpenGL was compile-checked only.
+
 ## Approach correction
 
 Aim to lower matched deck band error at all five approach checkpoints, retain at least 0.8 front-row gradient gain on arrival, and check the previous lateral paths. Inspected G-buffer validity, TAA bindings and resolve, and the reference collector. Use temporary shader instrumentation to distinguish rejected motion, rejected history and filtering. Keep pixel policy in the shader and reuse existing history and frame verification. No new engine resources planned.
