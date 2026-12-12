@@ -511,8 +511,8 @@ The larger repeated reference sweep remains open.
 - [x] Add local subpixel visibility sampling for moving thin geometry on ray-query pipelines. [Fast-motion experiments](../../.spec/journal/2026-12-12-fast-conveyor-taa.md#local-visibility-experiments)
 - [x] Filter distant moving bands, measure near contrast and isolate local AA GPU cost at both camera distances. [Distance comparison](../../.spec/journal/2026-12-12-fast-conveyor-taa.md#distance-aware-moving-taa)
 - [x] Preserve submitted object motion during scalar shadow redraws and compare moving TAA against the same settled poses along the camera approach. [Approach correction](../../.spec/journal/2026-12-12-fast-conveyor-taa.md#approach-correction)
-- [ ] Reduce continuous edge shimmer with a fixed-cadence camera replay and preserve front-row contrast.
-- [ ] Extend moving-TAA acceptance to independent object motion and disocclusion.
+- [ ] Freeze [fixed-cadence motion tests](.plan/R7.3-taa-local-aa.md#validation) with per-deck detail, independent motion, disocclusion and stop recovery.
+- [ ] Implement the [single temporal resolve](.plan/R7.3-taa-local-aa.md#resolve) and compare spatial filtering and optional visibility sampling against local AA disabled. Require both quality and GPU gates.
 
 ## Document ownership
 
