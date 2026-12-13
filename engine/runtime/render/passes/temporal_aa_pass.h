@@ -55,7 +55,7 @@ namespace kpengine::render
                     graphics::CommandRecorder &recorder, bool camera_history_valid,
                     Vector2f current_jitter, float history_weight_scale = 1.0f,
                     const CameraData &camera = {}, uint64_t geometry_revision = 0,
-                    graphics::AccelerationStructureHandle scene_tlas = {});
+                    graphics::AccelerationStructureHandle scene_tlas = {}, bool full_stationary_history = false);
 
         bool HistoryValid() const noexcept { return history_valid_; }
         uint32_t ReadIndex() const noexcept { return read_index_; }

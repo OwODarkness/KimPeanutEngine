@@ -341,6 +341,8 @@ namespace kpengine::render
         c.inputs["history"] = Texture(Role::TemporalAaHistoryRead); c.outputs["color"] = Texture(Role::TemporalAaOutput, Usage::ColorAttachment);
         c.parameters["history_weight_scale"] = {PipelineParameterContract::Kind::Number, data::PipelineParameter{1.0}, 0.0, 1.0};
         c.parameters["history_weight_scale"].impact = PipelineParameterContract::Impact::History;
+        c.parameters["full_stationary_history"] = {PipelineParameterContract::Kind::Boolean, data::PipelineParameter{false}};
+        c.parameters["full_stationary_history"].impact = PipelineParameterContract::Impact::History;
         c.metrics.push_back({"stationary_samples", GraphMetricUnit::Count, GraphMetricAggregation::Sum, "TemporalAaPass"});
         add(FixedRenderPassId::TemporalAaResolve, std::move(c));
         c = {}; c.type = "render.path_trace"; c.owner = "Render/PathTracingPass"; c.required_capabilities = {"path_tracing"}; c.tags = {"render", "path_tracing"};

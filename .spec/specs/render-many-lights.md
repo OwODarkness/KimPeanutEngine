@@ -82,6 +82,25 @@ transparency, volumetrics and a new shadow atlas from this experiment.
   Limit sparse lighting and overall frame p95 regressions to the greater of
   5% or 0.1 ms each. Report CPU rebuild tails, VRAM and pacing separately.
 
+### Candle Dungeon shimmer gate
+
+Repeat the [fixed-camera and stepped isolation](../journal/2026-12-13-dungeon-shimmer.md)
+on the same build, then replay the 120-frame walk. Use the current sampled
+path and same-build exact clustered lighting as the two references. Match
+TAA phase, pose, exposure, resolution and shadow mode. Isolate with flames
+held off, then repeat the final comparison with live flames. Use the
+[Shader Lab temporal analyzer](../../tools/validation/shader_lab/README.md#temporal-noise-and-shimmer)
+for fixed-camera RMS and same-pose residuals.
+
+- Require at least 50% less full-frame temporal RMS than the reproduced sampled
+  baseline at rest and across the matched camera walk. Check the chandeliers,
+  candle rows and piers for local regressions. Keep the existing HDR energy,
+  image, per-region motion and light-removal gates above.
+- Keep the dense budget at 16 scores, at most three local BRDF evaluations and
+  at most three local point queries. Time the whole candidate, including
+  reconstruction if added, against the existing cost gate. Report the cost
+  delta against the current sampled path as well as exact clustered lighting.
+
 ## Validation plan
 
 Use [Level 3](../../docs/validation_matrix.md) for implementation. Preview

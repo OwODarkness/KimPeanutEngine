@@ -35,7 +35,7 @@
       "id": "temporal_aa_resolve",
       "type": "render.temporal_aa",
       "type_version": 1,
-      "parameters": {"history_weight_scale": 0.8},
+      "parameters": {"history_weight_scale": 0.8, "full_stationary_history": true},
       "when": {"feature": "taa"},
       "inputs": {"hdr": "raster.hdr", "gbuffer": "raster.gbuffer", "history": "$imports.taa_history"},
       "outputs": {"color": {"resource": "$imports.taa_output", "load": "native"}}

@@ -425,6 +425,7 @@ TEST(PipelineCompilerTest, CandleDungeonParticlesUseManyLightsAndOptionalTempora
         {
             const auto &resolve = Instance(plan, FixedRenderPassId::TemporalAaResolve).bindings;
             EXPECT_DOUBLE_EQ(std::get<double>(resolve.parameters.at("history_weight_scale")), 0.8);
+            EXPECT_TRUE(std::get<bool>(resolve.parameters.at("full_stationary_history")));
             EXPECT_EQ(resolve.inputs.at("hdr"), particles.outputs.at("hdr"));
             EXPECT_EQ(resolve.inputs.at("gbuffer"), particles.inputs.at("gbuffer"));
             EXPECT_EQ(tone_map.inputs.at("hdr"), resolve.outputs.at("color"));

@@ -173,6 +173,57 @@ If visibility guiding becomes necessary, retain a short per-tile list of
 recently visible lights with fresh exploration, keyed by scene epoch and
 `LightHandle` generation. Packed array indices are frame-local.
 
+### Candle Dungeon follow-up
+
+The [isolation capture](../../../.spec/journal/2026-12-13-dungeon-shimmer.md)
+held lighting and camera settings across particle controls. With particles
+absent, exact local lighting lowered fixed-camera temporal RMS from 6.13 to
+1.15 RGB codes and three-pose residual variation from 11.38 to 1.94. This
+isolates the sampled lighting path. The relative impact of candidate changes,
+visibility outcomes and TAA still needs measurement.
+
+1. **Split the controls in Shader Lab.** Let validation hold or sweep the
+   submitted Many Lights phase while the projection jitter and TAA policy
+   continue as configured. Compare fixed and advancing lighting phases with
+   the same projection sequence, then repeat the advancing phase on a fixed
+   projection without TAA. Use a raw linear receiver crop before resolve and
+   the final `scene_color` sequence. Keep the shadow mode identical across
+   comparisons. If raw noise concentrates at occluded receivers, add a small
+   known-visibility HDR case and count selected rays that return no light.
+   Reuse `DeferredLightingPass`'s phase and advance it on accepted frames.
+2. **Test a receiver-aware second exact light.** In ranked dense cells,
+   choose it from the eight promoted entries already scored by the shader.
+   Keep the existing primary and choose the highest-scoring other entry by
+   a deterministic receiver score. Exclude both exact lights from the reservoir
+   and combine the existing residual strata into one weighted reservoir. Its contribution
+   remains `sum(proposal weights) / selected score × visible RGB`. Retain the
+   inverse-inclusion weights and sampling support for every remaining light.
+   Compare this `2 exact + 1 sampled` variant against `1 exact + 2 sampled`
+   with 16 scores and at most three full evaluations and point queries in
+   both. Try an occluded runner-up and a glossy highlight before considering
+   use in the dungeon. If the diagnostic instead points to random sequence
+   quality, test a decorrelated low-discrepancy sequence for the two existing
+   reservoir choices with the proposal and budget fixed. Test changes separately.
+3. **Reconstruct only the residual if sampling changes miss the gate.**
+   Follow the ML3 graph design above. Reproject and filter the stochastic
+   local direct-light term before composing it with exact lighting. Reject
+   history on disocclusion, invalid surface identity and lighting changes.
+   Compare exact, unfiltered sampled and reconstructed outputs on the same
+   continuous walk, including a newly revealed light and a light removal.
+
+`sample_local` and the existing RG6 promoted prefix own the first sampler
+experiment. The unranked overflow slice continues to use the existing domain
+and estimator. The phase control and sampler A/B fit the current Render
+boundary and need no additional GPU pass, history buffer or RHI contract.
+The [ML3 acceptance](../../../.spec/specs/render-many-lights.md#candle-dungeon-shimmer-gate)
+sets the decision point for adding reconstruction.
+
+For stationary noise, Candle Dungeon enables `full_stationary_history` in
+its TAA resolve. This uses the accepted stationary sample count without the
+scene's moving-history scale. The user's TAA weight and existing history
+invalidation still apply. Keep the moving-history scale at 0.8 while the
+separate motion quality gate remains open.
+
 ## ML4 — Integration and boundaries
 
 - **First target.** Vulkan opaque raster point and spot lights. Validate both
@@ -197,7 +248,10 @@ recently visible lights with fresh exploration, keyed by scene epoch and
   and [SIGGRAPH 2025 presentation](https://advances.realtimerendering.com/s2025/content/MegaLights_Stochastic_Direct_Lighting_2025.pdf)
   describe sample budgets, visible-light guidance, visibility and denoising.
   Adopt bounded visibility and keep exploring previously hidden lights.
-  Defer the multi-pass guiding and reconstruction machinery until measured.
+  In the Candle Dungeon follow-up, use the distinction between per-receiver
+  importance and expensive visibility to test the existing ranked prefix
+  before adding a temporal visibility list. Defer reconstruction until the
+  sampler is measured.
 - Filament's [Froxelizer.h](https://github.com/google/filament/blob/863e7d72420e99f4efbed8cafa6a343f3407018d/filament/src/Froxelizer.h)
   separates preparation, light assignment and GPU commit. Keep the existing
   RG6 owner and upload boundary. Its packed limits are specific to Filament.

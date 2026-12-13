@@ -180,3 +180,31 @@ Exit 0 (`checks_met`) means the fixture met these numerical checks. Exit 1 (`rev
 lists suggested investigations in `issues`. Exit 2 (`inconclusive`) indicates invalid
 or missing inputs. Inspect motion, color transitions and contact in the original scene
 before judging realism. These display-code checks cannot establish physical radiance.
+
+## Temporal noise and shimmer
+
+Capture an ordered sequence of distinct `scene_color` frames through MCP. Start
+after textures and temporal history have settled. For a fixed-camera test, hold
+the pose, viewport, exposure, and scene state. For a control, repeat with one
+setting changed and match frame count and capture cadence. Record frame IDs
+and effective passes from MCP. To isolate moving-camera artifacts, follow the
+same route and supply a settled capture at each matching camera pose. Hold
+unrelated animation for the motion test.
+
+Run the analysis with Python 3, NumPy, and Pillow.
+
+```powershell
+python -B tools/validation/shader_lab/temporal_noise.py `
+  --frames on0.png on1.png on2.png --control off0.png off1.png off2.png `
+  --heatmap save/screenshots/validation/temporal-comparison.png
+```
+
+Use `--region X Y W H` to focus on a surface or silhouette. For a moving
+sequence, add `--references` in pose order and `--control-references` for the
+control. With references, the tool subtracts the settled image at each pose
+before measuring changes between frames. The report includes temporal RMS, the
+95th-percentile pixel RMS, and the peak location in RGB display codes. The
+heatmap uses a common scale for all panels. Compare the control's residual
+variation and its location before attributing flicker to the setting tested.
+PNG captures give sampled display-space variation. Capture cadence and
+same-pose alignment must be verified from the experiment record.

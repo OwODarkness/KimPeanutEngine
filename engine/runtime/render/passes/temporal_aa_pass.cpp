@@ -175,7 +175,8 @@ namespace kpengine::render
         FrameContext &frame_context, RenderTarget &scene_hdr, RenderTarget &gbuffer, RenderTarget &history_input,
         const FullscreenPassResources &fullscreen, graphics::CommandRecorder &recorder,
         bool camera_history_valid, Vector2f current_jitter, float history_weight_scale,
-        const CameraData &camera, uint64_t geometry_revision, graphics::AccelerationStructureHandle scene_tlas)
+        const CameraData &camera, uint64_t geometry_revision, graphics::AccelerationStructureHandle scene_tlas,
+        bool full_stationary_history)
     {
         RenderTarget *const history = &history_input;
         if (!pipeline_.IsValid() || ray_query_ != scene_tlas.IsValid() || !scene_hdr.IsValid() || !gbuffer.IsValid() ||
@@ -193,7 +194,8 @@ namespace kpengine::render
         };
         const float stationary_weight = stationary_samples_ /
             (stationary_samples_ + 1.0f) *
-            std::clamp(settings_.history_weight / 0.9f, 0.0f, 1.0f) * history_weight_scale;
+            std::clamp(settings_.history_weight / 0.9f, 0.0f, 1.0f) *
+            (full_stationary_history ? 1.0f : history_weight_scale);
         Options options{
             {history_valid_ && camera_history_valid ? 1.0f : 0.0f,
              settings_.history_weight * history_weight_scale, current_jitter.x_, current_jitter.y_},

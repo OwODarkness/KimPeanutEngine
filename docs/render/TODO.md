@@ -13,6 +13,7 @@ details and stage checklists belong in the linked submodule documents.
 - [x] **ML1** — retain complete proposal coverage through both RG6 overflow paths.
 - [ ] **ML2** — test the bounded estimator against exact local lighting.
 - [ ] **ML3** — resolve measured noise and motion failures within the time budget.
+  Run the [Candle Dungeon sampling and phase experiments](.plan/many-lights.md#candle-dungeon-follow-up).
 - [ ] **ML4** — qualify live performance, quality, recovery and backend fallback.
 
 ## Water tank

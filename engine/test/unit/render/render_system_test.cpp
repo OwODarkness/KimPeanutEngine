@@ -2040,17 +2040,19 @@ TEST(TemporalAaPassTest, StationaryUniformRequiresAcceptedCameraAndGeometry)
     frame.Initialize(backend, 4096);
     frame.Begin(0, {}, {320, 200});
     CameraData camera{};
-    auto read_stationary = [&](uint64_t revision)
+    auto read_stationary = [&](uint64_t revision, float scale = 1.0f, bool full_history = false)
     {
         EXPECT_TRUE(pass.Record(frame, *targets.GetTarget(RenderTargetName::SceneColor),
             *targets.GetTarget(RenderTargetName::GBuffer), *pass.HistoryTarget(pass.ReadIndex()),
-            fullscreen, *backend.GetCommandRecorder(), true, {}, 1.0f, camera, revision));
+            fullscreen, *backend.GetCommandRecorder(), true, {}, scale, camera, revision, {}, full_history));
         const auto &binding = probe->resource_binding_snapshots.back().bindings.back();
         const auto &uniform = std::get<graphics::UniformBufferBinding>(binding);
         EXPECT_GE(uniform.range, 2 * sizeof(Vector4f));
-        Vector4f stationary;
+        Vector4f options, stationary;
         const auto *bytes = static_cast<const std::byte *>(
             backend.MapUniformBuffer(uniform.buffer, frame.GetUniformCapacity()));
+        std::memcpy(&options, bytes + uniform.offset, sizeof(options));
+        EXPECT_FLOAT_EQ(options.y_, 0.9f * scale);
         std::memcpy(&stationary, bytes + uniform.offset + sizeof(Vector4f), sizeof(stationary));
         return stationary;
     };
@@ -2059,6 +2061,10 @@ TEST(TemporalAaPassTest, StationaryUniformRequiresAcceptedCameraAndGeometry)
     auto stationary = read_stationary(1);
     EXPECT_FLOAT_EQ(stationary.x_, 1.0f);
     EXPECT_FLOAT_EQ(stationary.y_, 0.5f);
+    pass.CommitSubmittedFrame(false);
+    EXPECT_FLOAT_EQ(read_stationary(1, 0.8f).y_, 0.4f);
+    pass.CommitSubmittedFrame(false);
+    EXPECT_FLOAT_EQ(read_stationary(1, 0.8f, true).y_, 0.5f);
     pass.CommitSubmittedFrame(false);
     EXPECT_FLOAT_EQ(read_stationary(1).y_, 0.5f);
     pass.CommitSubmittedFrame(true);

@@ -2115,7 +2115,8 @@ namespace kpengine::render
             fullscreen_pass_resources_, active_pass_context_->GetRecorder(),
             profile_.temporal_aa_history_valid,
             current_temporal_jitter_, static_cast<float>(std::get<double>(active_instance_->parameters.at("history_weight_scale"))),
-            scene_camera_.GetCameraData(), render_world_->GetRevision(), scene_tlas);
+            scene_camera_.GetCameraData(), render_world_->GetRevision(), scene_tlas,
+            std::get<bool>(active_instance_->parameters.at("full_stationary_history")));
         active_pass_context_->RecordMetric("stationary_samples", temporal_aa_pass_.StationarySamples());
         if (recorded)
             AddProfileDraws(1, 1);
