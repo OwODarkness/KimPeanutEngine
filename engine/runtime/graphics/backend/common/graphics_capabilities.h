@@ -47,6 +47,15 @@ namespace kpengine::graphics
         uint32_t max_compute_shared_bytes = 0;
         uint32_t max_storage_buffers_per_stage = 0;
         bool rgba8_d24s8_only = false;
+        // A nonzero mask makes format support explicit for a restricted backend.
+        uint32_t sampled_format_mask = 0;
+        uint32_t render_target_format_mask = 0;
+
+        static constexpr uint32_t TextureFormatBit(TextureFormat format) noexcept
+        {
+            const auto index = static_cast<uint32_t>(format);
+            return index > 0 && index < 32 ? 1u << index : 0;
+        }
 
         constexpr bool SupportsComputeIndirect() const noexcept
         { return compute && indexed_multi_draw_indirect && indirect_first_instance && max_draw_indirect_count != 0; }
@@ -62,6 +71,8 @@ namespace kpengine::graphics
 
         constexpr bool SupportsTextureFormat(TextureFormat format) const noexcept
         {
+            if (sampled_format_mask)
+                return (sampled_format_mask & TextureFormatBit(format)) != 0;
             if (rgba8_d24s8_only)
                 return format == TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM ||
                        format == TextureFormat::TEXTURE_FORMAT_D24S8;
@@ -80,6 +91,13 @@ namespace kpengine::graphics
             default:
                 return true;
             }
+        }
+
+        constexpr bool SupportsRenderTargetFormat(TextureFormat format) const noexcept
+        {
+            if (render_target_format_mask)
+                return (render_target_format_mask & TextureFormatBit(format)) != 0;
+            return SupportsTextureFormat(format);
         }
 
         constexpr bool SupportsRayQueryShadows() const noexcept

@@ -9,16 +9,18 @@ namespace kpengine::graphics
     {
         std::string why;
         const auto &r = d.raster_state;
-        if (!ready_ || pass_ || !ValidatePipelineDesc(d, GetGraphicsAPI(), &why) ||
+        if (!ready_ || !ValidatePipelineDesc(d, GetGraphicsAPI(), &why) ||
             d.primitive_topology_type != PrimitiveTopologyType::PRIMITIVE_TOPOLOGY_TRIANGLE_LIST ||
             r.polygon_mode != PolygonMode::POLYGON_MODE_FILL || r.depth_clamp_enabled ||
-            r.rasterizer_discard_enabled || r.depth_bias_enabled || d.blend_attachment_state.blend_enabled ||
+            r.rasterizer_discard_enabled ||
             d.multisample_state.rasterization_samples != 1 || d.multisample_state.sample_shading_enabled ||
             d.multisample_state.alpha_to_coverage_enable || d.multisample_state.alpha_to_one_enable ||
-            d.color_attachment_formats.size() != 1 ||
-            d.color_attachment_formats.front() != TextureFormat::TEXTURE_FORMAT_RGBA8_UNORM ||
+            d.color_attachment_formats.size() > capabilities_.max_color_attachments ||
+            std::ranges::any_of(d.color_attachment_formats, [this](auto format) {
+                return !SupportsColorAttachment(format);
+            }) ||
             (d.depth_attachment_format != TextureFormat::TEXTURE_FORMAT_UNKNOW &&
-             d.depth_attachment_format != TextureFormat::TEXTURE_FORMAT_D24S8))
+             !SupportsDepthAttachment(d.depth_attachment_format)))
         {
             Fail(why.empty() ? "Unsupported WebGL 2 pipeline" : why);
             return {};
@@ -65,7 +67,16 @@ namespace kpengine::graphics
                 Fail(std::string("Program link: ") + log);
             }
         }
-        if (!linked || !ConfigureBindings(program))
+        bool configured = false;
+        if (linked)
+        {
+            GLint previous{};
+            glGetIntegerv(GL_CURRENT_PROGRAM, &previous);
+            glUseProgram(program.name);
+            configured = ConfigureBindings(program);
+            glUseProgram(previous);
+        }
+        if (!configured)
         {
             glDeleteProgram(program.name);
             return {};
@@ -85,17 +96,26 @@ namespace kpengine::graphics
             {
                 if (d.descriptor_count != 1 ||
                     (d.stage_flag != ShaderStage::SHADER_STAGE_VERTEX &&
-                     d.stage_flag != ShaderStage::SHADER_STAGE_FRAGMENT))
+                     d.stage_flag != ShaderStage::SHADER_STAGE_FRAGMENT &&
+                     d.stage_flag != ShaderStage::SHADER_STAGE_VERTEX_FRAGMENT))
                     return Fail("Unsupported descriptor stage or array");
                 const auto suffix = std::to_string(i) + "_" + std::to_string(d.binding);
-                if (d.descriptor_type == DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER)
+                const bool storage = d.descriptor_type == DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                if (d.descriptor_type == DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER || storage)
                 {
-                    const auto location = glGetUniformLocation(p.name, ("kp_texture_" + suffix).c_str());
+                    const auto prefix = storage ? "kp_storage_" : "kp_texture_";
+                    const auto location = glGetUniformLocation(p.name, (prefix + suffix).c_str());
+                    if (location < 0 && !storage)
+                    {
+                        // Shared layouts can include textures unused by a linked variant.
+                        p.slots[i][d.binding] = {d.descriptor_type, GL_INVALID_INDEX, 0, -1};
+                        continue;
+                    }
                     if (location < 0 || unit >= max_units_) return Fail("Invalid sampler binding " + suffix);
-                    glUseProgram(p.name);
+                    const auto range = storage ? glGetUniformLocation(p.name, ("kp_storage_range_" + suffix).c_str()) : -1;
+                    if (storage && range < 0) return Fail("Missing storage word range " + suffix);
                     glUniform1i(location, unit);
-                    glUseProgram(0);
-                    p.slots[i][d.binding] = {d.descriptor_type, unit++, 0};
+                    p.slots[i][d.binding] = {d.descriptor_type, unit++, 0, range};
                 }
                 else if (d.descriptor_type == DescriptorType::DESCRIPTOR_TYPE_UNIFORM ||
                          d.descriptor_type == DescriptorType::DESCRIPTOR_TYPE_UNIFORM_DYNAMIC)
@@ -113,6 +133,21 @@ namespace kpengine::graphics
         GLint active{};
         glGetProgramiv(p.name, GL_ACTIVE_UNIFORM_BLOCKS, &active);
         if (active != block) return Fail("Undeclared uniform block");
+        glGetProgramiv(p.name, GL_ACTIVE_UNIFORMS, &active);
+        GLuint active_samplers = 0;
+        for (GLint i = 0; i < active; ++i)
+        {
+            char name[1]{};
+            GLint size{};
+            GLenum type{};
+            glGetActiveUniform(p.name, i, sizeof(name), nullptr, &size, &type, name);
+            if (type == GL_SAMPLER_2D || type == GL_UNSIGNED_INT_SAMPLER_2D)
+            {
+                if (size != 1) return Fail("Unsupported sampler array");
+                ++active_samplers;
+            }
+        }
+        if (active_samplers != unit) return Fail("Undeclared texture or storage sampler");
         return true;
     }
 
@@ -120,8 +155,7 @@ namespace kpengine::graphics
     {
         auto *p = programs_.Get(h);
         if (!p) return false;
-        if (pipeline_ == h) geometry_bound_ = false;
-        Retire(Kind::Vao, p->vao);
+        RetireVertexArrays(*p);
         Retire(Kind::Program, p->name);
         return programs_.Drop(h);
     }
@@ -140,12 +174,23 @@ namespace kpengine::graphics
                 std::visit([](auto &x) { return x.set; }, binding) != desc.set) return {};
         }
         if (!CheckBindings(set, {}, false)) return {};
-        return sets_.Add(std::move(set));
+        const auto handle = sets_.Add(std::move(set));
+        if (!desc.persistent) transient_sets_.emplace_back(submitted_ + 1, handle);
+        return handle;
     }
 
     bool WebGL2Backend::DestroyResourceBindingSet(DescriptorSetHandle h)
     {
         return sets_.Drop(h);
+    }
+
+    void WebGL2Backend::BindTextureUnit(GLuint unit, GLuint texture, GLuint sampler, bool upload)
+    {
+        auto &bound = texture_units_[unit];
+        if (bound.texture != texture || upload) glActiveTexture(GL_TEXTURE0 + unit);
+        if (bound.texture != texture) glBindTexture(GL_TEXTURE_2D, texture);
+        if (bound.sampler != sampler || !bound.texture) glBindSampler(unit, sampler);
+        bound = {texture, sampler};
     }
 
     bool WebGL2Backend::CheckBindings(const Set &set, const DynamicUniformOffsets &offsets, bool apply)
@@ -160,7 +205,8 @@ namespace kpengine::graphics
             {
                 auto &slot = slots.at(u->binding);
                 auto *b = buffers_.Get(u->buffer);
-                if (!slot.bytes || !b || u->range < slot.bytes || u->offset > b->staging.size()) return false;
+                if (!slot.bytes || !b || b->storage_texture ||
+                    u->range < slot.bytes || u->offset > b->staging.size()) return false;
                 size_t start = u->offset;
                 if (slot.type == DescriptorType::DESCRIPTOR_TYPE_UNIFORM_DYNAMIC && !offsets.empty())
                 {
@@ -183,12 +229,30 @@ namespace kpengine::graphics
                 auto &slot = slots.at(s->binding);
                 auto *image = images_.Get(s->texture);
                 auto *sampler = samplers_.Get(s->sampler);
-                if (slot.bytes || !image || !sampler || image->depth ||
-                    (apply && s->texture == GetRenderTargetColor(target_))) return false;
+                if (slot.type != DescriptorType::DESCRIPTOR_TYPE_COMBINE_IMAGE_SAMPLER ||
+                    !image || !sampler || !image->sampleable) return false;
+                if (!apply || slot.unit == GL_INVALID_INDEX) continue;
+                if (auto *target = targets_.Get(target_); image->attachment && target &&
+                    (target->depth == s->texture ||
+                     std::ranges::find(target->colors, s->texture) != target->colors.end()))
+                    return false;
+                BindTextureUnit(slot.unit, image->name, image->depth ? sampler->depth : sampler->regular);
+            }
+            else if (auto *storage = std::get_if<StorageBufferBinding>(&value))
+            {
+                const auto &slot = slots.at(storage->binding);
+                auto *buffer = buffers_.Get(storage->buffer);
+                constexpr auto word = sizeof(uint32_t);
+                if (slot.type != DescriptorType::DESCRIPTOR_TYPE_STORAGE_BUFFER || !buffer ||
+                    !buffer->storage_texture || storage->access != StorageBindingAccess::ReadOnly ||
+                    storage->range % word ||
+                    !ValidateStorageBufferBinding(*storage, buffer->desc,
+                        capabilities_.storage_buffer_offset_alignment,
+                        capabilities_.max_readonly_storage_buffer_bytes)) return false;
                 if (!apply) continue;
-                glActiveTexture(GL_TEXTURE0 + slot.unit);
-                glBindTexture(GL_TEXTURE_2D, image->name);
-                glBindSampler(slot.unit, *sampler);
+                BindTextureUnit(slot.unit, buffer->storage_texture, 0, buffer->end > buffer->first);
+                FlushReadOnlyStorage(*buffer);
+                glUniform2ui(slot.storage_range, storage->offset / word, storage->range / word);
             }
             else return false;
         }
@@ -223,6 +287,10 @@ namespace kpengine::graphics
                 else if (auto *s = std::get_if<SampledTextureBinding>(&v))
                 {
                     if (!images_.Get(s->texture) || !samplers_.Get(s->sampler)) return false;
+                }
+                else if (auto *storage = std::get_if<StorageBufferBinding>(&v))
+                {
+                    if (!buffers_.Get(storage->buffer)) return false;
                 }
             }
         }

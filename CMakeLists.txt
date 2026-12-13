@@ -5,6 +5,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 if(EMSCRIPTEN)
+    if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+        set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
+    endif()
     # Keep the desktop SDK and editor dependency graph out of the browser.
     add_subdirectory(engine/runtime/core/math)
     add_subdirectory(engine/runtime/graphics)

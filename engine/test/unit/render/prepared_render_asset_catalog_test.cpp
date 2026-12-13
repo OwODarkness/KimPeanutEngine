@@ -137,6 +137,11 @@ TEST(PreparedRenderAssetCatalogTest, PreservesEsVersionAndInsertsTargetDefines)
     EXPECT_EQ(source, "#version 300 es\r\n#define KP_GRAPHICS_API_WEBGL2 1\n#define SLOT 3\n#define COUNT 4\nvoid main() {}");
     source = "#version 450\nvoid main() {}";
     EXPECT_FALSE(resource::PrepareWebGL2Source(source, macros));
+    source = "#version 460\r\n// kp: webgl2\r\nvoid main() {}";
+    ASSERT_TRUE(resource::PrepareWebGL2Source(source, macros));
+    EXPECT_TRUE(source.starts_with("#version 300 es\r\n#define KP_GRAPHICS_API_WEBGL2 1\n"));
+    EXPECT_NE(source.find("kp_load_storage_vec4"), std::string::npos);
+    EXPECT_TRUE(source.ends_with("// kp: webgl2\r\nvoid main() {}"));
 }
 
 TEST(PreparedRenderAssetCatalogTest, WebGL2RequiresMatchingEsArtifacts)

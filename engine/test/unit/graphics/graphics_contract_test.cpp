@@ -726,6 +726,19 @@ TEST(GraphicsCapabilities, RestrictedRasterFormatsRejectImplicitDesktopDefaults)
     EXPECT_FALSE(caps.SupportsComputeIndirect());
 }
 
+TEST(GraphicsCapabilities, DistinguishesSamplingFromColorAttachmentSupport)
+{
+    using Format = TextureFormat;
+    kpengine::graphics::GraphicsCapabilities caps;
+    caps.sampled_format_mask = caps.TextureFormatBit(Format::TEXTURE_FORMAT_RGBA8_UNORM) |
+                               caps.TextureFormatBit(Format::TEXTURE_FORMAT_RGBA16F);
+    caps.render_target_format_mask = caps.TextureFormatBit(Format::TEXTURE_FORMAT_RGBA8_UNORM);
+    EXPECT_TRUE(caps.SupportsTextureFormat(Format::TEXTURE_FORMAT_RGBA16F));
+    EXPECT_FALSE(caps.SupportsRenderTargetFormat(Format::TEXTURE_FORMAT_RGBA16F));
+    EXPECT_TRUE(caps.SupportsRenderTargetFormat(Format::TEXTURE_FORMAT_RGBA8_UNORM));
+    EXPECT_FALSE(caps.SupportsTextureFormat(Format::TEXTURE_FORMAT_BC3_UNORM));
+}
+
 TEST(PipelineValidation, AcceptsDepthOnlyAndColorOnlyAttachmentLayouts)
 {
     kpengine::data::ShaderData vertex = MakeOpenGlShader(ShaderStage::SHADER_STAGE_VERTEX);

@@ -68,11 +68,19 @@ namespace kpengine::graphics
         glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &max_attributes_);
         glGetIntegerv(GL_MAX_UNIFORM_BUFFER_BINDINGS, &max_blocks_);
         glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &max_units_);
+        texture_units_.resize(max_units_);
         glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &fragment);
         glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &vertex);
         capabilities_.max_sampled_textures_per_shader_stage = std::min(vertex, fragment);
-        capabilities_.max_color_attachments = 1;
-        capabilities_.rgba8_d24s8_only = true;
+        capabilities_.max_readonly_storage_buffer_bytes = 16ull *
+            std::min<uint64_t>(1024, max_texture_) * std::min<uint64_t>(1024, max_texture_);
+        capabilities_.storage_buffer_offset_alignment = sizeof(uint32_t) * 4;
+        GLint attachments{}, buffers{};
+        glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &attachments);
+        glGetIntegerv(GL_MAX_DRAW_BUFFERS, &buffers);
+        capabilities_.max_color_attachments = std::min(max_colors,
+            static_cast<uint32_t>(std::max(0, std::min(attachments, buffers))));
+        ConfigureTextureFormats(emscripten_webgl_enable_extension(context_, "EXT_color_buffer_float"));
         ++generation_;
         ready_ = true;
         IsFrameReady();
@@ -81,17 +89,18 @@ namespace kpengine::graphics
     bool WebGL2Backend::IsFrameReady()
     {
         if (!ready_ || recording_ || emscripten_is_webgl_context_lost(context_)) return false;
-        if (fence_)
+        while (completed_ < submitted_)
         {
-            const auto result = glClientWaitSync(fence_, 0, 0);
-            if (result == GL_TIMEOUT_EXPIRED) return false;
+            const auto result = glClientWaitSync(fences_[completed_ % frames_in_flight], 0, 0);
+            if (result == GL_TIMEOUT_EXPIRED) break;
             if (result == GL_WAIT_FAILED)
             {
                 ready_ = false;
                 return Fail("Submission fence failed");
             }
-            Complete();
+            CompleteSubmission();
         }
+        if (submitted_ - completed_ == frames_in_flight) return false;
         return emscripten_webgl_get_drawing_buffer_size(context_, &width_, &height_) == EMSCRIPTEN_RESULT_SUCCESS &&
                width_ > 0 && height_ > 0;
     }
@@ -116,9 +125,10 @@ namespace kpengine::graphics
             EndRenderTarget();
         }
         recording_ = false;
+        auto &fence = fences_[GetCurrentFrameIndex()];
+        fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         ++submitted_;
-        fence_ = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (!fence_)
+        if (!fence)
         {
             ready_ = false;
             Fail("Could not fence WebGL submission");
@@ -131,9 +141,14 @@ namespace kpengine::graphics
         if (!name) return;
         if (recording_ || submitted_ != completed_)
         {
-            retired_.emplace_back(kind, name);
+            retired_.push_back({kind, name, submitted_ + uint64_t(recording_)});
             return;
         }
+        DeleteObject(kind, name);
+    }
+
+    void WebGL2Backend::DeleteObject(Kind kind, GLuint name)
+    {
         switch (kind)
         {
         case Kind::Buffer: glDeleteBuffers(1, &name); break;
@@ -145,17 +160,22 @@ namespace kpengine::graphics
         }
     }
 
-    void WebGL2Backend::Complete()
+    void WebGL2Backend::CompleteSubmission()
     {
-        if (fence_) glDeleteSync(fence_);
-        fence_ = nullptr;
-        completed_ = submitted_;
-        for (auto [kind, name] : retired_) Retire(kind, name);
-        retired_.clear();
-        for (auto it = sets_.live.begin(); it != sets_.live.end();)
+        auto &fence = fences_[completed_ % frames_in_flight];
+        if (fence) glDeleteSync(fence);
+        fence = nullptr;
+        ++completed_;
+        while (!retired_.empty() && retired_.front().serial <= completed_)
         {
-            auto current = it++;
-            if (!current->second.desc.persistent) sets_.Drop(current->first);
+            const auto &object = retired_.front();
+            DeleteObject(object.kind, object.name);
+            retired_.pop_front();
+        }
+        while (!transient_sets_.empty() && transient_sets_.front().first <= completed_)
+        {
+            sets_.Drop(transient_sets_.front().second);
+            transient_sets_.pop_front();
         }
     }
 
@@ -169,28 +189,41 @@ namespace kpengine::graphics
         }
         // Synchronous ownership boundary only. Normal callbacks poll the fence.
         glFinish();
-        Complete();
+        while (completed_ < submitted_) CompleteSubmission();
+        for (const auto &object : retired_) DeleteObject(object.kind, object.name);
+        retired_.clear();
+        for (const auto &set : transient_sets_) sets_.Drop(set.second);
+        transient_sets_.clear();
     }
 
     void WebGL2Backend::ResetObjects(bool lost)
     {
-        recording_ = pass_ = geometry_bound_ = false;
+        recording_ = pass_ = false;
+        vertex_array_ = 0;
         if (!lost)
         {
             WaitIdle();
             glUseProgram(0);
-            InvalidateGeometry();
             for (auto &[h, obj] : targets_.live) Retire(Kind::Target, obj.fbo);
             for (auto &[h, obj] : images_.live) Retire(Kind::Texture, obj.name);
-            for (auto &[h, obj] : buffers_.live) Retire(Kind::Buffer, obj.name);
-            for (auto &[h, obj] : programs_.live) Retire(Kind::Program, obj.name);
-            for (auto &[h, name] : samplers_.live) Retire(Kind::Sampler, name);
+            for (auto &[h, obj] : buffers_.live)
+            {
+                Retire(Kind::Buffer, obj.name);
+                Retire(Kind::Texture, obj.storage_texture);
+            }
+            for (auto &[h, obj] : programs_.live)
+            {
+                RetireVertexArrays(obj);
+                Retire(Kind::Program, obj.name);
+            }
+            for (auto &[h, names] : samplers_.live) RetireSampler(names);
         }
-        fence_ = nullptr;
+        fences_.fill(nullptr);
         pipeline_ = {};
         target_ = {};
         submitted_ = completed_ = 0;
         retired_.clear();
+        transient_sets_.clear();
         targets_.Clear();
         images_.Clear();
         buffers_.Clear();

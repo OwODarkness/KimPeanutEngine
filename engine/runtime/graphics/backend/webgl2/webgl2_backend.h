@@ -3,6 +3,8 @@
 #include "common/render_backend.h"
 #include <GLES3/gl3.h>
 #include <emscripten/html5.h>
+#include <array>
+#include <deque>
 #include <unordered_map>
 
 namespace kpengine::graphics
@@ -20,8 +22,8 @@ namespace kpengine::graphics
         void BeginFrame() override;
         void EndFrame() override;
         void WaitIdle() override;
-        uint32_t GetCurrentFrameIndex() const override { return 0; }
-        uint32_t GetFramesInFlight() const override { return 1; }
+        uint32_t GetCurrentFrameIndex() const override { return submitted_ % frames_in_flight; }
+        uint32_t GetFramesInFlight() const override { return frames_in_flight; }
         size_t GetUniformBufferAlignment() const override { return alignment_; }
         Extent2D GetRenderExtent() const override { return {uint32_t(width_), uint32_t(height_)}; }
         uint64_t GetLastSubmittedSerial() const noexcept override { return submitted_; }
@@ -52,7 +54,7 @@ namespace kpengine::graphics
         TextureHandle GetRenderTargetColor(RenderTargetHandle h) override { return GetRenderTargetColorAttachment(h, 0); }
         TextureHandle GetRenderTargetColorAttachment(RenderTargetHandle, uint32_t) override;
         TextureHandle GetRenderTargetDepthAttachment(RenderTargetHandle) override;
-        TextureHandle GetRenderTargetSampledDepthAttachment(RenderTargetHandle) override { return {}; }
+        TextureHandle GetRenderTargetSampledDepthAttachment(RenderTargetHandle) override;
         RenderTargetView GetRenderTargetView(RenderTargetHandle) override;
         PipelineHandle CreatePipelineResource(const PipelineDesc &) override;
         bool DestroyPipelineResource(PipelineHandle) override;
@@ -61,6 +63,7 @@ namespace kpengine::graphics
         void BindResourceBindingSet(PipelineHandle p, DescriptorSetHandle h) override { BindResourceBindings(p, h, {}); }
 
         bool BeginRenderTarget(RenderTargetHandle) override;
+        bool BeginRenderTargetWithColorLoad(RenderTargetHandle, RenderTargetLoadOp) override;
         bool BeginPresentation(const std::array<float, 4> *) override;
         void EndRenderTarget() override;
         bool RequireRenderTargetUsage(RenderTargetHandle, ResourceUsage, RenderTargetAttachmentScope) override;
@@ -68,6 +71,16 @@ namespace kpengine::graphics
         bool BindPipeline(PipelineHandle) override;
         void BindMesh(MeshHandle) override;
         bool BindGeometry(const GeometryView &) override;
+        const ResourceBindingSetDesc *GetResourceBindings(DescriptorSetHandle handle) const override
+        {
+            const auto it = sets_.live.find(handle);
+            return it == sets_.live.end() ? nullptr : &it->second.desc;
+        }
+        const std::vector<std::vector<DescriptorBindingDesc>> *GetPipelineBindings(PipelineHandle handle) const override
+        {
+            const auto it = programs_.live.find(handle);
+            return it == programs_.live.end() ? nullptr : &it->second.desc.descriptor_binding_descs;
+        }
         bool BindResourceBindings(PipelineHandle, DescriptorSetHandle, const DynamicUniformOffsets &) override;
         void SetViewport(const Viewport &) override;
         void SetScissor(const Scissor &) override;
@@ -102,27 +115,37 @@ namespace kpengine::graphics
         struct Buffer
         {
             GLuint name{};
+            GLuint storage_texture{};
+            uint32_t storage_width{};
             BufferDesc desc{};
             std::vector<std::byte> staging;
             size_t first = SIZE_MAX, end = 0;
         };
         struct Geometry { GeometryView view; uint32_t first, count; };
-        struct Image { GLuint name; bool attachment, depth; };
-        struct Target { GLuint fbo; RenderTargetDesc desc; TextureHandle color, depth; };
-        struct Slot { DescriptorType type; GLuint unit; size_t bytes; };
+        struct Image { GLuint name; bool attachment, sampleable, depth; };
+        struct SamplerNames { GLuint regular, depth; };
+        static constexpr uint32_t max_colors = 8;
+        struct Target
+        {
+            GLuint fbo{};
+            RenderTargetDesc desc;
+            std::vector<TextureHandle> colors;
+            TextureHandle depth;
+        };
+        struct Slot { DescriptorType type; GLuint unit; size_t bytes; GLint storage_range = -1; };
+        struct VertexArray { GLuint name{}; GeometryView view; };
         struct Program
         {
             GLuint name;
             PipelineDesc desc;
             std::vector<std::unordered_map<uint32_t, Slot>> slots;
-            Geometry geometry{};
-            GLuint vao{};
+            std::unordered_map<BufferHandle, VertexArray> vertex_arrays;
         };
         struct Set { PipelineHandle pipeline; ResourceBindingSetDesc desc; };
         Pool<BufferHandle, Buffer> buffers_;
         Pool<MeshHandle, Geometry> meshes_;
         Pool<TextureHandle, Image> images_;
-        Pool<SamplerHandle, GLuint> samplers_;
+        Pool<SamplerHandle, SamplerNames> samplers_;
         Pool<RenderTargetHandle, Target> targets_;
         Pool<PipelineHandle, Program> programs_;
         Pool<DescriptorSetHandle, Set> sets_;
@@ -130,15 +153,25 @@ namespace kpengine::graphics
         bool Fail(std::string message);
         void Restore();
         void ResetObjects(bool lost);
-        void Complete();
+        void CompleteSubmission();
         enum class Kind { Buffer, Texture, Target, Sampler, Program, Vao };
+        struct RetiredObject { Kind kind; GLuint name; uint64_t serial; };
         void Retire(Kind kind, GLuint name);
-        bool BeginPass(RenderTargetHandle, const RenderTargetDesc &);
+        static void DeleteObject(Kind kind, GLuint name);
+        void RetireSampler(const SamplerNames &names);
+        bool BeginPass(RenderTargetHandle, const RenderTargetDesc &, std::optional<RenderTargetLoadOp> color_load = {});
         bool ConfigureBindings(Program &);
+        void BindTextureUnit(GLuint unit, GLuint texture, GLuint sampler, bool upload = false);
         bool CheckBindings(const Set &, const DynamicUniformOffsets &, bool apply);
         bool BoundResourcesLive();
-        TextureHandle MakeImage(uint32_t, uint32_t, bool, const void *);
-        void InvalidateGeometry();
+        BufferHandle CreateReadOnlyStorage(const BufferDesc &, std::span<const std::byte>);
+        void FlushReadOnlyStorage(Buffer &buffer);
+        void ConfigureTextureFormats(bool color_buffer_float);
+        bool SupportsColorAttachment(TextureFormat) const noexcept;
+        bool SupportsDepthAttachment(TextureFormat) const noexcept;
+        TextureHandle MakeImage(uint32_t width, uint32_t height, GLenum internal_format,
+                                uint32_t levels, bool attachment, bool sampleable);
+        void RetireVertexArrays(Program &, BufferHandle = {});
 
         std::string canvas_;
         EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context_{};
@@ -146,12 +179,18 @@ namespace kpengine::graphics
         std::optional<std::string> error_;
         GLint alignment_{}, max_texture_{}, max_attributes_{}, max_blocks_{}, max_units_{};
         uint64_t generation_{}, submitted_{}, completed_{};
-        GLsync fence_{};
-        std::vector<std::pair<Kind, GLuint>> retired_;
+        static constexpr uint32_t frames_in_flight = 2;
+        std::array<GLsync, frames_in_flight> fences_{};
+        std::deque<RetiredObject> retired_;
+        std::deque<std::pair<uint64_t, DescriptorSetHandle>> transient_sets_;
         RenderTargetDesc active_desc_;
         RenderTargetHandle target_;
         PipelineHandle pipeline_;
         std::vector<DescriptorSetHandle> bound_;
-        bool geometry_bound_ = false;
+        struct TextureUnit { GLuint texture{}, sampler{}; };
+        std::vector<TextureUnit> texture_units_;
+        GLuint vertex_array_{};
+        IndexBufferView index_view_;
+        uint32_t first_index_{}, index_count_{};
     };
 }

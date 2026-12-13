@@ -137,11 +137,11 @@ asymmetric image.
 
 ### W3 — Bind a texture and transform
 
-- Start with one outstanding submission. Issue a fence at submission,
-  flush and poll with zero timeout on a later animation callback before
-  reusing the frame slot. Advance completed serials only on success. A
-  timeout skips the frame and yields again. Treat a wait failure as a
-  fault. The [WebGL 2 sync rules](https://registry.khronos.org/webgl/specs/latest/2.0/)
+- Use two frame slots, as Vulkan does. Issue a fence at submission,
+  flush and poll with zero timeout on later animation callbacks. Reuse a
+  slot after its fence signals and advance completion serials in order.
+  Yield when both slots are occupied. Treat a wait failure as a fault.
+  The [WebGL 2 sync rules](https://registry.khronos.org/webgl/specs/latest/2.0/)
   require returning to the event loop. Never spin on a fence.
 - Implement one RGBA8_UNORM 2D texture, sampler, depth test and a std140
   transform block. Use `ResourceBindingSetDesc`. Assign dense binding
