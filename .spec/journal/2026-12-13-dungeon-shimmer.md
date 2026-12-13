@@ -117,3 +117,25 @@ Shader Lab metrics, TAA and storage-fallback cases. All 11 passed.
 with native GPU tests enabled. `glslangValidator -V --target-env vulkan1.2`
 compiled both sampled fragment variants. The final dungeon runs had empty
 stderr logs. Placement evidence and `git diff --check` passed.
+
+## Chandelier shadow balance
+
+The upper candle sources sit up to 6.63 m above the floor. Their 5.3 m
+cutoff let the overhead directional light dominate the wheel silhouette.
+The dungeon generator owns the candle placement, point-light range and
+moon intensity. Extend the 100 chandelier point lights to 8.5 m and lower
+the moon intensity from 0.38 to 0.11. The deferred pass continues to test
+visibility from the individual candle positions using the existing ray
+budget. There are no new resources or passes.
+
+Optimized Vulkan at 1275 × 824, with the reconstruction preview, resident
+textures, 1,001 admitted lights and 30,000 live particles. Compared at the
+entrance and at (0.18, 2.70, 5.15), pitch −76°, yaw −90°. In the fixed floor
+region inside the nearest wheel silhouette, average display luminance rose
+from 16.01 to 19.91. Turning off the chandelier point-light intensities in
+the reduced-moon control dropped it to 15.00. Dimming the 24 positive-X
+candles on the nearest chandelier reduced luminance by 2.55 codes in one
+floor crop and 0.46 in the opposite crop. The control levels kept all flame
+emitters active and were removed after capture. Verified the generated
+values and checked that the authored level update touched only the 100
+ranges and moon intensity. Captures use the `kp-dungeon-chandelier-` prefix.

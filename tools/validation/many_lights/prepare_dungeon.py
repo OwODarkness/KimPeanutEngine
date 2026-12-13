@@ -372,7 +372,8 @@ class Hall:
         for z, y in ((-1.6, 4.36), (-10.7, 5.57)):
             for name, h in (("wheel", y), ("crown", y + 0.48)):
                 self.place(name + "_tray", "gold", (0, h, z))
-                self.candles(name, (0, h, z), 0.231, 5.3)
+                # Let the candles on both tiers reach the aisle below.
+                self.candles(name, (0, h, z), 0.231, 8.5)
             self.block("iron", (0, (7.25 + y) / 2, z), (0.07, 7.25 - y, 0.07))
             self.place("chandelier_frame", "iron", (0, y, z))
             for side in (-1, 1):
@@ -420,7 +421,7 @@ class Hall:
                 "kind": "directional_light",
                 "direction": [0.24, -0.68, -0.7],
                 "color": [0.106, 0.32, 1.0],
-                "intensity": 0.38,
+                "intensity": 0.11,
                 "enabled": True,
                 "casts_shadow": False,
             }
