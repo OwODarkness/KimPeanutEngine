@@ -50,12 +50,21 @@
       "outputs": {"hdr": {"resource": "$resources.hdr", "load": "native"}}
     },
     {
+      "id": "transparent",
+      "type": "render.transparent",
+      "type_version": 1,
+      "inputs": {"gbuffer": "geometry.gbuffer"},
+      "outputs": {
+        "hdr": {"resource": "$resources.hdr", "predecessor": "lighting.hdr", "load": "load"}
+      }
+    },
+    {
       "id": "particles",
       "type": "render.particles",
       "type_version": 1,
       "inputs": {"gbuffer": "geometry.gbuffer"},
       "outputs": {
-        "hdr": {"resource": "$resources.hdr", "predecessor": "lighting.hdr", "load": "load"}
+        "hdr": {"resource": "$resources.hdr", "predecessor": "transparent.hdr", "load": "load"}
       }
     }
   ],

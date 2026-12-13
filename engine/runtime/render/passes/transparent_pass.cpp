@@ -1,6 +1,7 @@
 #include "transparent_pass.h"
 
 #include <cstddef>
+#include <string_view>
 
 #include "asset/shader.h"
 #include "asset/shader_program.h"
@@ -18,7 +19,15 @@ namespace kpengine::render
                                            const data::PipelineArtifact &pipeline)
     {
         if (cull_back_.IsValid()) return true;
-        const auto program = assets.GetPipelineProgram(pipeline, "transparent");
+        std::string_view program_name;
+        for (const auto &dependency : pipeline.dependencies)
+        {
+            if (dependency.name != "transparent" && dependency.name != "glass_transmission") continue;
+            if (!program_name.empty()) return false;
+            program_name = dependency.name;
+        }
+        if (program_name.empty()) return false;
+        const auto program = assets.GetPipelineProgram(pipeline, program_name);
         if (!program) return false;
         const auto vertex = assets.Get<asset::ShaderResource>(program->GetData(
             ShaderStage::SHADER_STAGE_VERTEX, ShaderFormat::SHADER_FORMAT_GLSL));
@@ -55,7 +64,10 @@ namespace kpengine::render
         auto &blend = desc.blend_attachment_state;
         blend.blend_enabled = true;
         blend.src_color_blend_factor = graphics::BlendFactor::BLEND_FACTOR_SRC_ALPHA;
-        blend.dst_color_blend_factor = graphics::BlendFactor::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        // Glass filters the HDR background per channel and adds a small surface contribution.
+        blend.dst_color_blend_factor = program_name == "glass_transmission"
+            ? graphics::BlendFactor::BLEND_FACTOR_SRC_COLOR
+            : graphics::BlendFactor::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         blend.src_alpha_blend_factor = graphics::BlendFactor::BLEND_FACTOR_ZERO;
         blend.dst_alpha_blend_factor = graphics::BlendFactor::BLEND_FACTOR_ONE;
 

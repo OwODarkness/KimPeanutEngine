@@ -374,9 +374,10 @@ TEST(PipelineCompilerTest, TransparentLoadsLitHdrAndSamplesOnlyOpaqueDepth)
 
 TEST(PipelineCompilerTest, ParticlesLoadLitHdrAndReadOnlyOpaqueDepthBeforeToneMap)
 {
-    const auto plan = CompileTransparentScene("particles.renderpipeline", {{"particles", 1, std::nullopt}});
+    const auto plan = CompileTransparentScene("particles.renderpipeline", {{"particles", 1, std::nullopt}, {"transparent", 2, std::nullopt}});
     ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
     const auto &lighting = Instance(plan, FixedRenderPassId::DeferredLighting).bindings;
+    const auto &transparent = Instance(plan, FixedRenderPassId::Transparent).bindings;
     const auto &particles = Instance(plan, FixedRenderPassId::Particles);
     const auto &tone_map = Instance(plan, FixedRenderPassId::ToneMap).bindings;
     EXPECT_EQ(particles.bindings.inputs.size(), 1u);
@@ -385,7 +386,10 @@ TEST(PipelineCompilerTest, ParticlesLoadLitHdrAndReadOnlyOpaqueDepthBeforeToneMa
     const auto lit = std::get<GraphTextureHandle>(lighting.outputs.at("hdr"));
     const auto blended = std::get<GraphTextureHandle>(particles.bindings.outputs.at("hdr"));
     EXPECT_EQ(blended.resource, lit.resource);
-    EXPECT_EQ(blended.version, lit.version + 1);
+    const auto filtered = std::get<GraphTextureHandle>(transparent.outputs.at("hdr"));
+    EXPECT_EQ(filtered.resource, lit.resource);
+    EXPECT_EQ(filtered.version, lit.version + 1);
+    EXPECT_EQ(blended.version, filtered.version + 1);
     const auto &passes = plan.compilation.graph->Passes();
     const auto pass = std::find_if(passes.begin(), passes.end(), [&](const auto &p) {
         return p.name == particles.bindings.id;
@@ -407,9 +411,10 @@ TEST(PipelineCompilerTest, CandleDungeonParticlesUseManyLightsAndOptionalTempora
         RenderFrameConditions conditions{};
         conditions.temporal_aa = taa;
         const auto plan = CompileTransparentScene("candle_dungeon_particles.renderpipeline",
-                                                   {{"particles", 1, std::nullopt}}, conditions);
+                                                   {{"particles", 1, std::nullopt}, {"glass_transmission", 2, std::nullopt}}, conditions);
         ASSERT_TRUE(plan.Succeeded()) << plan.compilation.diagnostics.front().message;
         const auto &lighting = Instance(plan, FixedRenderPassId::DeferredLighting).bindings;
+        const auto &transparent = Instance(plan, FixedRenderPassId::Transparent).bindings;
         const auto &particles = Instance(plan, FixedRenderPassId::Particles).bindings;
         const auto &tone_map = Instance(plan, FixedRenderPassId::ToneMap).bindings;
         EXPECT_EQ(std::get<int64_t>(lighting.parameters.at("many_lights")), 1);
@@ -419,7 +424,10 @@ TEST(PipelineCompilerTest, CandleDungeonParticlesUseManyLightsAndOptionalTempora
         const auto lit = std::get<GraphTextureHandle>(lighting.outputs.at("hdr"));
         const auto blended = std::get<GraphTextureHandle>(particles.outputs.at("hdr"));
         EXPECT_EQ(blended.resource, lit.resource);
-        EXPECT_EQ(blended.version, lit.version + 1);
+        const auto filtered = std::get<GraphTextureHandle>(transparent.outputs.at("hdr"));
+        EXPECT_EQ(filtered.resource, lit.resource);
+        EXPECT_EQ(filtered.version, lit.version + 1);
+        EXPECT_EQ(blended.version, filtered.version + 1);
         EXPECT_EQ(particles.inputs.at("gbuffer"), lighting.inputs.at("gbuffer"));
         if (taa)
         {

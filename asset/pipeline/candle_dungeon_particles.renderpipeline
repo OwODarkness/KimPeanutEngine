@@ -7,6 +7,7 @@
     "ray_query_shadow": false
   },
   "dependencies": {
+    "glass_transmission": {"type": "shader_program", "path": "../shader/stained_glass.shader"},
     "particles": {"type": "shader_program", "path": "../shader/particles.shader"}
   },
   "imports": {

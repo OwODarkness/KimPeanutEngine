@@ -9,6 +9,7 @@ from math import cos, sin, pi, tau, hypot
 from pathlib import Path
 from random import Random
 
+from cobwebs import COBWEB_SEED, build_cobwebs
 from crypt_carvings import build_carvings
 from crypt_floor import build_floor, paving
 from dungeon_surfaces import bake_surfaces, surface_maps
@@ -135,11 +136,14 @@ MATERIALS = {
     "lapis": ((0.02, 0.12, 0.47), 0.65, 0, (0.035, 0.29, 1.9)),
     "ice": ((0.43, 0.82, 1), 0.65, 0, (1.1, 3.9, 6.2)),
     "amber": ((0.95, 0.25, 0.02), 0.65, 0, (4.5, 0.91, 0.058)),
+    "silk": ((0.62, 0.64, 0.65), 0.68, 0, ORIGIN),
 }
 
 
 def material(key):
     color, roughness, metallic, emission = MATERIALS[key]
+    opacity = 0.36 if key == "silk" else 1
+    blended = opacity < 1
     maps = {
         param: {
             "path": f"../model/candle_dungeon/{filename}",
@@ -155,12 +159,13 @@ def material(key):
         "shader": "../shader/pbr_gbuffer.shader",
         "surface": {
             "shading_model": "standard_pbr",
-            "blend_mode": "opaque",
+            "blend_mode": "alpha_blend" if blended else "opaque",
+            **({"alpha_mode": "blend"} if blended else {}),
             "cull_mode": "back",
             "double_sided": False,
         },
         "parameters": {
-            "base_color": [*color, 1],
+            "base_color": [*color, opacity],
             "metallic": metallic,
             "roughness": roughness,
             "occlusion": 1,
@@ -184,7 +189,7 @@ class Hall:
         self.meshes[name] = Mesh(name)
         return self.meshes[name]
 
-    def place(self, name, surface, pos, scale=ONE, yaw=0):
+    def place(self, name, surface, pos, scale=ONE, yaw=0, *, casts_shadow=False):
         self.meshes[name].textured |= bool(surface_maps(surface))
         path = f"material/dungeon_{surface}.material"
         key = f"{name}_{len(self.objects)}"
@@ -196,7 +201,7 @@ class Hall:
                 "model": f"model/candle_dungeon/{name}.obj",
                 "material": path,
                 "materials": [path],
-                "casts_shadow": False,
+                "casts_shadow": casts_shadow,
                 "transform": {"position": rounded(pos), "rotation_degrees": [0, yaw, 0], "scale": scale},
             }
         )
@@ -406,7 +411,7 @@ class Hall:
             self.block("iron", (0, h, -18.77), (2, 0.067, 0.075))
         build_window(self.mesh, lambda name, key, pos: self.place(name, key, (0, 5.23, -18.28)))
 
-    def generate(self):
+    def generate(self, web_seed=COBWEB_SEED):
         self.prepare_kit()
         self.nave()
         build_standards(self)
@@ -414,6 +419,7 @@ class Hall:
         build_fittings(self)
         build_carvings(self)
         build_floor(self)
+        build_cobwebs(self, web_seed)
         self.objects.append(
             {
                 "id": "moon",
@@ -463,6 +469,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Check generated assets without writing")
     parser.add_argument("--surfaces", action="store_true", help="Also bake or check PBR maps (NumPy and Pillow)")
+    parser.add_argument("--web-seed", type=int, default=COBWEB_SEED, help="Seed for cobweb placement and strands")
     parser.add_argument("--json", action="store_true", help="Print fixture identifiers for Shader Lab comparisons")
     args = parser.parse_args()
     texels = bake_surfaces(MATERIALS, args.check) if args.surfaces else None
@@ -472,7 +479,7 @@ def main():
             raise SystemExit(f"Missing map {filename}. Rebuild with --surfaces.")
     hall = Hall()
     scene = hashlib.sha256()
-    for path, data in hall.generate():
+    for path, data in hall.generate(args.web_seed):
         scene.update(path.relative_to(ASSET).as_posix().encode())
         scene.update(data.encode())
         if path.is_file() and path.read_text(encoding="utf-8") == data:
@@ -488,6 +495,7 @@ def main():
             "point_lights": hall.lights,
             "directional_lights": sum(obj["kind"] == "directional_light" for obj in rig),
             "meshes": len(hall.meshes),
+            "web_seed": args.web_seed,
             "materials": len(MATERIALS),
             "maps": len(maps),
             "objects": len(hall.objects),
