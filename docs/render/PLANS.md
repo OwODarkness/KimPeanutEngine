@@ -82,6 +82,8 @@ schedule while the coordinator owns scene preparation.
   closes affected R5 gates first and keeps R6 PT reconstruction separate.
   Reflection probes, SSR, and volumetric fog remain follow-up decision gates.
   See the [TAA + local AA strategy](.plan/R7.3-taa-local-aa.md) for moving thin geometry.
+  The [WebGL 2 budgeted SSAA study](.plan/R7.3-webgl2-budgeted-ssaa.md) covers
+  crop selection, true spatial samples before TAA, and the Many Conveyor results.
 
 - [R6 — Interactive path tracing and temporal reconstruction](.plan/R6.md) —
   active low-SPP moving-camera denoising, multi-light GPU attribution and
